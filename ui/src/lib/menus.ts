@@ -56,7 +56,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
     [alerts, incidents, delivery, costs],
     [settings],
   ],
-  application: [start, [{ label: "Topology", icon: "network", to: "topology" }, secrets], [alerts, incidents, delivery, costs], [settings]],
+  application: [start, [{ label: "Topology", icon: "network", to: "topology" }, secrets], [{ label: "Logs", icon: "list", to: "logs", follows: true }, alerts, incidents, delivery, costs], [settings]],
   component: [
     [{ ...start[0]!, follows: true }, ...start.slice(1)],
     [

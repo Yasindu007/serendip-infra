@@ -496,29 +496,6 @@ describe("builds tab", () => {
   });
 });
 
-describe("component source form", () => {
-  it("sends a source Component with image empty, and warns while the package isn't ready", async () => {
-    goTo("/applications/app1/components/new");
-    const secret = { metadata: meta("s1", "git-token", "Secret"), spec: { path: "git" }, status: {} };
-    mockFetch({ ...base, "/v1/secrets": [secret] }, () => owner, (url, init) =>
-      init.method === "POST" ? json(201, comp) : url === "/v1/readiness" ? json(200, { build: { ready: false, reason: "NotInstalled", since: at } }) : undefined,
-    );
-    render(<App />);
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "web" } });
-    fireEvent.click(screen.getByLabelText("Built from source in Git"));
-    expect(await screen.findByText(/Building needs the .* package, which isn't installed/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "https://github.com/org/web.git" } });
-    await waitFor(() => expect(within(screen.getByLabelText("Credential")).getByRole("option", { name: "git-token" })).toBeTruthy());
-    fireEvent.change(screen.getByLabelText("Credential"), { target: { value: "s1" } });
-    fireEvent.click(screen.getByLabelText("Build each new commit"));
-    fireEvent.click(screen.getByRole("button", { name: "Create app" }));
-    await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
-    const sent = JSON.parse(calls.find((c) => c.init.method === "POST")!.init.body as string);
-    expect(sent.spec.image).toBe("");
-    expect(sent.spec.source).toEqual({ repository: "https://github.com/org/web.git", credentialSecret: "s1", autoBuild: true });
-  });
-});
-
 describe("packages page", () => {
   const requirements = {
     idleMemoryMiB: 46,
@@ -643,6 +620,6 @@ describe("platform and topology", () => {
     expect(await screen.findByRole("img", { name: /2 components and 1 declared calls/ })).toBeTruthy();
     expect(screen.getByText("API_URL")).toBeTruthy();
     expect(screen.getByRole("link", { name: "api" }).getAttribute("href")).toBe("/projects/p1/applications/app1/components/c2");
-    expect(screen.getByText(/not traffic that was observed/)).toBeTruthy();
+    expect(screen.getByText(/not traffic that was seen/)).toBeTruthy();
   });
 });

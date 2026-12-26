@@ -69,18 +69,13 @@ export function ApplicationTopology({ id }: { id: string }) {
         title="Topology"
         meta={<UpdatedLine at={topo.updatedAt} now={now} />}
       />
-      <p>
-        The calls each component declares to others in this application.
-        {edges
-          ? " With live traffic on, each observed call is labelled with its requests per second and the share that failed; a dashed line is traffic nobody declared."
-          : " This is what's declared, not traffic that was observed."}
-      </p>
+      <p>{edges ? "Each line shows its requests per second and how many failed. Nobody declared a dashed one." : "The calls apps declare to each other, not traffic that was seen."}</p>
       {topo.error ? (
         <RequestError error={topo.error} what="topology" />
       ) : !topo.data ? (
         <LoadingState what="the topology" />
       ) : topo.data.components.length === 0 ? (
-        <EmptyState title="No components yet">Add components to the application to see how they call each other.</EmptyState>
+        <EmptyState title="No apps yet" />
       ) : (
         <>
           <TopologyDiagram
@@ -93,7 +88,7 @@ export function ApplicationTopology({ id }: { id: string }) {
               Declared calls
             </h2>
             {topo.data.dependencies.length === 0 ? (
-              <p className="state-body">No component declares a call to another.</p>
+              <p className="state-body">No app declares a call to another.</p>
             ) : (
               <div className="table-wrap">
                 <table className="table">
@@ -159,7 +154,7 @@ export function ApplicationTopology({ id }: { id: string }) {
                 )}
               </div>
               {!overlay ? (
-                <p className="field-hint">HTTP requests between this application's components, as the cluster's network layer saw them, averaged over a range.</p>
+                <p className="field-hint">The HTTP requests the cluster's network saw between these apps.</p>
               ) : why ? (
                 <NotAvailable why={why} />
               ) : live.error ? (

@@ -2,7 +2,7 @@
 // and a Project's overview are in the first load; every other area loads on
 // demand, and early when a link to it is pointed at (decision 5).
 import { useEffect, type ReactNode } from "react";
-import { placeOf } from "./lib/addresses";
+import { placeOf, projectPath } from "./lib/addresses";
 import { area } from "./lib/lazy";
 import { modern, withQuery } from "./lib/oldAddresses";
 import { parseScopeParam } from "./lib/permissions";
@@ -12,7 +12,7 @@ import { InProject } from "./screens/InProject";
 import { findAccess, findApplication, findOwner, Moved } from "./screens/Moved";
 import { Home } from "./screens/Home";
 import { PageHeader } from "./components/Shell";
-import { NewProject, ProjectList } from "./screens/Projects";
+import { ProjectList } from "./screens/Projects";
 import { ProjectOverviewPage } from "./screens/project/Overview";
 
 const access = area(() => import("./screens/AccessPage"));
@@ -26,17 +26,28 @@ const ProjectInsights = insights.page((m) => m.ProjectInsights);
 const alerts = area(() => import("./screens/Alerts"));
 const AlertsPage = alerts.page((m) => m.AlertsPage);
 const AlertDetail = alerts.page((m) => m.AlertDetail);
-const apps = area(() => import("./screens/Applications"));
-const ApplicationDetail = apps.page((m) => m.ApplicationDetail);
+const apps = area(() => import("./screens/application/pages"));
+const ApplicationPage = apps.page((m) => m.ApplicationPage);
 const ApplicationList = apps.page((m) => m.ApplicationList);
-const NewApplication = apps.page((m) => m.NewApplication);
+const ProjectApplications = apps.page((m) => m.ProjectApplications);
+const appLogs = area(() => import("./screens/application/Logs"));
+const ApplicationLogs = appLogs.page((m) => m.ApplicationLogs);
+const appAlerts = area(() => import("./screens/application/Alerts"));
+const ApplicationAlertsPage = appAlerts.page((m) => m.ApplicationAlertsPage);
+const appDelivery = area(() => import("./screens/application/Delivery"));
+const ApplicationDelivery = appDelivery.page((m) => m.ApplicationDelivery);
+const appCosts = area(() => import("./screens/application/Costs"));
+const ApplicationCosts = appCosts.page((m) => m.ApplicationCosts);
 const approvals = area(() => import("./screens/Approvals"));
 const ApprovalList = approvals.page((m) => m.ApprovalList);
 const ApprovalDetail = approvals.page((m) => m.ApprovalDetail);
 const comps = area(() => import("./screens/app/pages"));
 const AppPage = comps.page((m) => m.AppPage);
-const appForm = area(() => import("./screens/app/Form"));
-const AppForm = appForm.page((m) => m.AppForm);
+const newApp = area(() => import("./screens/NewApp"));
+const NewApp = newApp.page((m) => m.NewApp);
+const PickProject = newApp.page((m) => m.PickProject);
+const newProject = area(() => import("./screens/NewProject"));
+const NewProject = newProject.page((m) => m.NewProject);
 const costs = area(() => import("./screens/Costs"));
 const CostsPage = costs.page((m) => m.CostsPage);
 const ProjectCosts = costs.page((m) => m.ProjectCosts);
@@ -97,26 +108,42 @@ function principalIn(q: URLSearchParams) {
 
 /** The pages of an Application and of its Components, at a base address: a Project's, or the old one for an Application without a Project. */
 const applicationRoutes = (app: string): Route[] => [
-  { at: app, area: apps, show: (p) => <ApplicationDetail id={p.a!} /> },
+  { at: app, area: apps, show: (p) => <ApplicationPage project={p.p} id={p.a!} /> },
   { at: `${app}/topology`, area: topology, show: (p) => <ApplicationTopology id={p.a!} /> },
-  { at: `${app}/components/new`, area: appForm, show: (p) => <AppForm project={p.p} appId={p.a!} /> },
   { at: `${app}/components/:c`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} env={q.get("env") ?? undefined} section={q.get("tab") === "builds" ? "builds" : ""} item={q.get("item") ?? undefined} /> },
   { at: `${app}/components/:c/deployments/:id/configure`, area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="configuration" deployment={p.id!} /> },
   { at: `${app}/components/:c/builds`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} section="builds" item={q.get("item") ?? undefined} /> },
   { at: `${app}/components/:c/builds/:b`, area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="builds" page={p.b!} /> },
 ];
 
-const withoutProject: Route[] = [...applicationRoutes("/applications/:a"), { at: "/applications/:a/components/:c/edit", area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="configuration" /> }];
+/** The form for a new app, or for the template chosen in it. */
+const making = (p: Params, q: URLSearchParams) => {
+  const at = { project: p.p!, application: p.a, env: q.get("env") ?? undefined };
+  const template = q.get("template");
+  return template ? <CreateFromTemplate key={template} id={template} {...at} /> : <NewApp {...at} />;
+};
+
+// An app can't be made in an Application without a Project: its page says so.
+const withoutProject: Route[] = [
+  { at: "/applications/:a/components/new", area: apps, show: (p) => <ApplicationPage project={undefined} id={p.a!} /> },
+  ...applicationRoutes("/applications/:a"), { at: "/applications/:a/components/:c/edit", area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="configuration" /> },
+];
 
 export const routes: Route[] = [
   { at: "/", show: () => <Home /> },
   { at: "/projects", show: () => <ProjectList /> },
-  { at: "/projects/new", show: () => <NewProject /> },
+  { at: "/projects/new", area: newProject, show: () => <NewProject /> },
   { at: "/projects/:p", show: (p, q) => <ProjectOverviewPage id={p.p!} env={q.get("env") ?? undefined} /> },
   { at: "/projects/:p/access", area: access, show: (p, q) => <AccessPage scope={q.get("env") ? { kind: "Environment", id: q.get("env")! } : { kind: "Project", id: p.p! }} initial={principalIn(q)} /> },
   { at: "/projects/:p/secrets", area: secrets, show: (p) => <SecretList ownerId={p.p!} /> },
   { at: "/projects/:p/settings", area: projectSettings, show: (p) => <ProjectSettings id={p.p!} /> },
-  { at: "/projects/:p/applications/new", area: apps, show: (p) => <NewApplication project={p.p!} /> },
+  { at: "/projects/:p/applications", area: apps, show: (p) => <ProjectApplications project={p.p!} /> },
+  { at: "/projects/:p/applications/new", area: newApp, show: making },
+  { at: `${app}/components/new`, area: newApp, show: making },
+  { at: `${app}/logs`, area: appLogs, show: (p, q) => <ApplicationLogs project={p.p!} id={p.a!} env={q.get("env") ?? undefined} /> },
+  { at: `${app}/alerts`, area: appAlerts, show: (p) => <ApplicationAlertsPage project={p.p!} id={p.a!} /> },
+  { at: `${app}/delivery`, area: appDelivery, show: (p) => <ApplicationDelivery project={p.p!} id={p.a!} /> },
+  { at: `${app}/costs`, area: appCosts, show: (p) => <ApplicationCosts project={p.p!} id={p.a!} /> },
   {
     at: "/projects/:p/costs",
     area: costs,
@@ -146,10 +173,10 @@ export const routes: Route[] = [
   ),
 
   { at: "/applications", area: apps, show: () => <ApplicationList /> },
-  { at: "/applications/new", area: apps, show: () => <NewApplication /> },
+  { at: "/applications/new", area: newApp, show: () => <PickProject title="New app" to={(p) => projectPath(p, "applications/new")} /> },
   { at: "/templates", area: templates, show: () => <TemplateGallery /> },
   { at: "/templates/:id", area: templates, show: (p) => <TemplateDetail id={p.id!} /> },
-  { at: "/templates/:id/create", area: templates, show: (p) => <CreateFromTemplate id={p.id!} /> },
+  { at: "/templates/:id/create", area: newApp, show: (p) => <PickProject title="New app from a template" to={(project) => withQuery(projectPath(project, "applications/new"), new URLSearchParams({ template: p.id! }))} /> },
   {
     at: "/access",
     area: access,

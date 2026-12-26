@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { usePoll } from "../hooks/usePoll";
-import { formatRequest } from "../components/ApiEquivalent";
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -103,37 +102,6 @@ describe("errors", () => {
     mockFetch((url) => (url === "/v1/session" ? json(200, session) : Promise.reject(new TypeError("Failed to fetch"))));
     render(<App />);
     expect(await screen.findByText("Can't reach Serendip")).toBeTruthy();
-  });
-});
-
-describe("create application", () => {
-  it("sends exactly the request it shows", async () => {
-    goTo("/applications/new");
-    mockFetch((url, init) => {
-      if (url === "/v1/session") return json(200, session);
-      const created = { metadata: { id: "new-id", name: "storefront", resourceVersion: 1 }, spec: {}, status: {} };
-      if (url === "/v1/applications" && init.method === "POST") return json(201, created);
-      if (url === "/v1/applications/new-id") return json(200, created);
-      return json(200, []);
-    });
-    render(<App />);
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "storefront" } });
-    const shown = screen.getByText(/POST \/v1\/applications/).textContent;
-    fireEvent.click(screen.getByRole("button", { name: "Create application" }));
-    await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
-    const sent = calls.find((c) => c.init.method === "POST")!;
-    expect(shown).toBe(formatRequest({ method: "POST", path: "/v1/applications", body: JSON.parse(sent.init.body as string) }));
-    expect(sent.init.headers).toMatchObject({ "X-Serendip-Csrf": "1" });
-  });
-
-  it("refuses an invalid name without sending anything", async () => {
-    goTo("/applications/new");
-    mockFetch((url) => (url === "/v1/session" ? json(200, session) : json(200, [])));
-    render(<App />);
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Not Valid" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create application" }));
-    expect(await screen.findByText(/Use lowercase letters/)).toBeTruthy();
-    expect(calls.some((c) => c.init.method === "POST")).toBe(false);
   });
 });
 

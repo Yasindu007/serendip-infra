@@ -82,7 +82,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
   );
 }
 
-function Board({ o, now }: { o: ProjectOverview; now: Date }) {
+export function Board({ o, now }: { o: ProjectOverview; now: Date }) {
   const at = new Map(o.deployments.map((d) => [`${d.component} ${d.environment}`, d]));
   return (
     <div className="table-wrap">

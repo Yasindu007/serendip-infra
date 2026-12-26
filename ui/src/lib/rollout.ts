@@ -28,6 +28,8 @@ export interface Problem {
   meanwhile?: string;
   /** It starts and stops, so its last output says why. */
   crashed: boolean;
+  /** Its image can't be had, which waiting won't change. */
+  image?: true;
 }
 
 /** Reasons whose message Serendip wrote itself, for a person. */
@@ -36,22 +38,24 @@ const platformReasons = new Set(["DeployFailed", "Progressing", "Deployed", ""])
 /** What's wrong with it, or undefined when nothing is. */
 export function problemOf(d: OverviewDeployment, objects: RuntimeObject[] | undefined): Problem | undefined {
   const { kind } = cellState(d);
-  if (kind !== "error" && kind !== "warn") return undefined;
+  if (kind !== "error" && kind !== "warn" && kind !== "progress") return undefined;
   const pods = (objects ?? []).filter((o) => o.kind === "Pod");
   const bad = pods.filter((p) => p.health !== "Healthy");
   // The pod that says the most is the one that explains it.
   const said = bad.map((p) => explain(p.message ?? "")).find(Boolean);
-  const own = !platformReasons.has(d.ready?.reason ?? "") && d.ready?.message;
+  // On its way is no problem, unless its image will never come.
+  if (kind === "progress" && !said?.image) return undefined;
+  const own = kind !== "progress" && !platformReasons.has(d.ready?.reason ?? "") && d.ready?.message;
   const what = own ? sentence(own) : (said?.what ?? (bad.length > 0 ? "It starts, but isn't ready to answer." : fallback(d.ready)));
   const failedGroups = new Set(bad.map((p) => group(p.name)));
   const serving = pods.some((p) => p.health === "Healthy" && !failedGroups.has(group(p.name)));
   const before = runningRef(d);
   let meanwhile: string | undefined;
   if (d.rollingOut && before && bad.length > 0) meanwhile = serving ? `${capital(versionWords(before))} is still running.` : "Nothing is running meanwhile.";
-  return { what, ...(meanwhile ? { meanwhile } : {}), crashed: said?.crashed ?? false };
+  return { what, ...(meanwhile ? { meanwhile } : {}), crashed: said?.crashed ?? false, ...(said?.image ? { image: true as const } : {}) };
 }
 
-function explain(message: string): { what: string; crashed: boolean } | undefined {
+function explain(message: string): { what: string; crashed: boolean; image?: true } | undefined {
   const restarts = Number(/restarts: (\d+)/.exec(message)?.[1] ?? 0);
   const times = restarts > 1 ? ` It has restarted ${restarts.toLocaleString("en")} times.` : "";
   if (/OOMKilled/.test(message)) return { what: `It runs out of memory and is stopped.${times}`, crashed: true };
@@ -62,9 +66,9 @@ function explain(message: string): { what: string; crashed: boolean } | undefine
   if (/^(ImagePullBackOff|ErrImagePull|InvalidImageName)\b/.test(message)) {
     const image = /image \\?"([^"\\]+)\\?"/.exec(message)?.[1];
     const named = image ? `The image ${image}` : "Its image";
-    if (/not found|NotFound|manifest unknown/.test(message)) return { what: `${named} doesn't exist.`, crashed: false };
-    if (/unauthorized|denied|authentication required/i.test(message)) return { what: `${named} can't be downloaded without signing in to its registry.`, crashed: false };
-    return { what: `${named} can't be downloaded.`, crashed: false };
+    if (/not found|NotFound|manifest unknown/.test(message)) return { what: `${named} doesn't exist.`, crashed: false, image: true };
+    if (/unauthorized|denied|authentication required/i.test(message)) return { what: `${named} can't be downloaded without signing in to its registry.`, crashed: false, image: true };
+    return { what: `${named} can't be downloaded.`, crashed: false, image: true };
   }
   if (/^CreateContainer(Config)?Error\b/.test(message)) return { what: "It can't start with its current configuration.", crashed: false };
   return undefined;

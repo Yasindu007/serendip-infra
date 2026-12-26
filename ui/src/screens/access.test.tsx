@@ -93,14 +93,14 @@ describe("permission-aware controls", () => {
     render(<App />);
     await screen.findByRole("link", { name: "storefront" });
     await waitFor(() => expect(calls.some((c) => c.url === perms("/"))).toBe(true));
-    expect(screen.queryByRole("link", { name: "Create application" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "New app" })).toBeNull();
     cleanup();
 
     goTo("/applications/app1");
     render(<App />);
     await screen.findByRole("heading", { name: "storefront" });
     await waitFor(() => expect(calls.some((c) => c.url === perms("Application/app1"))).toBe(true));
-    expect(screen.queryByRole("link", { name: "Create component" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "New app" })).toBeNull();
     cleanup();
 
     goTo("/applications/app1/components/c1");
@@ -124,7 +124,7 @@ describe("permission-aware controls", () => {
     mockFetch({ "/v1/session": session, [perms("/")]: owner, [perms("Component/c1")]: owner, "/v1/applications": [app], "/v1/applications/app1": app, "/v1/components/c1": comp });
     goTo("/applications");
     render(<App />);
-    expect(await screen.findByRole("link", { name: "Create application" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "New app" })).toBeTruthy();
     cleanup();
     goTo("/applications/app1/components/c1/edit");
     render(<App />);

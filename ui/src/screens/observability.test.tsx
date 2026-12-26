@@ -202,7 +202,7 @@ describe("observability tab", () => {
 
 describe("application log search", () => {
   it("searches every component in the chosen Environment, naming each line's component, and says how many were left out", async () => {
-    goTo("/applications/app1");
+    goTo("/projects/p1/applications/app1/logs");
     mockFetch(base, {
       "/v1/applications/app1/logs/search": (url) =>
         new URL(`http://x${url}`).searchParams.get("environment") === "e2" ? json(200, { lines: [], omitted: 0 }) : json(200, { lines: [line(2, "c2"), line(1, "c1")], omitted: 2 }),
@@ -210,8 +210,8 @@ describe("application log search", () => {
     render(<App />);
     expect(await screen.findByText("line 2")).toBeTruthy();
     const log = screen.getByRole("log", { name: "Log search" });
-    expect(log.textContent).toContain("api web-7d9-abc");
-    expect(log.textContent).toContain("web web-7d9-abc");
+    expect(within(log).getByText("api").title).toBe("api web-7d9-abc");
+    expect(within(log).getByText("web").title).toBe("web web-7d9-abc");
     expect(screen.getByText(/2 apps' logs aren't searched/)).toBeTruthy();
     expect(calls.find((u) => u.startsWith("/v1/applications/app1/logs/search?"))).toContain("environment=e1");
     fireEvent.change(within(screen.getByRole("main")).getByLabelText("Environment"), { target: { value: "e2" } });
@@ -220,14 +220,14 @@ describe("application log search", () => {
   });
 
   it("explains a 403 as having no component's logs to read", async () => {
-    goTo("/applications/app1");
+    goTo("/projects/p1/applications/app1/logs");
     mockFetch(base, { "/v1/applications/app1/logs/search": () => json(403, { title: "forbidden", detail: "missing serendip/components/logs/read" }) });
     render(<App />);
     expect(await screen.findByText(/Your roles don't allow reading the logs of any app in this environment/)).toBeTruthy();
   });
 
   it("is greyed out, and sends nothing, while the package isn't ready", async () => {
-    goTo("/applications/app1");
+    goTo("/projects/p1/applications/app1/logs");
     mockFetch({ ...base, "/v1/readiness": { observability: { ready: false, reason: "Installing", since: at } } });
     render(<App />);
     expect(await screen.findByText(/is installing/)).toBeTruthy();

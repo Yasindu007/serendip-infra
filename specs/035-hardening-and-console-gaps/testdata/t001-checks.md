@@ -7,13 +7,13 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 
 | Check | Case | Where |
 |---|---|---|
-| J1-1 | A wrong image name | |
-| J1-2 | A private image | |
-| J1-3 | No port | |
-| J1-4 | A name already used | |
-| J1-5 | The tab closed halfway (what was made is there, and says what's left) | |
-| J1-6 | A person who may create but not deploy | |
-| J1-7 | No Environment left | |
+| J1-1 | A wrong image name | `newapp.test.tsx`: says at once that its image can't be had |
+| J1-2 | A private image | the same test, second row |
+| J1-3 | No port | `newapp.test.tsx`: may have no port, and then says it has no address |
+| J1-4 | A name already used | `newapp.test.tsx`: refuses a name that's taken, for an app, an application and a Project |
+| J1-5 | The tab closed halfway (what was made is there, and says what's left) | `newapp.test.tsx`: says on its own page what's left; keeps the app when only deploying it failed; carries on from what was made |
+| J1-6 | A person who may create but not deploy | `newapp.test.tsx`: is only created by someone who may not deploy, and says so first |
+| J1-7 | No Environment left | `newapp.test.tsx`: keeps at least one environment, and says when there's none to run in |
 
 ## J2. Ship a change and promote it (Must)
 

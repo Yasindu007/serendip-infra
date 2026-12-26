@@ -22,7 +22,7 @@ import { action, readLogs, readRuntime } from "../../lib/permissions";
 import { acceptsNewRelease, promotionTargets } from "../../lib/pipeline";
 import { Link, navigate } from "../../lib/router";
 import { capital, goBackTo, problemOf, runningRef, versionWords, type Problem } from "../../lib/rollout";
-import { componentStages } from "../../lib/stages";
+import { buildFailed, componentStages, firstRunStages } from "../../lib/stages";
 import { formatAge } from "../../lib/time";
 import { UpdatedLine } from "../common";
 import { appPath, inEnv, useOverview, useProject } from "./data";
@@ -120,7 +120,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
         )
       ) : (
         <>
-          {cell && here ? <InEnvironment key={cell.id} d={cell} now={now} /> : (here || cells.length === 0) && <NotHere o={o} cells={cells} env={here} pipeline={pipeline} open={act.open} name={name} />}
+          {cell && here ? <InEnvironment key={cell.id} d={cell} comp={comp} page={page} now={now} /> : (here || cells.length === 0) && <NotHere o={o} cells={cells} env={here} pipeline={pipeline} open={act.open} name={name} />}
           {cells.length > 0 && <Elsewhere o={o} cells={cells} except={here?.id} page={page("")} now={now} />}
           <OpenIncidents comp={comp} project={project} now={now} />
         </>
@@ -165,7 +165,10 @@ function RollBackButton({ env, label, onClick }: { env: Named; label: string; on
 }
 
 /** One environment: the problem first, then the few facts. */
-function InEnvironment({ d, now }: { d: OverviewDeployment; now: Date }) {
+function InEnvironment({ d, comp, page, now }: { d: OverviewDeployment; comp: Component; page: (section: string) => string; now: Date }) {
+  // Nothing of it ran here when this opened: its first way to running is
+  // shown, to the end.
+  const [first] = useState(!d.release);
   const access = usePermissions({ kind: "Deployment", id: d.id });
   const canRead = access.can(readRuntime);
   const objects = usePoll(
@@ -178,8 +181,22 @@ function InEnvironment({ d, now }: { d: OverviewDeployment; now: Date }) {
   const state = cellState(d);
   return (
     <>
-      {problem && <ProblemBox d={d} problem={problem} canLogs={access.can(readLogs)} now={now} />}
-      {!problem && state.kind === "progress" && d.rollingOut && (
+      {first && <ReconciliationPath label="Getting it running" stages={firstRunStages(comp, d, problem !== undefined)} />}
+      {first && buildFailed(comp) && !problem && (
+        <section className="problem" aria-label="What's wrong">
+          <p className="problem-what">Its build failed.</p>
+          <Link className="button" to={page("builds")}>
+            See the build
+          </Link>
+        </section>
+      )}
+      {first && state.kind === "ok" && (
+        <p role="status">
+          {comp.metadata.name} is running. {(d.endpoints ?? []).length === 0 && "It has no address, because no port is open to your network."}
+        </p>
+      )}
+      {problem && <ProblemBox d={d} problem={problem} first={first} fix={problem.image && !comp.spec.source ? page("configuration") : undefined} canLogs={access.can(readLogs)} now={now} />}
+      {!first && !problem && state.kind === "progress" && d.rollingOut && (
         <p role="status">
           Moving to {versionWords(d.rollingOut)}.{runningRef(d) && state.word === "in progress" && ` ${capital(versionWords(runningRef(d)))} runs until it's ready.`}
         </p>
@@ -221,7 +238,7 @@ function InEnvironment({ d, now }: { d: OverviewDeployment; now: Date }) {
 }
 
 /** What's wrong, in one sentence; its own last words when it crashed; and what still runs. */
-function ProblemBox({ d, problem, canLogs, now }: { d: OverviewDeployment; problem: Problem; canLogs: boolean | undefined; now: Date }) {
+function ProblemBox({ d, problem, first, fix, canLogs, now }: { d: OverviewDeployment; problem: Problem; /** No version ran here before. */ first: boolean; /** Where its image is changed, when that's what's wrong. */ fix: string | undefined; canLogs: boolean | undefined; now: Date }) {
   const ask = problem.crashed && canLogs === true;
   const last = usePoll(
     (s) => (ask ? apiFetch<{ lines: LogLine[] }>("GET", `/v1/deployments/${enc(d.id)}/logs?tailLines=5&previous=true`, undefined, s) : Promise.resolve(undefined)),
@@ -233,7 +250,7 @@ function ProblemBox({ d, problem, canLogs, now }: { d: OverviewDeployment; probl
   return (
     <section className="problem" aria-label="What's wrong">
       <p className="problem-what">
-        {d.rollingOut && `${capital(versionWords(d.rollingOut))} didn't start. `}
+        {d.rollingOut && !first && `${capital(versionWords(d.rollingOut))} didn't start. `}
         {problem.what}
       </p>
       {line && <code translate="no">{line}</code>}
@@ -246,6 +263,11 @@ function ProblemBox({ d, problem, canLogs, now }: { d: OverviewDeployment; probl
           </span>
         )}
       </p>
+      {fix && (
+        <Link className="button" to={fix}>
+          Change the image
+        </Link>
+      )}
     </section>
   );
 }

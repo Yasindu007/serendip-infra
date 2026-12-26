@@ -6,6 +6,7 @@ import { KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
 import { SelectField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
+import { AvailabilityGate } from "../components/Availability";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { EmptyState, LoadingState, Notice } from "../components/States";
@@ -771,8 +772,15 @@ export function ComponentAlerts({ comp, envs }: { comp: Component; envs: Environ
 /** ApplicationAlerts: an Application's own rules and every firing Alert of its Components. */
 export function ApplicationAlerts({ app, comps }: { app: Application; comps: Component[] | undefined }) {
   const opt = useOptional("observability");
-  // Rules evaluate stored metrics and logs; without the package the log search's gate says so.
-  if (!opt.loaded || availability(opt.readiness) !== "ready") return null;
+  if (!opt.loaded) return <LoadingState what="alerts" />;
+  // Rules evaluate stored metrics and logs, so they need the same package.
+  if (availability(opt.readiness) !== "ready")
+    return (
+      <>
+        <PageHeader title="Alerts" />
+        <AvailabilityGate bare title="Alerts" id="app-alerts" readiness={opt.readiness} packageName={opt.packageName} what="alerts" />
+      </>
+    );
   return <AppAlerts app={app} comps={comps} />;
 }
 
@@ -788,28 +796,30 @@ function AppAlerts({ app, comps }: { app: Application; comps: Component[] | unde
   const names = new Map<string, string>([...(comps ?? []).map((c) => [c.metadata.id, c.metadata.name] as [string, string]), ...(envs.data ?? []).map((e) => [e.metadata.id, e.metadata.name] as [string, string])]);
   const refresh = () => (rules.refresh(), alerts.refresh());
   return (
-    <section className="section" aria-labelledby="app-alerts">
-      <h2 id="app-alerts" className="section-title">
-        Alerts
-      </h2>
+    <>
+      <PageHeader title="Alerts" />
+      <h2 className="section-title">Firing</h2>
       {alerts.error ? (
         <RequestError error={alerts.error} what="alerts" />
       ) : !alerts.data ? (
         <LoadingState what="alerts" />
       ) : alerts.data.length === 0 ? (
-        <p className="state-body">Nothing firing in this application.</p>
+        <p className="state-body">Nothing firing.</p>
       ) : (
         <AlertTable alerts={alerts.data} names={names} access={access} now={now} onChanged={refresh} caption={`Alerts firing in ${app.metadata.name}`} />
       )}
-      {rules.data && rules.data.length > 0 && (
-        <>
-          <h3 className="subsection-title">The application's rules</h3>
-          <RuleList idPrefix="app-rule" rules={rules.data} envNames={names} access={access} channels={channels.data} owner={{ kind: "Application", id }} envs={envs.data ?? []} onChanged={refresh} />
-        </>
+      <h2 className="section-title">Rules</h2>
+      {rules.error ? (
+        <RequestError error={rules.error} what="alert rules" />
+      ) : !rules.data ? (
+        <LoadingState what="alert rules" />
+      ) : rules.data.length === 0 ? (
+        <p className="state-body">None for the application as a whole. An app's own rules are on its Alerts page.</p>
+      ) : (
+        <RuleList idPrefix="app-rule" rules={rules.data} envNames={names} access={access} channels={channels.data} owner={{ kind: "Application", id }} envs={envs.data ?? []} onChanged={refresh} />
       )}
-      <p className="field-hint">A component's own rules are on its Observability tab.</p>
       <ApiEquivalent request={{ method: "GET", path: `/v1/alerts?applicationId=${id}&state=firing` }} />
-    </section>
+    </>
   );
 }
 

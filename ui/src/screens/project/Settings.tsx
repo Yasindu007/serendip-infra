@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../../api/client";
-import type { Environment, Project, PromotionPath } from "../../api/types";
+import type { Environment, Project } from "../../api/types";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { Dialog } from "../../components/Dialog";
 import { SelectField, TextField } from "../../components/Field";
@@ -13,17 +13,11 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { usePoll } from "../../hooks/usePoll";
 import { action } from "../../lib/permissions";
 import { orderEnvironments } from "../../lib/pipeline";
-import { orderOf, orderProblem, pathsOf, type Order } from "../../lib/promotion";
+import { orderOf, orderProblem, pathsOf, saveOrder, type Order } from "../../lib/promotion";
 import { dnsLabelError } from "../common";
 import { useProjectDelete } from "./DeleteProject";
 
 const enc = encodeURIComponent;
-
-/** Reads the Project afresh, so the version is the current one, and saves its promotion order. */
-async function saveOrder(id: string, change: (paths: PromotionPath[] | undefined) => PromotionPath[]) {
-  const current = await apiFetch<Project>("GET", `/v1/projects/${enc(id)}`);
-  await apiFetch<Project>("PUT", `/v1/projects/${enc(id)}`, { metadata: current.metadata, spec: { ...current.spec, pipeline: { paths: change(current.spec.pipeline?.paths) } } });
-}
 
 export function ProjectSettings({ id }: { id: string }) {
   const project = usePoll((s) => apiFetch<Project>("GET", `/v1/projects/${enc(id)}`, undefined, s), 15_000, `settings-project-${id}`);

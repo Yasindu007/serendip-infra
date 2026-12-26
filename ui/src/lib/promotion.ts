@@ -1,6 +1,8 @@
 // Editing a Project's promotion order (spec 020's pipeline): each
 // environment comes after another one, or versions start there.
-import type { Environment, Pipeline, PromotionPath } from "../api/types";
+import { apiFetch } from "../api/client";
+import type { Environment, Pipeline, Project, PromotionPath } from "../api/types";
+import { putSpec } from "./specWrite";
 
 /** Environment ID to the ones it comes after. Several is possible through the API. */
 export type Order = Record<string, string[]>;
@@ -35,4 +37,13 @@ export function orderProblem(order: Order, nameOf: (id: string) => string): stri
   }
   const lost = used.filter((id) => !reached.has(id));
   return lost.length > 0 ? `Versions can't reach ${lost.map(nameOf).join(" or ")}.` : undefined;
+}
+
+/**
+ * Reads the Project afresh and saves its promotion order. A Project just
+ * made is still getting its status, which mustn't refuse this (specWrite).
+ */
+export async function saveOrder(id: string, change: (paths: PromotionPath[] | undefined) => PromotionPath[]) {
+  const current = await apiFetch<Project>("GET", `/v1/projects/${encodeURIComponent(id)}`);
+  await putSpec<Project["spec"], Project>(`/v1/projects/${encodeURIComponent(id)}`, current, { ...current.spec, pipeline: { paths: change(current.spec.pipeline?.paths) } });
 }

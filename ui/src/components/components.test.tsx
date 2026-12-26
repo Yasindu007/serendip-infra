@@ -129,8 +129,8 @@ describe("LogView", () => {
     expect(screen.queryByText(/5bxtp/)).toBeNull();
     rerender(<LogView lines={[from("web-57f8-5bxtp", "a"), from("web-57f8-x2k4q", "b")]} label="Logs" />);
     expect(screen.getByText("5bxtp").getAttribute("title")).toBe("web-57f8-5bxtp");
-    rerender(<LogView lines={[from("api web-1", "a"), from("web web-1", "b")]} label="Logs" />);
-    expect(screen.getByText("api web-1")).toBeTruthy();
+    rerender(<LogView lines={[from("api api-1-x", "a"), from("web web-1-a", "b"), from("web web-1-b", "c")]} label="Logs" />);
+    for (const name of ["api", "web a", "web b"]) expect(screen.getByText(name)).toBeTruthy();
   });
 
   it("keeps a line's own row as older ones are dropped", () => {

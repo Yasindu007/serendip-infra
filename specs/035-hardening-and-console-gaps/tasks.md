@@ -295,6 +295,37 @@ condition as stored, so the console keeps its one mapping to words.
   out); nothing made in a Project asks for it again (criterion 24); the console
   checks.
 
+**Done as** (2026-12-26):
+- *New project* (a name, and its environments as chips) leads to *New app* (an
+  image, a repository or a template), then to the app's own page, which shows
+  Created, Building (for a repository), Starting and Running, then its address.
+- **Timed on kind by `testdata/t011-first-app.mjs`, through the forms:** 1.7 s
+  to a created and deployed app, 16.5 s to "web is running." and 19.6 s to
+  nginx's own page in the browser. The image was already on the node. An
+  earlier run took 27.5 s to running. The dev server predates T006, so the
+  script put the Project's overview answer together from the server's lists.
+- A Project's first app makes an application named after it, without asking.
+  With an application there, the form asks which one it goes in.
+- **Old addresses that name no Project** (`/applications/new`,
+  `/templates/{id}/create`) ask which one first. An application outside any
+  Project says so and offers no new app.
+- What was made is kept when a later step fails, and "Try again" or "Deploy
+  again" carries on from there. Nothing is made twice.
+- **Found by the real run and fixed:** a Project just made is still getting its
+  status, so saving its promotion order answered 409. `saveOrder` now goes
+  through `putSpec`, which gets past a change of status only.
+- An image that can't be downloaded is reported while the rollout is still in
+  progress, with "Change the image".
+- An Application has its own pages: overview, logs, alerts, delivery and costs.
+  T012 and T013 rebuild what's on the alerts and costs ones.
+- **A page's code loads in one step.** The Application's sections were lazy
+  parts inside a lazy page, which cost the first visit 300 ms more; each is now
+  a file of its own in `screens/application/`. The log search itself takes
+  about 1 s in the dev cluster's log store, so stored lines miss the 1 s target
+  there (criterion 28 is measured on the L480, T038).
+- B3: a schema's property is one key, whatever is in its name, read and written
+  as the object's own.
+
 ### T012: Lists with a side panel
 
 - **Do:** alerts, incidents, approvals, platform-wide and inside a Project; their

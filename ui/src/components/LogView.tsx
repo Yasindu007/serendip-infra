@@ -133,13 +133,30 @@ export function LogView({ lines, label, following = false, newestLast = false }:
 /**
  * What tells the instances apart: nothing for a single one, else their names
  * without the parts they all start with ("5bxtp", not "web-57f8497999-5bxtp").
+ * Lines of several apps name the app first ("web web-57f8-5bxtp"): that
+ * stays, and only an app with several instances says which.
  */
 export function shortNames(lines: LogLine[]): (instance: string) => string {
-  const all = [...new Set(lines.map((l) => l.instance))].map((n) => n.split("-"));
-  if (all.length < 2) return () => "";
-  let same = 0;
-  while (all.every((p) => p.length > same + 1 && p[same] === all[0]![same])) same++;
-  return (instance) => instance.split("-").slice(same).join("-");
+  const split = (instance: string): [string, string[]] => {
+    const at = instance.lastIndexOf(" ");
+    return [instance.slice(0, at + 1), instance.slice(at + 1).split("-")];
+  };
+  const groups = new Map<string, Set<string>>();
+  for (const l of lines) {
+    const [app] = split(l.instance);
+    groups.set(app, (groups.get(app) ?? new Set()).add(l.instance));
+  }
+  const same = new Map<string, number>();
+  for (const [app, names] of groups) {
+    const all = [...names].map((n) => split(n)[1]);
+    let n = 0;
+    if (all.length > 1) while (all.every((p) => p.length > n + 1 && p[n] === all[0]![n])) n++;
+    same.set(app, all.length > 1 ? n : Infinity);
+  }
+  return (instance) => {
+    const [app, name] = split(instance);
+    return (app + name.slice(same.get(app)).join("-")).trim();
+  };
 }
 
 /** The line that covers y: the last one starting at or before it. */

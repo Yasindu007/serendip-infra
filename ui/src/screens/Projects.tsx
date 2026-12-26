@@ -1,17 +1,13 @@
-import { useState, type FormEvent } from "react";
-import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../api/client";
+import { apiList } from "../api/client";
 import type { Deployment, Environment, Project } from "../api/types";
-import { ApiEquivalent } from "../components/ApiEquivalent";
-import { TextField } from "../components/Field";
 import { ProjectCards } from "../components/ProjectCards";
-import { FormFailure, RequestError } from "../components/RequestError";
+import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { EmptyState, LoadingState } from "../components/States";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll } from "../hooks/usePoll";
 import { action } from "../lib/permissions";
-import { Link, navigate } from "../lib/router";
-import { dnsLabelError } from "./common";
+import { Link } from "../lib/router";
 
 // Projects and their Environments (bug #401). A Project's Ready says its
 // pipeline is in place on the platform; an Environment has no reconciler
@@ -48,59 +44,6 @@ export function ProjectList() {
       ) : (
         <ProjectCards projects={projects.data} envs={envs.data ?? []} deployments={deployments.data} />
       )}
-    </>
-  );
-}
-
-export function NewProject() {
-  const [name, setName] = useState("");
-  const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<ApiError | NetworkError>();
-  const nameError = touched ? dnsLabelError(name, "name") : undefined;
-  const body = { metadata: { name }, spec: {} };
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setTouched(true);
-    if (dnsLabelError(name, "name")) return;
-    setBusy(true);
-    setFailure(undefined);
-    try {
-      const created = await apiFetch<Project>("POST", "/v1/projects", body);
-      navigate(projectPath(created.metadata.id));
-    } catch (err) {
-      if (isShown(err)) setFailure(err);
-      setBusy(false);
-    }
-  }
-
-  return (
-    <>
-      <PageHeader crumbs={[{ label: "Projects", to: "/projects" }]} title="Create project" />
-      <form className="form" onSubmit={submit} noValidate>
-        <TextField
-          id="project-name"
-          name="name"
-          label="Name"
-          hint="Lowercase letters, digits and hyphens, for example shop. Add its environments next."
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => setTouched(true)}
-          {...(nameError ? { error: nameError } : {})}
-          required
-        />
-        {failure && <FormFailure error={failure} />}
-        <div className="form-actions">
-          <button className="button button--primary" type="submit" disabled={busy}>
-            {busy ? "Creating…" : "Create project"}
-          </button>
-          <Link className="button" to="/projects">
-            Cancel
-          </Link>
-        </div>
-        <ApiEquivalent request={{ method: "POST", path: "/v1/projects", body }} />
-      </form>
     </>
   );
 }

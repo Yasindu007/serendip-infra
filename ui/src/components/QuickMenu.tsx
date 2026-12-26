@@ -54,6 +54,7 @@ export function QuickMenu({ place, opens, onClose }: { place: Place | undefined;
   const apps = usePoll((s) => apiList<Application>("/v1/applications", s), 60_000, "quick-apps");
   const comps = usePoll((s) => apiList<Component>("/v1/components", s), 60_000, "quick-comps");
   const root = usePermissions({});
+  const here = usePermissions(place ? { kind: "Project", id: place.project } : {});
 
   const pages = (kind: MenuKind, p: Place | undefined, hint: string): Item[] =>
     menus[kind]
@@ -64,6 +65,7 @@ export function QuickMenu({ place, opens, onClose }: { place: Place | undefined;
 
   const items: Item[] = [];
   if (place) items.push(...pages(kindOf(place), place, "Here"));
+  if (place && here.can(action("Application", "write"))) items.push({ label: "New app", hint: "Create", to: projectPath(place.project, "applications/new") });
   if (root.can(action("Project", "write"))) items.push({ label: "New project", hint: "Create", to: "/projects/new" });
   for (const p of projects.data ?? []) items.push({ label: p.metadata.name, hint: "Project", to: projectPath(p.metadata.id) });
   const typing = text.trim().includes(" ");

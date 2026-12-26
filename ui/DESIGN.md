@@ -121,14 +121,14 @@ review; "Start empty" is never preselected there.
 | `ConditionsTable` | Conditions exactly as the API reports them: type, status, reason, message, since. |
 | `KeyValueList` | Configuration facts. |
 | `SafeLink` | Links API-supplied URLs only when they are `http(s)`; otherwise plain text. |
-| `ApiEquivalent` | The request a screen sends (method, path, JSON body), never headers or credentials. On every form and detail page. With a `summary` it shows another request instead, open: what a recommendation's Apply sends, as the server built it (spec 029). |
+| `ApiEquivalent` | The request a screen sends (method, path, JSON body), never headers or credentials. On every form and detail page. A form that sends several shows them all, in order. With a `summary` it shows another request instead, open: what a recommendation's Apply sends, as the server built it (spec 029). |
 | `TextField` | Label, hint and error tied to one input with `aria-describedby`. |
 | `SelectField` | `TextField` for a fixed set of choices. |
 | `TextAreaField` | `TextField` for multi-line text: monospace (a JSON value) by default, or `prose` for what people write (comments, a postmortem). Show that text back in a `.text-block`, which keeps its line breaks; never as HTML. |
 | `SchemaForm` | Fields generated from a platform JSON Schema (spec 020): text, numbers, booleans and enums as fields, nested objects as fieldsets, anything else as JSON. Optional fields say so, and "Not set" leaves the platform's default. The server checks the values again. |
 | `ActionConfirm` | A `Dialog` that asks before a change that isn't a delete (deploy, promote, roll back, install): what it does, the exact request, and the failure. With `inline` it's part of the page instead: for a form that's there without being asked for, such as "confirm it's saved" beside a key shown once, which a dialog would cover. `send` replaces how it's sent, for an edit that retries past a status change, or a body that mustn't be shown whole (a backup key's characters). |
 | `EnvironmentPipeline` | A Project's Environments in the order releases move through them, each a panel with its state, what runs there and its actions, and where it promotes to in words. |
-| `LogView` | Workload log lines as plain text in a scrolling box (`role="log"`), time and instance muted. Only the lines in view are in the page (at most 5,000 are kept), keyed by the line itself. With the newest last it stays at the end until the person scrolls up, and then the line being read stays put. Instances are named by what tells them apart, and not at all when there is one. |
+| `LogView` | Workload log lines as plain text in a scrolling box (`role="log"`), time and instance muted. Only the lines in view are in the page (at most 5,000 are kept), keyed by the line itself. With the newest last it stays at the end until the person scrolls up, and then the line being read stays put. Instances are named by what tells them apart, and not at all when there is one. Lines of several apps always name the app. |
 | `MetricChart` | One measured series over a time range (spec 023): a 2 px `--chart-series` line with a 10% wash, hairline grid, gaps in the samples left as gaps, the latest sample dotted. Request and limit are neutral reference lines on the same axis (the request dashed), named at the plot's right end. A line above states the latest, highest, request and limit. A crosshair tooltip follows the pointer, and the arrow keys, Home and End when it has focus; every sample is also in "Show as a table". No samples is said in words, never drawn. Never two y-axes: CPU and memory are two charts. |
 | `TopologyDiagram` | An Application's declared calls drawn as boxes and arrows, callers left of callees. It's a picture (`role="img"`) of a table on the same page, which carries the facts for screen readers. Declared, never presented as observed traffic, except under spec 025's overlay, which is off until turned on: an observed call is labelled with its rate and failed share ("5.4/s, 9.9% failed") and stroked in a status colour (ok, warn above 0%, error at 5% or more), as an edge's health is a status, not data; an observed call nobody declared is dashed. The live traffic table beside it carries the same numbers. |
 | `ChartTable` | "Show as table": the numbers behind a chart. Every chart in `components/charts/` has one. |
@@ -141,6 +141,7 @@ review; "Start empty" is never preselected there.
 | `Actions`, `More` | A page's action bar and its drop-down. Arrow keys, Home, End and Escape work; an action that can't be used stays listed with its reason; deleting is last and red. |
 | `WithPanel`, `SidePanel` | A quick look at one row beside its list, with previous, next, its full page and close (Escape). On a small screen it takes the list's place. The item is in the address (`?item=`). |
 | `Expand` | Detail that isn't needed at first, opened in place. |
+| `.chips` | A short list being put together in a form (a new Project's environments): each a pill with its own remove button, named for what it removes ("Remove development"). |
 | `Segmented` | How the same thing is shown (Total, Per day), switched in place. Another page's worth of content is a menu entry, not this. |
 | `Initials` | Beside a name: a person round, an AI agent or Serendip square. Decoration only: the name is always written. |
 | `say`, `Toast` | "Saved", once, for four seconds. Never a problem: that stays on the page. |
@@ -153,15 +154,29 @@ review; "Start empty" is never preselected there.
 
 ## Writing
 
-- Sentence case everywhere, including buttons ("Create component").
-- An action keeps its name through the flow: the "Create component"
-  button leads to the "Component created" state.
+- Sentence case everywhere, including buttons ("Create project").
+- An action keeps its name through the flow: the "Create project"
+  button leads to the "Project created" state.
 - Errors say what happened and what to do, in the interface's voice. No
   apologies, no vagueness.
 - No eyebrow labels above headings, no uppercase section labels, no "·"
   separators in meta lines, no "→" on buttons.
-- Use the product's own words: Application, Component, Condition. Don't
+- **An app** is what runs (a Component), **an application** the group it is in.
+  Technical details, the API and the CLI keep Component.
+- Use the product's own words: Application, Condition. Don't
   replace them with Kubernetes terms, and don't invent marketing words.
+
+## Making something
+
+- A form asks only what it can't know. What's optional waits in one
+  "Advanced", which opens by itself when a field in it needs attention.
+- It never asks for what the address already says, such as the Project.
+- What it will do is said before the button (which environment an app starts
+  in), and the button says it too ("Create and deploy").
+- When a later step fails, what was made is kept and named, and the button
+  carries on from there. Never a second copy.
+- A new app's page shows the steps to its first address (`firstRunStages`),
+  from real Conditions, until it runs.
 
 ## Rules that are checked
 

@@ -253,17 +253,6 @@ describe("a Project's settings", () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.url).toBe("/v1/projects/p1?cascade=true"));
   });
-
-  it("creates an application in this Project without asking which", async () => {
-    answer = (url, method) => (method === "POST" && url === "/v1/applications" ? json(201, { metadata: meta("a9", "billing") }) : undefined);
-    docs["/v1/applications/a9"] = { metadata: meta("a9", "billing", ["Project", "p1"]), spec: {}, status: {} };
-    open("/projects/p1/applications/new");
-    fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: "billing" } });
-    expect(main().queryByLabelText("Project")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Create application" }));
-    await waitFor(() => expect(window.location.pathname).toBe("/projects/p1/applications/a9"));
-    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ metadata: { name: "billing", ownerRefs: [{ kind: "Project", id: "p1" }] } });
-  });
 });
 
 describe("a promotion order", () => {

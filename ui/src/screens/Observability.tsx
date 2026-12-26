@@ -7,7 +7,7 @@ import { SelectField, TextField } from "../components/Field";
 import { LogView } from "../components/LogView";
 import { MetricChart } from "../components/charts/MetricChart";
 import { RequestError } from "../components/RequestError";
-import { LoadingState, Notice } from "../components/States";
+import { EmptyState, LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import { useOptional } from "../hooks/useOptional";
 import { usePoll } from "../hooks/usePoll";
@@ -310,16 +310,16 @@ function explainAppSearch(err: ApiError | NetworkError): string | undefined {
  * Environment (spec 023). Only Deployments whose logs the caller may read
  * are searched; how many were left out is said, not who.
  */
-export function ApplicationLogSearch({ app, comps }: { app: Application; comps: Component[] | undefined }) {
+export function ApplicationLogSearch({ app, comps, env }: { app: Application; comps: Component[] | undefined; /** The environment in the switch. */ env?: string | undefined }) {
   const opt = useOptional("observability");
   if (!opt.loaded) return null;
   if (availability(opt.readiness) !== "ready") {
-    return <AvailabilityGate title="Log search" id="app-logs-title" readiness={opt.readiness} packageName={opt.packageName} what="log search" />;
+    return <AvailabilityGate bare title="Log search" id="app-logs-title" readiness={opt.readiness} packageName={opt.packageName} what="log search" />;
   }
-  return <AppSearch app={app} comps={comps} />;
+  return <AppSearch app={app} comps={comps} chosen={env} />;
 }
 
-function AppSearch({ app, comps }: { app: Application; comps: Component[] | undefined }) {
+function AppSearch({ app, comps, chosen }: { app: Application; comps: Component[] | undefined; chosen: string | undefined }) {
   const projectId = ownerOf(app.metadata, "Project");
   const envs = usePoll(
     async (s) => {
@@ -334,26 +334,17 @@ function AppSearch({ app, comps }: { app: Application; comps: Component[] | unde
   const [range, setRange] = useState("1h");
   const names = new Map((comps ?? []).map((c) => [c.metadata.id, c.metadata.name]));
 
-  if (!projectId) {
-    return (
-      <section className="section" aria-labelledby="app-logs">
-        <h2 id="app-logs" className="section-title">
-          Log search
-        </h2>
-        <p className="state-body">This application isn't in a Project, so it has no Environments to search.</p>
-      </section>
-    );
-  }
   if (envs.error) return <RequestError error={envs.error} what="environments" />;
   if (!envs.data) return <LoadingState what="environments" />;
-  if (envs.data.length === 0) return null;
-  const current = envs.data.find((e) => e.metadata.id === env) ?? envs.data[0]!;
+  if (envs.data.length === 0) return <EmptyState title="No environments yet">Apps write logs once they run in one.</EmptyState>;
+  const current = envs.data.find((e) => e.metadata.id === (chosen ?? env)) ?? envs.data[0]!;
   const appId = app.metadata.id;
 
   return (
     <LogSearch
       idPrefix="app-logs"
       title="Log search"
+      bare
       path={`/v1/applications/${enc(appId)}/logs/search`}
       shownPath={`/v1/applications/${appId}/logs/search`}
       params={{ environment: current.metadata.id }}
@@ -363,7 +354,7 @@ function AppSearch({ app, comps }: { app: Application; comps: Component[] | unde
       explain={explainAppSearch}
     >
       <div className="form-row">
-        <SelectField id="app-logs-env" label="Environment" value={current.metadata.id} onChange={(e) => setEnv(e.target.value)} options={envs.data.map((e) => ({ value: e.metadata.id, label: e.metadata.name }))} />
+        {!chosen && <SelectField id="app-logs-env" label="Environment" value={current.metadata.id} onChange={(e) => setEnv(e.target.value)} options={envs.data.map((e) => ({ value: e.metadata.id, label: e.metadata.name }))} />}
         <RangeField id="app-logs-range" value={range} onChange={setRange} />
       </div>
     </LogSearch>
