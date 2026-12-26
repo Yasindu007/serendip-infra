@@ -60,7 +60,7 @@ describe("projects", () => {
     );
     render(<App />);
     expect(await screen.findByText("No projects yet")).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("link", { name: /Create (a )?project/ })[0]!);
+    fireEvent.click(await screen.findByRole("link", { name: "New project" }));
 
     const name = await screen.findByLabelText(/^Name/);
     fireEvent.change(name, { target: { value: "Bad Name" } });
@@ -79,8 +79,8 @@ describe("projects", () => {
     goTo("/projects");
     mockFetch({ "/v1/session": session, [perms("/")]: reader, "/v1/projects": [project] });
     render(<App />);
-    expect(await screen.findByRole("link", { name: "shop" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Create project" })).toBeNull();
+    expect(await screen.findByRole("link", { name: /^shop/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "New project" })).toBeNull();
   });
 
   it("adds an environment promoted from another, extending the pipeline", async () => {

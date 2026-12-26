@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { budgetBody, expenseBody, money } from "./Costs";
+import { budgetBody, expenseBody } from "./Costs";
+import { money } from "../lib/money";
 
 // Spec 030 T023: the cost screens. Every figure has its label, the notes
 // the API gives are shown, and each section shows its request.

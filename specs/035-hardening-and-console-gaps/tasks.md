@@ -178,6 +178,20 @@ condition as stored, so the console keeps its one mapping to words.
 - **Verify:** tests for each state, including an unreachable cluster and a new
   install; J8's checks; the console checks.
 
+**Done as** (2026-12-26):
+- Home's title is the answer: "4 things need you", "All good", "Not everything
+  could be checked" or "Welcome to Serendip". It never says "All good" when a
+  source failed; a source the person may not read is left out.
+- Beyond the spec's list, it also says unhealthy and joining machines, a missed
+  platform backup, a service that isn't ready and a certificate in trouble (so
+  that banner isn't repeated on Home).
+- More than three open incidents, or alerts, count as one line: the dev store's
+  48 pushed everything else off the page. An alert in a listed incident isn't
+  said twice.
+- The rules are in `lib/attention.ts`, the cards in `components/ProjectCards.tsx`.
+- Found on the way: the empty toast area took a grid row, so short pages ended
+  104 px early (T005's frame); fixed.
+
 ### T008: The board and the Environment's page
 
 - **Do:** the Project's overview in both forms; the Environment's settings,

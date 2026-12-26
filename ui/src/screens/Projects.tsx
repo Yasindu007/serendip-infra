@@ -1,10 +1,11 @@
 import { Suspense, useState, type FormEvent } from "react";
 import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../api/client";
-import type { Application, Environment, Project, PromotionPath } from "../api/types";
+import type { Application, Deployment, Environment, Project, PromotionPath } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { DeleteConfirm } from "../components/Delete";
 import { SelectField, TextField } from "../components/Field";
 import { Guarded } from "../components/Guarded";
+import { ProjectCards } from "../components/ProjectCards";
 import { FormFailure, RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { EmptyState, LoadingState } from "../components/States";
@@ -13,7 +14,6 @@ import { usePermissions } from "../hooks/usePermissions";
 import { useNow, usePoll, type Poll } from "../hooks/usePoll";
 import { accessPath, action } from "../lib/permissions";
 import { Link, navigate } from "../lib/router";
-import { formatAge } from "../lib/time";
 import { dnsLabelError, UpdatedLine } from "./common";
 import { lazyNamed } from "../lib/lazy";
 
@@ -32,60 +32,29 @@ const ProjectInsights = lazyNamed(() => import("./Insights").then((m) => m.Proje
 export const projectPath = (id: string) => `/projects/${encodeURIComponent(id)}`;
 
 export function ProjectList() {
-  const now = useNow();
   const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 15_000, "projects");
+  const envs = usePoll((s) => apiList<Environment>("/v1/environments", s), 30_000, "projects-envs");
+  const deployments = usePoll((s) => apiList<Deployment>("/v1/deployments", s), 15_000, "projects-deployments");
   // A Project has no owner, so creating one is decided at "/".
-  const canCreate = usePermissions({}).can(action("Project", "write"));
+  const create = usePermissions({}).can(action("Project", "write")) && (
+    <Link className="button button--primary" to="/projects/new">
+      New project
+    </Link>
+  );
+  const none = projects.data?.length === 0 && !envs.data?.length;
   return (
     <>
-      <PageHeader
-        title="Projects"
-        actions={
-          canCreate && (
-            <Link className="button button--primary" to="/projects/new">
-              Create project
-            </Link>
-          )
-        }
-        meta={<UpdatedLine at={projects.updatedAt} now={now} />}
-      />
-      {projects.error ? (
+      <PageHeader title="Projects" actions={none ? undefined : create} />
+      {projects.data === undefined && projects.error ? (
         <RequestError error={projects.error} what="projects" />
-      ) : !projects.data ? (
+      ) : projects.data === undefined || (envs.data === undefined && !envs.error) ? (
         <LoadingState what="projects" />
-      ) : projects.data.length === 0 ? (
-        <EmptyState title="No projects yet" action={canCreate ? <Link to="/projects/new">Create a project</Link> : undefined}>
-          A project holds applications and the environments they deploy to, such as development and production. Create one before your first application.
+      ) : none ? (
+        <EmptyState title="No projects yet" action={create || undefined}>
+          A project holds apps and the environments they run in.
         </EmptyState>
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Status</th>
-                <th scope="col">Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {projects.data.map((p) => (
-                <tr key={p.metadata.id}>
-                  <td>
-                    <Link to={projectPath(p.metadata.id)}>{p.metadata.name}</Link>
-                  </td>
-                  <td>
-                    <ReadyStatus conditions={p.status.conditions} />
-                  </td>
-                  <td>
-                    <time dateTime={p.metadata.createdAt} title={p.metadata.createdAt}>
-                      {formatAge(p.metadata.createdAt, now)}
-                    </time>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ProjectCards projects={projects.data} envs={envs.data ?? []} deployments={deployments.data} />
       )}
     </>
   );

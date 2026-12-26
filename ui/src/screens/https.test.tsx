@@ -365,9 +365,10 @@ describe("Settings › Domain and certificates", () => {
 });
 
 describe("the certificate banner", () => {
-  it("says on every page that a certificate is near its end, and links to the settings", async () => {
+  // Home says it among what needs a person (home.test.tsx).
+  it("says on every page but Home that a certificate is near its end, and links to the settings", async () => {
     mockFetch(settingsRoutes(view()));
-    open("/");
+    open("/projects");
     expect(await screen.findByText(/The certificate serendip-wildcard is near its end and not renewing/)).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Domain and certificates" })[0]!.getAttribute("href")).toBe("/settings/domain");
   });

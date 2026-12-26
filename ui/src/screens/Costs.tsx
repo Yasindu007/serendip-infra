@@ -13,6 +13,7 @@ import { EmptyState, LoadingState, Notice } from "../components/States";
 import { Tabs } from "../components/Tabs";
 import { usePermissions } from "../hooks/usePermissions";
 import { useNow, usePoll } from "../hooks/usePoll";
+import { money } from "../lib/money";
 import { navigate } from "../lib/router";
 import { action } from "../lib/permissions";
 import { Failure, UpdatedLine, useWrite } from "./common";
@@ -23,11 +24,6 @@ import { Failure, UpdatedLine, useWrite } from "./common";
 
 const enc = encodeURIComponent;
 
-/** An amount with its currency: two decimals, or three significant digits below a cent. */
-export function money(v: number, currency?: string): string {
-  const n = v !== 0 && Math.abs(v) < 0.01 ? v.toPrecision(3) : v.toFixed(2);
-  return currency ? `${n} ${currency}` : n;
-}
 
 const hours = (v: number) => (v >= 100 ? v.toFixed(0) : v.toFixed(1));
 

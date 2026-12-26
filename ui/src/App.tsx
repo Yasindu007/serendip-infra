@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import { apiFetch, apiList, apiPage, isShown, onSessionEnded, signOut, type ApiError, type NetworkError } from "./api/client";
-import type { AlertSummary, Approval, NodeResource, RestoreReview, SessionInfo } from "./api/types";
+import { apiFetch, apiPage, isShown, onSessionEnded, signOut, type ApiError, type NetworkError } from "./api/client";
+import type { AlertSummary, Approval, RestoreReview, SessionInfo } from "./api/types";
 import { connectionLost, onConnection } from "./api/connection";
 import type { CertificatesView } from "./api/https";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -11,8 +11,6 @@ import { usePoll } from "./hooks/usePoll";
 import { Link, useLocation } from "./lib/router";
 import { platformRestorePath, resumedEvent } from "./lib/platformbackup";
 import { certificateTrouble, troubleSentence } from "./lib/certificateBanner";
-import { isMember } from "./lib/nodes";
-import { isSingleNode, topologySentence } from "./lib/topology";
 import { opens, Routes } from "./routes";
 import { SignIn } from "./screens/SignIn";
 import { lazyNamed } from "./lib/lazy";
@@ -103,8 +101,6 @@ export function App() {
 }
 
 function SignedIn({ path, query, actor, onSignOut, unfinished, children }: { path: string; query: URLSearchParams; actor: string; onSignOut: () => void; unfinished: boolean; children: React.ReactNode }) {
-  const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 60_000, "topology");
-  const members = Array.isArray(nodes.data) ? nodes.data.filter(isMember).length : undefined;
   // Paused after a restore (spec 038): said on every page until someone
   // resumes. Anyone who can't read the review gets nothing here, and the
   // server's 409 says why on their first change.
@@ -123,7 +119,7 @@ function SignedIn({ path, query, actor, onSignOut, unfinished, children }: { pat
   const banner = (
     <>
       {lost && <Banner tone="danger">Can't reach Serendip. This is the last known data; trying again.</Banner>}
-      {trouble && path !== "/settings/domain" && (
+      {trouble && path !== "/settings/domain" && path !== "/" && (
         <Banner tone={trouble.worst === "expiring" ? "warn" : "danger"}>
           {troubleSentence(trouble)} <Link to="/settings/domain">Domain and certificates</Link>
         </Banner>
@@ -139,7 +135,6 @@ function SignedIn({ path, query, actor, onSignOut, unfinished, children }: { pat
           <Link to={platformRestorePath}>Review the restore</Link>
         </Banner>
       )}
-      {path === "/" && members !== undefined && isSingleNode(members) && <Banner>{topologySentence(members)}</Banner>}
     </>
   );
   // Pending approvals the person can see, for the rail. A full page (100)

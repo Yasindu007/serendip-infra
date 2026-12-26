@@ -10,7 +10,7 @@ import { match, navigate, onPrefetch } from "./lib/router";
 import { NotFound } from "./screens/common";
 import { InProject } from "./screens/InProject";
 import { findAccess, findApplication, findOwner, Moved } from "./screens/Moved";
-import { Overview } from "./screens/Overview";
+import { Home } from "./screens/Home";
 import { NewProject, ProjectDetail, ProjectList } from "./screens/Projects";
 
 const access = area(() => import("./screens/AccessPage"));
@@ -101,7 +101,7 @@ const applicationRoutes = (app: string): Route[] => [
 const withoutProject: Route[] = [...applicationRoutes("/applications/:a"), { at: "/applications/:a/components/:c/edit", area: comps, show: (p) => <ComponentForm appId={p.a!} id={p.c!} /> }];
 
 export const routes: Route[] = [
-  { at: "/", show: () => <Overview /> },
+  { at: "/", show: () => <Home /> },
   { at: "/projects", show: () => <ProjectList /> },
   { at: "/projects/new", show: () => <NewProject /> },
   { at: "/projects/:p", show: (p) => <ProjectDetail id={p.p!} /> },

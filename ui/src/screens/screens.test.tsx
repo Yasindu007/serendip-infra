@@ -58,7 +58,7 @@ describe("session gate", () => {
   it("sends every request with the CSRF header and no credentials in JS", async () => {
     mockFetch((url) => (url === "/v1/session" ? json(200, session) : json(200, url === "/v1/readiness" ? {} : [])));
     render(<App />);
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { level: 1, name: "One thing needs you" });
     for (const c of calls) {
       const h = c.init.headers as Record<string, string>;
       expect(h["X-Serendip-Csrf"]).toBe("1");
@@ -75,9 +75,9 @@ describe("session gate", () => {
       return json(200, url === "/v1/readiness" ? {} : []);
     });
     render(<App />);
-    await screen.findByRole("heading", { name: "Overview" });
+    await screen.findByRole("heading", { level: 1, name: "One thing needs you" });
     ended = true;
-    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    fireEvent.click(screen.getByRole("link", { name: "Templates" })); // one that has to ask
     expect(await screen.findByText("Your session ended. Sign in again to continue.")).toBeTruthy();
   });
 });
