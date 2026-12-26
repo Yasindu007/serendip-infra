@@ -1,0 +1,374 @@
+# Plan: spec 035, Hardening and console gaps
+
+Status: Draft, 2026-12-26. Waiting for the user's approval.
+
+Spec: `spec.md` (approved 2026-12-26), `user-journeys.md`, `mockup.html` (the
+accepted design). Read with `docs/constitution.md`, `authorization.md`,
+`application-platform.md`, `operations.md`, ADR 0012, 0013, 0014, 0019, 0033
+and 0034.
+
+## Approach in one paragraph
+
+The **console is rebuilt first**, in place: a new frame (one switching menu, the
+environment switch, new addresses) goes in with every existing screen still
+working inside it, then each area is rebuilt to the mockup until none of the old
+layout is left. **Activity** adds a few columns and an index table to the audit
+log, a reading path of its own, and an allow-list of what may be shown.
+**Protection** gives Serendip its own client certificate and lets the Kubernetes
+API server itself refuse everyone else, with a ValidatingAdmissionPolicy, so it
+holds while Serendip is stopped. The **terminal** runs over ordinary requests
+instead of a WebSocket, so the console's existing session, CSRF and origin
+checks cover it. The console gaps are then built in the new layout.
+
+## What the research and code reading changed
+
+| Finding | Effect |
+|---|---|
+| The long passages number about **128** (some 4,000 words) by a stricter count, not the spec's 70 | Same rule, more work: T018 lists every one |
+| A namespace's deletion removes the platform's objects through a controller that must stay exempt | The Namespaces and the platform's CRDs are protected from deletion too (decision 10) |
+| Whoever may impersonate a user passes as that user, and a cluster administrator may | It's the simplest break-glass, and a stated limit (decision 12) |
+| Every write Serendip makes needs cluster-admin in practice (it installs arbitrary manifests) | Its own identity is **a separate name, not less power**. Said plainly in the docs and status |
+| Browsers can't send Serendip's CSRF header on a WebSocket, and HTTP/2 has no upgrade | The terminal uses requests and a stream (decision 14) |
+| The best terminal component injects styles the console's CSP blocks | A spike decides how, before anything is built on it (decision 16) |
+| Audit rows hold no owner, no marker for status-only writes, and some raw values (webhook addresses, plain environment variables, a join code's hash) | Columns written with each row, and an allow-list for reading (decisions 6 and 8) |
+
+## Decisions
+
+### Console
+
+**1. Addresses.** The environment is a query parameter, kept by every link.
+
+| Address | Page |
+|---|---|
+| `/` | Home |
+| `/projects`, `/projects/new` | Projects |
+| `/projects/{p}` + `/activity` `/access` `/applications` `/secrets` `/volumes` `/alerts` `/incidents` `/delivery` `/costs` `/settings` | A Project's menu; `?env={id}` or none for all |
+| `/projects/{p}/applications/{a}` + its menu | An Application |
+| `/projects/{p}/applications/{a}/components/{c}` + `/activity` `/access` `/deployments` `/builds` `/configuration` `/secrets` `/volumes` `/logs` `/metrics` `/traces` `/network` `/alerts` `/costs` `/terminal` `/settings` | A Component |
+| `/alerts` `/incidents` `/approvals` `/activity` `/nodes` `/packages` `/backup` `/costs` `/templates` `/settings/...` | Platform-wide |
+
+- A side panel's item is `?item={id}` on its list, and opens as a page at the
+  item's own address (`/alerts/{id}`, unchanged).
+- **Old addresses** go through one table (`lib/oldAddresses.ts`). One that names
+  no Project (`/applications/{a}/...`) looks the owner up, then replaces the
+  address. The table is tested against T001's list.
+- An address with an environment the caller can't read shows "not found", never
+  a different environment.
+
+**2. One menu definition per kind** (`lib/menus.ts`): data, not markup, so the
+order in spec 29 is checked by a test. The shell draws it.
+
+**3. The board's data is one request.** With today's API it takes one request
+per Application and per Environment, too slow for the 1 s target. New:
+`GET /v1/projects/{id}/overview` (components × environments with version,
+health and age; what needs attention), also on the CLI and MCP. It returns only
+what the caller may read. Home uses the existing lists.
+
+**4. Shared requests and recovery.**
+- `usePoll` keys a small shared store by request, so one page asks once (P2).
+- An error boundary around the page keeps the menu. A failed chunk load reloads
+  once, then offers a button (P3).
+- The log view renders only the visible rows and keys them by position in the
+  stream (P4). Tables load as a still skeleton of the same shape (P12).
+- `schemaForm` checks every segment of a path and builds objects without a
+  prototype (B3).
+
+**5. Size.** The first load is 171.4 KiB of its 176 today. The new first load is
+the frame, Home, a Project's overview and a Component's overview; every other
+area loads on demand, and hovering or focusing a menu entry fetches it early.
+The budget stays 176 KiB. No new runtime dependency except the terminal's
+(decision 16).
+
+**Look:** the mockup's tokens become `tokens.css` (light and dark), and
+`ui/DESIGN.md` is rewritten to it: a quiet menu instead of the dark rail, white
+work area, one accent. Text sizes stay at five, with the page title at 26 and one
+46 px size for a page's single headline number.
+
+**Words** (the list the spec asked for):
+
+| On screen | Elsewhere |
+|---|---|
+| app | Component (each row of the board) |
+| application | Application: the apps that belong together. Shown as a heading, only when it holds more than one app or has another name |
+| environment, project, secret, volume, alert | the same |
+| running / failing / in progress / not deployed | Ready and its reasons |
+| version 14 | the release's number in its Component's history |
+| "deploy", "promote", "roll back" | the same |
+| machine (in sentences), Nodes (in the menu) | Node |
+| activity | audit log |
+
+Technical details, the CLI and the API keep Serendip's own words.
+
+**Checks that keep it so**, run by `pnpm test` or the build:
+- `check-copy.mjs`: a passage of 20 words or more fails unless it's in
+  `copy-exceptions.json` with its reason (spec 39's warnings).
+- A test per menu (order), per page (states, one main action, at most three
+  outside "More") and per old address.
+- `check-contrast.mjs`, extended to the new tokens.
+
+**Charts** are drawn by the console (`components/charts/`), as in the mockup:
+one axis, keyboard and pointer reading, "Show as table". Costs gain
+`?component=` and, per group, the daily amounts, so choosing a bar needs no
+second model. Partial data says "at least", as today.
+
+### Activity
+
+**6. Written with each row** (migration `0021_activity.sql`): `verb` (create,
+update, delete, action, read, session), `result` (done, refused, needs
+approval), `actor_type` (person, agent, serendip, other) and `status_only`. All
+are set in `writeAudit`, the only insert, from what it already has.
+
+**7. Scope links.** A new table `audit_scopes(scope, at, audit_id)` holds one
+short row per ancestor of the changed resource (itself, its owners, its Project).
+A Deployment also links to its Component and Application. A scope's page is then
+one ordered index read, however large the log is.
+- The owner path is also kept on the row, so a deleted resource's entries stay
+  readable at the scope that owned it.
+- **Old rows** are filled in by a background step in batches of 500, with pauses,
+  from their stored `ownerRefs`. A row whose owner can't be known keeps no scope:
+  only readers at `/` see it (spec 5).
+- **Cost:** about four short rows per write, most of them for Serendip's own
+  writes. T021 measures it at 1,000,000 entries. If it's too much, status-only
+  rows link to their own resource alone.
+
+**8. What an entry shows is an allow-list.** Each kind lists the fields whose
+values may be shown. Any other changed field is named without its value
+("changed"). Environment variables show their names only, webhook addresses
+their host only. Conversations and their messages are never entries. A new field
+is hidden until someone lists it, which is the safe way to forget.
+
+**9. Reading.**
+- `GET /v1/activity` (`scope`, `from`, `to`, `actor`, `actorType`, `kind`,
+  `resource`, `interface`, `result`, `includeSerendip`, `limit`, `after`) and
+  `GET /v1/activity/{id}`; `serendip activity list|get`; MCP `activity_list` and
+  `activity_get`.
+- **Its own read-only connection** (the store is already in WAL mode), so a long
+  read doesn't hold up writes.
+- Who may see an entry: the kind's read permission, decided at the resource or,
+  once deleted, at its nearest recorded owner. The query is first limited to
+  scopes where the caller has a role, so nothing about other Projects affects a
+  page, not even its length.
+- The cursor is a position (time and ID), so new entries neither repeat nor hide
+  one.
+- `GET /v1/secrets/{id}/value` writes its row **before** answering; if that
+  fails, it answers 503 and no value.
+- The Incident timeline keeps its own query and shares the new field code.
+
+### Protection
+
+**10. The rule** is a ValidatingAdmissionPolicy (GA since Kubernetes 1.30; K3s
+runs 1.36, kind 1.34), evaluated inside the API server. It needs no webhook, so
+nothing can fail to start because of it. Two policies, rendered by the
+application platform's provider:
+- **Objects:** create, update and delete of anything in the platform's API group,
+  and the network policy that closes its API.
+- **Containers of those objects:** deleting the platform's Namespaces, the ones
+  it makes for apps, or its CRDs.
+- **Who passes:** Serendip's user; the platform's own controllers; the
+  garbage-collection and namespace controllers; the platform chart's own
+  installation job. The exact list comes from T024, which runs the whole life of
+  the platform under "warn and record" first.
+- Enforce is `Deny` and `Audit`; report only is `Warn` and `Audit`.
+- The message: "Serendip manages this object. Change it in Serendip (console, CLI
+  or API). If Serendip is broken, see 'Break-glass' in operations.md."
+- **Not covered, and said so:** the Kubernetes objects the platform makes for
+  apps (Deployments, Pods). The platform puts those back by itself.
+
+**11. Serendip's identity** is a client certificate for the user
+`serendip:control-plane`, issued by the cluster's own CA through a
+CertificateSigningRequest and bound to cluster-admin.
+- A certificate, not a service account's token: several of Serendip's clients
+  authenticate by certificate only.
+- **Made** by `serendipd cluster-identity ensure`, run as root before each start
+  in place of today's copy of the admin kubeconfig. It writes
+  `/var/lib/serendip/kubeconfig` with the new identity and never leaves the admin
+  one there.
+- **Renewed** by `serendipd` itself when a third of its life is left (asked for: one
+  year), and swapped in without a restart. If the machine was off past the expiry,
+  the step before start makes a new one.
+- **Taken away** by removing its binding; a certificate itself can't be revoked.
+- `dev-up.ps1`, the wizard, the upgrade and restore use the same command.
+- Every request names `serendip` as field manager and user agent. Today creates,
+  patches and deletes don't, so the cluster can't tell whose they are.
+- **Order matters:** protection is applied only after Serendip has asked the
+  cluster who it is and got its own name. Otherwise it would lock itself out.
+
+**12. The setting** follows spec 034's pattern: one row (`0022_protection.sql`),
+a reconciler, conditions, `GET`/`PUT /v1/platform/protection`.
+- `Protected` (enforced, report only, missing, or not available with the reason),
+  `Identity`, `PlatformAPIClosed` (the network policy matches at least one pod,
+  which closes RP-018's gap).
+- The migration writes *report only* when the store already has an install, and
+  *enforce* when it doesn't.
+- Changing it is an Owner's at `/`, a person's only. MCP can read it; the change is
+  on the list of exclusions, with that reason.
+- **Break-glass,** in this order: (a) `kubectl --as serendip:control-plane` for one
+  fix, which leaves the protection up; (b) delete the policy's binding, when
+  Serendip is broken for longer. **Back:** start Serendip. It puts the binding back
+  and records in Activity that it was missing.
+- **Before going back to an older version,** switch to report only: an older
+  Serendip uses the admin credential and would be refused. The upgrade's notes and
+  the install script's check say so.
+
+**13. The report of direct changes** (`GET /v1/platform/protection/changes`) reads
+the objects' `managedFields` when asked: which object, which Serendip resource,
+which tool, when, which fields. It's as complete as the cluster's own record: a
+deletion leaves no trace there.
+
+### Terminal
+
+**14. Transport.** `POST /v1/deployments/{id}/terminals` opens a session. The
+output is a stream like followed logs; input and size are small ordered `POST`s;
+`POST .../close` ends it. Every request passes the same session, CSRF and origin
+checks as any other, works over HTTP/2 and through the gateway, and the CLI uses
+the same routes. Towards the cluster, Serendip's own WebSocket client gains a
+terminal, resizing and open-ended input. No Go dependency.
+- **MCP:** excluded, with the reason (constitution 5).
+
+**15. Who, and for how long.**
+- `Environment.spec.terminals` (`off` when absent). Turning it **on** needs a new
+  action that only Owner has; turning it off needs ordinary write. A client that
+  leaves the field out turns it off, never on.
+- The action `serendip/deployments/terminal/action`: excluded from Contributor,
+  granted by Owner and the new built-in role **Terminal User**, on the
+  people-only list. API keys, agents and people acting through an assistant are
+  refused.
+- 2 sessions per person, 10 for the server, 10 minutes idle, 60 in total. Every
+  30 seconds the server checks again: signed in, permission, Environment setting,
+  instance. A failed check ends the session with its reason.
+- Two Activity entries: start, and end with the reason. After a crash, the next
+  start closes any left open ("Serendip stopped").
+- **Closing** sends end-of-input and hangs up. Whether everything started inside
+  stops with it depends on the container runtime. T030 tests it; what isn't
+  guaranteed is said on the page.
+- Output Serendip can't deliver is bounded at 1 MiB, then the session pauses the
+  container's output. Nothing typed or shown reaches a log.
+
+**16. The screen part** is `@xterm/xterm` (MIT, no dependencies, about 88 KiB
+gzipped, loaded only on this page). It creates `<style>` elements, which the
+console's CSP blocks. T030 tries, in this order:
+1. its document option with constructed style sheets, keeping the CSP as it is;
+2. the terminal in a document of its own, whose CSP allows inline **styles** only
+   (scripts stay strict).
+
+If neither works, I stop and ask before weakening anything else. ADR 0012 gets the
+dependency.
+
+### Console gaps
+
+**17.** Each row of the spec's Problem 4, built on routes that exist:
+- **Secrets:** create, and set or replace a value, also in place from an app's
+  form (J5). The value lives in the field until sent, is never in "Same request
+  through the API" (`(hidden)`), and the field asks the browser not to keep it.
+  Owner has no permission on values (ADR 0014), so the page says which role does
+  and links to giving it.
+- Custom roles: create, change, delete, from the permissions the API lists.
+- Delete an Environment, through the typed confirmation.
+- A capability's default provider, on Packages. Revoke a node's credential, on the
+  node. Publish and delete template versions, on Templates.
+
+**18. The coverage check** is a Go test over the operations catalogue: each
+operation is either called somewhere in `ui/src`, or listed in
+`ui/console-omissions.json` with a reason.
+
+### Follow-ups
+
+**19.** RP-257 is **accepted for good:** the names are in the cluster only until
+the search ends, only cluster administrators can read them there, and only a
+platform or vault Owner can search. RP-031 is half closed (value reads). RP-018's
+gap closes with decision 12. The three notes on internet exposure point to spec
+039.
+
+**20. ADRs:** 0035 (Serendip's cluster identity and the admission policy), 0036
+(the terminal: rule 3's reading, its conditions and transport). ADR 0012 is
+updated for the terminal's dependency.
+
+## Interfaces and types
+
+```go
+// core/audit
+type Entry struct { /* Record + Verb, Result, ActorType, StatusOnly, Scope, Changes []FieldChange */ }
+type FieldChange struct { Path string; Before, After *string } // nil values: changed, not shown
+type Query struct { Scopes []resource.Scope; From, To time.Time; Actor, ActorType, Kind, Resource, Interface, Result string; IncludeSerendip bool; Limit int; After Cursor }
+
+// core/store
+type ActivityReader interface {
+    Activity(ctx context.Context, q audit.Query) (rows []audit.Entry, next audit.Cursor, err error)
+    ActivityEntry(ctx context.Context, id string) (audit.Entry, error)
+}
+
+// core/application (the capability; no product names)
+type PlatformProtector interface {
+    Protect(ctx context.Context, mode ProtectionMode, owner ClusterUser) (ProtectionState, error)
+    DirectChanges(ctx context.Context) ([]DirectChange, error)
+}
+type TerminalOpener interface {
+    OpenTerminal(ctx context.Context, d DeploymentRef, instance, container string, size TerminalSize) (Terminal, error)
+}
+type Terminal interface { io.ReadWriteCloser; Resize(TerminalSize) error; Wait() (reason string, err error) }
+
+// core/compute
+type ClusterIdentity interface { WhoAmI(ctx context.Context) (user string, notAfter time.Time, err error); Renew(ctx context.Context) error }
+```
+
+Names may change in the tasks; what they may do doesn't.
+
+## Files touched
+
+- `core/`: `audit/`, `store/` and `store/sqlite/` (migrations 0021 and 0022),
+  `application/`, `compute/`, `policy/` (actions, the role, people-only list),
+  `resource/` (Environment, protection), `reconcile/protection.go`,
+  `terminal/` (new: sessions, limits, checks).
+- `providers/`: `kubernetes/` (certificate swap, field manager, terminal exec),
+  `application/openchoreo/` (policies, direct changes, terminal).
+- `api/` (activity, protection, terminals, project overview, costs) and
+  `api/catalog/`; `cmd/serendip/`; `cmd/serendipd/` (wiring,
+  `cluster-identity`); `install/`; `scripts/dev-up.ps1`.
+- `ui/`: every screen, `components/`, `lib/`, `styles/`, `DESIGN.md`,
+  `CLAUDE.md`, `scripts/`.
+- `docs/`: architecture (authorization, application-platform, operations,
+  identity, resource-model), ADRs, risk register, build-vs-adopt,
+  `cli-and-mcp.md`.
+
+## Risks
+
+| Risk | What is done about it |
+|---|---|
+| **Serendip locks itself out** (wrong name, a writer nobody knew of) | T024 records every writer first. Protection applies only after the identity check. Break-glass (a) always works |
+| **The rebuild loses a feature** | T001 lists every feature and address before anything moves; T018 and T039 check against it |
+| **The spec is large** (39 tasks) | Every task leaves a working console and passes on its own. The order puts what you see first |
+| Rebuilding 30-odd screens breaks their tests | Tests ask for roles and names, not layout; each is changed with its screen, never deleted without its replacement |
+| Audit writes get slower or the store grows | Measured in T021 on the L480, with a fallback (decision 7) |
+| A process outlives its terminal | Tested in T030, stated on the page, and a risk entry if it's so |
+| A person's own AI tool could drive the CLI's terminal as that person | Can't be told apart from the person. A risk entry; the Environment's switch is the control |
+| The certificate can't be revoked, and is as powerful as the admin's | It's in a 0600 file of Serendip's own user, as the admin one is today. Risk entry |
+| Impersonation passes the rule | A cluster administrator's right anyway (spec 15). Documented |
+| Old browsers or phones and the new layout | 390 px wide and keyboard checks in each console task |
+
+## What is not done
+
+Everything under the spec's "Out", and: least-privilege rights for Serendip in the
+cluster (it installs charts, so it can't be narrower yet); protection for objects
+outside the application platform (gateway, certificates, backups); a WebSocket
+endpoint; recording or replaying terminal sessions; search in Activity by free
+text; exporting it.
+
+## How it's verified
+
+- Unit and store tests per task; the policy's rules against a real API server on
+  a throwaway kind cluster, `serendip-t035`. Never `serendip-t018` for anything
+  destructive.
+- The L480 for what depends on K3s, HTTPS or speed (criteria 6, 9, 14, 28, 32).
+  Steps that need root there are the user's.
+- The console: component tests, a scripted click-through of the Must journeys on a
+  real `serendipd`, at 390 and 1366 px, light and dark. Then the user walks them.
+- `verification.md` records each of the 33 criteria.
+
+## Sources for the console's rules (checked 2026-12-26)
+
+Microsoft's Azure portal documentation (resource menu, service menu), Nielsen
+Norman Group (progressive disclosure, reading on the web, response times),
+AWS Cloudscape (split panel, delete patterns), IBM Carbon and Microsoft Fluent 2
+(tables, motion), GOV.UK Design System (one thing per page, hints), Vercel's web
+interface guidelines, Linear's published design notes, GitHub Primer (saving
+patterns).

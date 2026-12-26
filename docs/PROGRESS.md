@@ -23,9 +23,10 @@ Last updated: 2026-12-26 (spec 034 merged, PR #645; cleaned up; spec 035 approve
 were approved on 2026-12-26 (the mockup is also a private artifact,
 https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
 (Azure-style resource menus, far less text, costs as charts), is built first;
-its people, journeys and QA checks are in `user-journeys.md`. **Next:** plan.md
-and tasks.md, for the user's approval; no code before that. Then epic #76's
-body and the task issues (paced). After 035: 039 (pre-GA tightening, epic
+its people, journeys and QA checks are in `user-journeys.md`. **Next:**
+`plan.md` and `tasks.md` (39 tasks) are drafted and wait for the user's
+approval; no code before that. Then epic #76's body and the task issues
+(paced), and T001. After 035: 039 (pre-GA tightening, epic
 #643, `docs/hardening-backlog.md`; B3, P2, P3, P4 and P12 moved to 035).
 
 **Spec 034, HTTPS, merged** (PR #645, `ca62bc3`, 2026-12-26, by

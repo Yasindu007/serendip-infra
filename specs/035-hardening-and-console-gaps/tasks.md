@@ -1,0 +1,381 @@
+# Tasks: Spec 035, Hardening and console gaps
+
+Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
+
+- **[P]** means the task can run in parallel with the task before it.
+- **[A]** means a subagent can do it.
+- Run `contract-guardian` before each commit that touches `core/` or
+  `providers/`.
+- Spikes and destructive checks use the throwaway kind cluster `serendip-t035`,
+  never `serendip-t018` or the L480.
+- **Every console task also checks:** `corepack pnpm typecheck`, `test` and
+  `build` (first load within 176 KiB), the contrast check, 390 and 1366 px wide,
+  light and dark, keyboard only. "The console checks" below means these.
+- Each task's commit closes its issue (`Closes #N`) and is pushed to
+  `spec-035`.
+
+## Part F: the console
+
+### T001: What the console does today [A]
+
+- **Do:** list every feature, address, empty and error message, and every passage
+  of 20 words or more, by screen. Turn each QA line of `user-journeys.md` into a
+  numbered check. Record the baseline: first load, requests per page, time to data
+  on the L480, idle memory and CPU of `serendipd`.
+- **Files:** `testdata/t001-features.md`, `t001-addresses.txt`, `t001-copy.md`,
+  `t001-checks.md`, `t001-baseline.md`.
+- **Verify:** every route in `App.tsx` and every API call in `ui/src` appears in
+  the lists (a script compares them); the baseline has a number for each item.
+
+### T002: The design system
+
+- **Do:** the mockup's tokens in light and dark; icons for the menu; the shared
+  pieces: action bar with "More", side panel (previous, next, own address, focus
+  returned), expanding section, skeleton, all page states, short confirmation,
+  typed confirmation, segmented switch, initials (people round, agents square).
+  Rewrite `ui/DESIGN.md`, with the word list and the new motion rule.
+- **Files:** `ui/src/styles/*`, `ui/src/components/*`, `ui/DESIGN.md`,
+  `ui/scripts/check-contrast.mjs`.
+- **Verify:** component tests for keyboard and focus of each piece; the console
+  checks.
+
+### T003: One request per page, and recovery [P]
+
+- **Do:** the shared store under `usePoll` (P2); the error boundary with one
+  reload on a missing chunk (P3); "connection lost" with the last known data.
+- **Files:** `ui/src/hooks/usePoll.ts`, `ui/src/components/ErrorBoundary.tsx`,
+  `ui/src/lib/lazy.ts`, `App.tsx`.
+- **Verify:** tests: two users of one address make one request, and the last to
+  leave stops it; a missing chunk reloads once and never loops; a crash keeps the
+  menu.
+
+### T004: New addresses
+
+- **Do:** plan decision 1: the address table, the environment kept by links, old
+  addresses, areas loaded on demand and fetched early on hover or focus.
+- **Files:** `ui/src/lib/{router,addresses,oldAddresses,menus}.ts*`, `App.tsx`.
+- **Verify:** a test opens every address of `t001-addresses.txt` and checks the
+  page it reaches; an environment the caller can't read answers "not found".
+
+### T005: The frame
+
+- **Do:** the switching menu, project and environment switches, path, phone menu,
+  Ctrl+K, account and sign-out, banners made short. Every existing screen works
+  inside it, unchanged.
+- **Files:** `ui/src/components/{Shell,Menu,EnvironmentSwitch,QuickMenu}.tsx`,
+  `App.tsx`.
+- **Verify:** menu order tests (criterion 22); the environment survives moving
+  around and a shared link; a page the switch doesn't change says so; the console
+  checks.
+
+### T006: A Project's overview in one request [P]
+
+- **Do:** `GET /v1/projects/{id}/overview`, `serendip projects overview`, MCP
+  `projects_overview` (plan decision 3).
+- **Files:** `api/project_overview.go`, `api/catalog/`, `api/authz.go`,
+  `docs/cli-and-mcp.md`.
+- **Verify:** Go tests: a caller who reads one Environment sees only its column and
+  no hint of the rest; 20 components × 4 environments answer with a bounded number
+  of queries; the catalogue parity test.
+
+### T007: Home and Projects
+
+- **Do:** what needs attention, worst first; the caller's Projects; the platform's
+  essentials; the single-node sentence. "All good" when nothing does.
+- **Files:** `ui/src/screens/{Home,Projects}.tsx`.
+- **Verify:** tests for each state, including an unreachable cluster and a new
+  install; J8's checks; the console checks.
+
+### T008: The board and the Environment's page
+
+- **Do:** the Project's overview in both forms; the Environment's settings,
+  promotion order; a Project's settings with the typed delete.
+- **Files:** `ui/src/screens/project/*`.
+- **Verify:** tests against the mockup's cases (not deployed, failing, in
+  progress, one environment only); every action names its environment; the
+  console checks.
+
+### T009: An app's pages: overview, deployments, builds, configuration
+
+- **Do:** what's wrong in one sentence with the last change and who made it;
+  deploy, promote and roll back with "Requested", "In progress", then the result;
+  builds with the side panel; the configuration form with "Advanced".
+- **Files:** `ui/src/screens/app/*`, replacing `Components.tsx`, `Deploy.tsx`.
+- **Verify:** J2's checks as tests (skipped environment, changed target, failed
+  rollout with the old version still serving); no feature of T001's list missing;
+  the console checks.
+
+### T010: Logs, metrics, traces, network [P]
+
+- **Do:** the four as menu entries that follow the switch; the windowed log view
+  (P4); the shared chart component, with "Show as table".
+- **Files:** `ui/src/screens/app/*`, `ui/src/components/{LogView,charts/*}`.
+- **Verify:** 5,000 lines while following: under 100 rows in the page and no
+  frame over 50 ms in a recorded run; charts read by keyboard; the console checks.
+
+### T011: Applications and the first-app flow
+
+- **Do:** an Application's pages; *New project* → *New app* → progress → address;
+  templates in the same place; nothing made outside a Project; B3 in
+  `schemaForm.ts`.
+- **Files:** `ui/src/screens/{NewProject,NewApp,application/*,Templates}.tsx`,
+  `ui/src/lib/schemaForm.ts`.
+- **Verify:** J1's checks as tests; a schema naming `__proto__.x` changes nothing;
+  on kind, a new Project to a running app timed under 5 minutes (downloads left
+  out); the console checks.
+
+### T012: Lists with a side panel
+
+- **Do:** alerts, incidents, approvals, platform-wide and inside a Project; their
+  full pages; acknowledging shows at once.
+- **Files:** `ui/src/screens/{Alerts,Incidents,Investigations,Approvals}.tsx`.
+- **Verify:** J3's and J6's checks as tests (my own request, already decided, grown
+  since asked); from an alert's address to its app's logs in three clicks; the
+  console checks.
+
+### T013: Costs
+
+- **Do:** `?component=` and daily amounts per group in `GET /v1/costs` (CLI and
+  MCP too); the page of the mockup at `/`, Project, Environment, Application and
+  app; budgets; nodes and policy one step away.
+- **Files:** `api/costs_handler.go`, `core/cost/analysis/`, `api/catalog/`,
+  `ui/src/screens/Costs.tsx`, `ui/src/components/charts/*`.
+- **Verify:** Go tests: the groups' days add up to the total; J9's checks as tests
+  (no prices, partial month, no budget, first day, twenty apps); at 1366×768 the
+  total, the verdict and the largest cost show without scrolling; the console
+  checks.
+
+### T014: Delivery [P]
+
+- **Do:** the four delivery figures with their trend first, the table behind; in a
+  Project and platform-wide.
+- **Files:** `ui/src/screens/Insights.tsx`.
+- **Verify:** tests with no data, little data and a year of it; the console checks.
+
+### T015: Secrets, volumes, access control
+
+- **Do:** each inside its Project, app or Environment, and platform-wide; access
+  always names its scope and where an inherited role is removed.
+- **Files:** `ui/src/screens/{Secrets,Storage,BackupVaults,Access}.tsx`.
+- **Verify:** J7's and J10's checks as tests; the console checks.
+
+### T016: The platform's pages
+
+- **Do:** nodes, packages, backup, notifications, AI, domain and certificates,
+  secrets settings, in the new layout and words.
+- **Files:** `ui/src/screens/{Nodes,Platform,PlatformBackup,Notifications,AISettings,HTTPSSettings,SecretsSettings}.tsx`.
+- **Verify:** no feature of T001's list missing; the warnings of spec item 39 are
+  there; the console checks.
+
+### T017: The setup wizard and sign-in [P]
+
+- **Do:** the new look and words; the steps and what they send don't change.
+- **Files:** `ui/src/screens/{Setup,SetupFinish,SignIn,HTTPSForm}.tsx`.
+- **Verify:** the wizard's existing tests pass on the same requests; a full install
+  through the wizard on an empty kind cluster; the console checks.
+
+### T018: The words, and a first look for the user
+
+- **Do:** `check-copy.mjs` and its exceptions; go through T001's passages until
+  each is cut, moved or excepted; compare every screen with T001's features; a
+  scripted click-through of the Must journeys.
+- **Files:** `ui/scripts/check-copy.mjs`, `ui/copy-exceptions.json`, screens.
+- **Verify:** the check fails on a planted long passage and passes on the console;
+  no feature is unaccounted for; the click-through passes on the dev `serendipd`
+  with a real cluster. **Then the user tries it; their changes come before
+  T019's console work.**
+
+## Part A: Activity
+
+### T019: What each audit row records
+
+- **Do:** migration 0021 and `writeAudit` (plan decisions 6 and 7); the background
+  fill of old rows.
+- **Files:** `core/audit/`, `core/store/sqlite/`.
+- **Verify:** store tests for each writer the code reading listed; a copy of the dev
+  store migrates, fills and gives the same counts; stopping the fill halfway and
+  starting again loses nothing.
+
+### T020: Reading it
+
+- **Do:** the reader on its own connection, the allow-list, who may see what, the
+  API, CLI and MCP (plan decisions 8 and 9).
+- **Files:** `core/audit/`, `core/store/`, `api/activity_handler.go`,
+  `api/catalog/`, `docs/cli-and-mcp.md`.
+- **Verify:** tests for criteria 1–4; a test that fails when a kind has no
+  allow-list; planted secrets of every raw kind (webhook address, variable, join
+  hash) appear in no answer; the dev store's whole activity is searched for its
+  known secrets (criterion 5).
+
+### T021: A million entries [P]
+
+- **Do:** a benchmark that fills a store and times every filter's first page while
+  writes run; the index choice of plan decision 7.
+- **Files:** `cmd/bench-edge1/`, `testdata/t021-*`.
+- **Verify:** on the L480, p95 under 500 ms for each filter, and write p95 no more
+  than 10% slower than before migration 0021. Otherwise the fallback, measured
+  again.
+
+### T022: Secret value reads leave an entry [P]
+
+- **Do:** plan decision 9's last-but-one point.
+- **Files:** `api/secret_handler.go`.
+- **Verify:** a read leaves one entry without the value; with the store refusing
+  writes, the answer is 503 and holds no value.
+
+### T023: Activity in the console
+
+- **Do:** the page at `/`, in every menu, with the side panel, filters, the switch
+  for Serendip's own, people round and agents square; the "last change" on an app's
+  overview.
+- **Files:** `ui/src/screens/Activity.tsx`.
+- **Verify:** J4's checks as tests; the console checks.
+
+## Part B: only Serendip writes
+
+### T024: Spike: who writes what
+
+- **Do:** on `serendip-t035`: the policies by hand in "warn and record"; the
+  platform's whole life (criterion 8's list) with the API server's audit log on;
+  list every user that writes the platform's objects. Then enforce, and repeat.
+  Sign a client certificate through a CSR on kind and on K3s, check its lifetime,
+  and that a node restart keeps both.
+- **Files:** `testdata/t024-*`, `plan.md` (decisions 10 and 11).
+- **Verify:** testdata lists each writer with an example, a full run with nothing
+  wrongly refused, and a refused `kubectl edit`, `create`, `delete` and namespace
+  deletion. If a needed writer can't be named safely, stop and report.
+
+### T025: Serendip's own identity
+
+- **Do:** `serendipd cluster-identity ensure`, renewal and the swap without a
+  restart; field manager and user agent on every request.
+- **Files:** `core/compute/`, `providers/kubernetes/`, `cmd/serendipd/`.
+- **Verify:** tests with a short-lived certificate renewed under load without a
+  failed request; every write on kind carries `serendip` in `managedFields`; the
+  file is 0600 and never holds the admin credential.
+
+### T026: Install, upgrade, restore and dev use it
+
+- **Do:** the service unit, install script, `dev-up.ps1`, restore; the check before
+  going back to an older version.
+- **Files:** `install/*`, `scripts/dev-up.ps1`, `cmd/serendipd/restore*.go`,
+  `docs/architecture/operations.md`.
+- **Verify:** a fresh install, an upgrade from `main`'s build and a restore, each on
+  a throwaway cluster, end with Serendip under its own name (criterion 13).
+
+### T027: The protection setting
+
+- **Do:** plan decisions 10 and 12: migration 0022, the reconciler, the provider's
+  policies, API, CLI, MCP (read), permissions.
+- **Files:** `core/{application,resource,reconcile,policy,store}/`,
+  `providers/application/openchoreo/protection.go`, `api/protection_handler.go`,
+  `api/catalog/`.
+- **Verify:** criteria 7, 8, 9 and 10 on `serendip-t035`; it isn't applied while
+  Serendip runs under another name; `contract-guardian` and `/security-review`.
+
+### T028: Direct changes, and the closed API [P]
+
+- **Do:** plan decision 13, and the condition that the network policy matches a
+  pod.
+- **Files:** `providers/application/openchoreo/`, `api/protection_handler.go`.
+- **Verify:** on `serendip-t018` (reading only), the report names the objects found
+  on 2026-12-26 (criterion 12); relabelling the API's pod on `serendip-t035` turns
+  the condition false.
+
+### T029: Protection in the console, break-glass, ADR 0035
+
+- **Do:** the page under Settings; the break-glass steps and the way back; the ADR.
+- **Files:** `ui/src/screens/Protection.tsx`, `docs/architecture/operations.md`,
+  `docs/decisions/0035-*.md`, risk register.
+- **Verify:** both break-glass ways followed word for word on `serendip-t035`, and
+  back (criterion 11); the console checks.
+
+## Part C: the terminal
+
+### T030: Spike: the terminal's two unknowns
+
+- **Do:** `@xterm/xterm` under the console's CSP, in plan decision 16's order; what
+  happens to a shell and its children when the connection closes, on kind and K3s.
+- **Files:** `testdata/t030-*`, `plan.md`, ADR 0012.
+- **Verify:** colours, resizing, selection and a screen reader's mode work with no
+  CSP report, in Chrome and Firefox; testdata shows which processes survive. If
+  neither way works, stop and ask.
+
+### T031: Sessions
+
+- **Do:** plan decisions 14 and 15 without the API: the cluster side, limits,
+  repeated checks, entries, the Environment's field, the action and the role.
+- **Files:** `core/terminal/`, `core/policy/`, `core/resource/orgtree.go`,
+  `providers/kubernetes/`, `providers/application/openchoreo/`.
+- **Verify:** tests for each way a session ends (criterion 17) with a fake clock;
+  agents, API keys, Reader and Contributor refused (criterion 15); a planted
+  secret, typed and shown, is in no log or store (criterion 16).
+
+### T032: Its API and CLI
+
+- **Do:** the routes and `serendip deployments terminal`; the exclusion from MCP.
+- **Files:** `api/terminal_handler.go`, `api/catalog/`, `cmd/serendip/`.
+- **Verify:** tests: input in order when requests overtake each other, another
+  person's session is "not found", a foreign origin or missing header is refused
+  (criterion 18); from the CLI on kind: `vi`, resizing, Ctrl+C, a lost connection;
+  `/security-review`.
+
+### T033: Its page, and ADR 0036
+
+- **Do:** the page with its sentence before connecting, the choice of instance and
+  container, the reasons when it's off; the switch in the Environment's settings.
+- **Files:** `ui/src/screens/app/Terminal.tsx`, `docs/decisions/0036-*.md`,
+  `ui/CLAUDE.md`, build-vs-adopt.
+- **Verify:** criterion 14 on kind from both; an image without a shell says so; the
+  console checks.
+
+## Part D: console gaps
+
+### T034: Secrets and their values
+
+- **Do:** create a Secret, set and replace a value, from its page and in place from
+  an app's form; `ui/CLAUDE.md`'s rule becomes "never reads".
+- **Files:** `ui/src/screens/Secrets.tsx`, `ui/src/components/NewSecret.tsx`,
+  `ui/CLAUDE.md`.
+- **Verify:** J5's checks as tests; no request of the console reads a value; the
+  typed value is in no address, storage or shown request (criterion 20).
+
+### T035: Roles, environments, defaults, credentials, template versions [P]
+
+- **Do:** the other five rows of the spec's Problem 4.
+- **Files:** `ui/src/screens/{Access,Nodes,Platform,Templates}.tsx`,
+  `ui/src/screens/project/*`.
+- **Verify:** each done as someone with the permission, and unavailable with its
+  reason to someone without (criterion 19); the console checks.
+
+### T036: The coverage check [P] [A]
+
+- **Do:** plan decision 18.
+- **Files:** `api/console_coverage_test.go`, `ui/console-omissions.json`.
+- **Verify:** it fails on a planted operation and passes on the rest (criterion 21).
+
+## Part E: closing
+
+### T037: Notes and risks [A]
+
+- **Do:** plan decision 19; the architecture docs; the risk entries the plan names.
+- **Files:** `docs/`.
+- **Verify:** no note says internet exposure waits for spec 035; each risk in the
+  plan has an entry or is closed; every command in the docs was run.
+
+### T038: On the L480
+
+- **Do:** upgrade it to this build; criteria 6, 7–9, 14, 28 and 32 there. **The user
+  runs the steps that need root.**
+- **Files:** `testdata/t038-*`.
+- **Verify:** each criterion's evidence; memory and CPU against T001's baseline, with
+  a risk entry if over 10 MiB or 1%.
+
+### T039: Reviews, the journeys, and closing
+
+- **Do:** `go-reviewer`, `contract-guardian`, `/security-review` and an
+  accessibility pass over the whole change; fix what they find; **the user walks
+  the Must journeys** (criterion 31); `verification.md`; the PR.
+- **Files:** `verification.md`, `docs/PROGRESS.md`.
+- **Verify:** all 33 criteria have a result; the user has accepted the journeys; CI
+  passes.
