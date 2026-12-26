@@ -125,7 +125,7 @@ describe("templates screens", () => {
     expect(screen.getByText("port: integer, default 8080")).toBeTruthy();
     expect(screen.getByText("credentialSecret: a Secret, optional")).toBeTruthy();
     expect(screen.getByText(/Needs the builds package/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Create from template" }).getAttribute("href")).toBe(`/applications/templates/${T1}/create`);
+    expect(screen.getByRole("link", { name: "Create from template" }).getAttribute("href")).toBe(`/templates/${T1}/create`);
   });
 
   it("previews, shows the server's errors by field, then creates", async () => {
@@ -219,6 +219,6 @@ describe("templates screens", () => {
     mockFetch({ "/v1/applications/a1": app });
     render(<App />);
     const link = await screen.findByRole("link", { name: /^Created from service-from-source 1\.0 by admin on / });
-    expect(link.getAttribute("href")).toBe(`/applications/templates/${T1}`);
+    expect(link.getAttribute("href")).toBe(`/templates/${T1}`);
   });
 });

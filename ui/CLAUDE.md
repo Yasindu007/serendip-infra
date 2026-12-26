@@ -37,10 +37,15 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
 - One design system: tokens and shared components only (`ui/DESIGN.md`).
   No one-off colours, sizes or components in screens.
 - The JS budget covers the first load only (`scripts/check-size.mjs`).
-  Screens people open rarely load on demand through `lib/lazy.ts`
-  (`lazyNamed`) behind a `Suspense`, and nothing else may import them
-  statically, or they fall back into the first load (RP-164). Frequent
-  screens stay in the first load.
+  The frame, Home and a Project's overview are in it; every other area
+  loads on demand (`area` in `src/routes.tsx`), early when a link to it is
+  pointed at. Nothing in the first load may import such a screen
+  statically, or it falls back into it (RP-164, spec 035).
+- An address is defined once, in `src/routes.tsx`, and built with
+  `lib/addresses.ts`. One that changes gets a line in
+  `lib/oldAddresses.ts`: sent messages and bookmarks keep working.
+- Only polls share answers (`api/shared.ts`). Read what a form will edit
+  with a plain `apiFetch`, which always asks the server.
 
 ## Dependencies (supply chain)
 

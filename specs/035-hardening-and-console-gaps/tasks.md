@@ -100,6 +100,21 @@ so sharing sits below them, in `api/shared.ts`, by path.
   page it reaches; an environment the caller can't read answers "not found"
   (criterion 25).
 
+**Done as** (2026-12-26): one route table, `src/routes.tsx`, in place of the
+chain in `App.tsx`; `lib/menus.ts` comes with the frame in T005.
+- Old addresses go through `lib/oldAddresses.ts`, in links too, so a page not
+  rebuilt yet already leads to the new addresses. When only an Application is
+  named, its Project is looked up. One made without a Project, or whose owner the
+  caller can't read, opens where it always did.
+- `InProject` answers "not found" for an environment the caller can't read,
+  another Project's application or another application's component.
+- Every link keeps `?env=` inside its Project, in the address itself.
+- `/applications` and `/platform` stay until T011 and T016 replace them.
+- A test opens all 61 addresses of T001's list; on the dev server each opens the
+  page it did before, by title.
+- Areas load on demand and early on hover or focus: the first load fell from
+  174.9 to 91.9 KiB.
+
 ### T005: The console's frame and menus
 
 - **Do:** the switching menu, project and environment switches, path, phone menu,

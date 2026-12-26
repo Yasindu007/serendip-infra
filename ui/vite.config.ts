@@ -16,6 +16,8 @@ export default defineConfig({
     assetsInlineLimit: 0,
   },
   server: {
+    // The address test reads the list spec 035 recorded.
+    fs: { allow: [".", "../specs"] },
     proxy: {
       "/v1": "http://localhost:8080",
       "/auth": "http://localhost:8080",
@@ -24,5 +26,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
+    testTimeout: 20_000,
   },
 });

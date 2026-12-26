@@ -1,9 +1,9 @@
 import { apiFetch } from "../api/client";
-import type { Application, Component, Project, Scope, Secret } from "../api/types";
+import type { Application, Component, Environment, Project, Scope, Secret } from "../api/types";
 import { usePoll } from "../hooks/usePoll";
 import { AccessControl, type InitialPrincipal } from "./Access";
 
-const paths: Record<string, string> = { Application: "applications", Component: "components", Project: "projects", Secret: "secrets" };
+const paths: Record<string, string> = { Application: "applications", Component: "components", Project: "projects", Secret: "secrets", Environment: "environments" };
 
 /**
  * AccessPage is /access?scope=…: the Access control page for "/" (from
@@ -16,7 +16,7 @@ export function AccessPage({ scope, initial }: { scope: Scope; initial?: Initial
   const id = scope.id ?? "";
   const path = paths[kind] ?? "";
   const target = usePoll(
-    (s) => (path ? apiFetch<Application | Component | Project | Secret>("GET", `/v1/${path}/${encodeURIComponent(id)}`, undefined, s) : Promise.resolve(undefined)),
+    (s) => (path ? apiFetch<Application | Component | Environment | Project | Secret>("GET", `/v1/${path}/${encodeURIComponent(id)}`, undefined, s) : Promise.resolve(undefined)),
     60_000,
     `access-target-${kind}-${id}`,
   );
@@ -62,6 +62,10 @@ export function AccessPage({ scope, initial }: { scope: Scope; initial?: Initial
         ]}
       />
     );
+  }
+  if (kind === "Environment") {
+    const project = target.data?.metadata.ownerRefs?.find((o) => o.kind === "Project")?.id;
+    return <AccessControl {...common} crumbs={project ? [{ label: "Project", to: `/projects/${encodeURIComponent(project)}` }] : []} />;
   }
   return <AccessControl scope={scope} initial={initial} name={`${kind} ${id}`} />;
 }

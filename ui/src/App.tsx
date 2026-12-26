@@ -8,50 +8,19 @@ import { RequestError } from "./components/RequestError";
 import { Shell } from "./components/Shell";
 import { Banner, LoadingState } from "./components/States";
 import { usePoll } from "./hooks/usePoll";
-import { Link, match, useLocation } from "./lib/router";
+import { Link, useLocation } from "./lib/router";
 import { platformRestorePath, resumedEvent } from "./lib/platformbackup";
 import { certificateTrouble, troubleSentence } from "./lib/certificateBanner";
 import { isMember } from "./lib/nodes";
 import { isSingleNode, topologySentence } from "./lib/topology";
-import { ApplicationDetail, ApplicationList, NewApplication } from "./screens/Applications";
-import { ComponentDetail, ComponentForm, NotFound } from "./screens/Components";
-import { parseScopeParam } from "./lib/permissions";
-import { AccessPage } from "./screens/AccessPage";
-import { AlertDetail, AlertsPage } from "./screens/Alerts";
-import { ApprovalDetail, ApprovalList } from "./screens/Approvals";
-import { IncidentDetail, IncidentsPage } from "./screens/Incidents";
-import { NotificationsPage } from "./screens/Notifications";
-import { SecretDetail, SecretList } from "./screens/Secrets";
-import { SecretsSettingsPage } from "./screens/SecretsSettings";
-import { DeploymentConfigure } from "./screens/Deploy";
-import { PackagesPage, PlatformPage } from "./screens/Platform";
-import { Overview } from "./screens/Overview";
-import { NewProject, ProjectDetail, ProjectList } from "./screens/Projects";
+import { Routes } from "./routes";
 import { SignIn } from "./screens/SignIn";
-import { CreateFromTemplate, TemplateDetail, TemplateGallery } from "./screens/Templates";
 import { lazyNamed } from "./lib/lazy";
 import type { SetupStateView } from "./api/setup";
 import { wizardState } from "./lib/setupState";
 
-// Opened rarely, so loaded on demand (RP-164).
-const AISettingsPage = lazyNamed(() => import("./screens/AISettings").then((m) => m.AISettingsPage));
-const ApplicationTopology = lazyNamed(() => import("./screens/Topology").then((m) => m.ApplicationTopology));
-const NodesPage = lazyNamed(() => import("./screens/Nodes").then((m) => m.NodesPage));
-const NodeDetail = lazyNamed(() => import("./screens/Nodes").then((m) => m.NodeDetail));
-const PlanDetail = lazyNamed(() => import("./screens/Nodes").then((m) => m.PlanDetail));
-const VolumesPage = lazyNamed(() => import("./screens/Storage").then((m) => m.VolumesPage));
-const VolumeDetail = lazyNamed(() => import("./screens/Storage").then((m) => m.VolumeDetail));
-const BackupDetail = lazyNamed(() => import("./screens/Storage").then((m) => m.BackupDetail));
-const NewVault = lazyNamed(() => import("./screens/BackupVaults").then((m) => m.NewVault));
-const VaultDetail = lazyNamed(() => import("./screens/BackupVaults").then((m) => m.VaultDetail));
-const PlatformBackupPage = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformBackupPage));
-const PlatformBackupDetail = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformBackupDetail));
-const PlatformRestorePage = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformRestorePage));
-const CostsPage = lazyNamed(() => import("./screens/Costs").then((m) => m.CostsPage));
-const HTTPSSettingsPage = lazyNamed(() => import("./screens/HTTPSSettings").then((m) => m.HTTPSSettingsPage));
 // Spec 033: the wizard runs once per install, so it's never in the first load.
 const SetupWizard = lazyNamed(() => import("./screens/Setup").then((m) => m.SetupWizard));
-const SetupFinishPage = lazyNamed(() => import("./screens/SetupFinish").then((m) => m.SetupFinishPage));
 
 type SessionState = { kind: "checking" } | { kind: "signedIn"; info: SessionInfo } | { kind: "signedOut"; ended: boolean } | { kind: "error"; error: ApiError | NetworkError };
 
@@ -184,59 +153,4 @@ function SignedIn({ path, actor, onSignOut, unfinished, children }: { path: stri
       {children}
     </Shell>
   );
-}
-
-function Routes({ path, query }: { path: string; query: URLSearchParams }) {
-  let p: Record<string, string> | null;
-  if (path === "/") return <Overview />;
-  if (path === "/access") {
-    const scope = parseScopeParam(query.get("scope"));
-    // A link may fill in the add form (spec 036: a deployment's identity).
-    const type = query.get("principalType");
-    const principal = query.get("principal");
-    const initial = type === "workload" && principal ? { type, id: principal } as const : undefined;
-    return scope ? <AccessPage scope={scope} initial={initial} /> : <NotFound />;
-  }
-  if (path === "/projects") return <ProjectList />;
-  if (path === "/projects/new") return <NewProject />;
-  if ((p = match("/projects/:id", path))) return <ProjectDetail id={p.id!} tab={query.get("tab") ?? "overview"} />;
-  if (path === "/applications") return <ApplicationList />;
-  if (path === "/applications/new") return <NewApplication />;
-  if (path === "/applications/templates") return <TemplateGallery />;
-  if ((p = match("/applications/templates/:id/create", path))) return <CreateFromTemplate id={p.id!} />;
-  if ((p = match("/applications/templates/:id", path))) return <TemplateDetail id={p.id!} />;
-  if ((p = match("/applications/:app/components/new", path))) return <ComponentForm appId={p.app!} />;
-  if ((p = match("/applications/:app/components/:id/edit", path))) return <ComponentForm appId={p.app!} id={p.id!} />;
-  if ((p = match("/applications/:app/components/:comp/deployments/:id/configure", path))) return <DeploymentConfigure appId={p.app!} compId={p.comp!} id={p.id!} />;
-  if ((p = match("/applications/:app/components/:id", path))) return <ComponentDetail appId={p.app!} id={p.id!} tab={query.get("tab") ?? "overview"} />;
-  if ((p = match("/applications/:id/topology", path))) return <ApplicationTopology id={p.id!} />;
-  if ((p = match("/applications/:id", path))) return <ApplicationDetail id={p.id!} />;
-  if (path === "/secrets") return <SecretList ownerId={query.get("owner") ?? undefined} />;
-  if ((p = match("/secrets/:id", path))) return <SecretDetail id={p.id!} />;
-  if (path === "/volumes") return <VolumesPage tab={query.get("tab") ?? "volumes"} />;
-  if (path === "/volumes/vaults/new") return <NewVault />;
-  if ((p = match("/volumes/vaults/:id", path))) return <VaultDetail id={p.id!} />;
-  if ((p = match("/volumes/backups/:id", path))) return <BackupDetail id={p.id!} />;
-  if ((p = match("/volumes/:id", path))) return <VolumeDetail id={p.id!} />;
-  if (path === "/costs") return <CostsPage tab={query.get("tab") ?? "overview"} />;
-  if (path === "/setup/finish") return <SetupFinishPage />;
-  if (path === "/platform") return <PlatformPage />;
-  if (path === "/platform/backup") return <PlatformBackupPage />;
-  if ((p = match("/platform/backup/:id", path))) return <PlatformBackupDetail id={p.id!} />;
-  if (path === "/platform/restore") return <PlatformRestorePage />;
-  if (path === "/nodes") return <NodesPage />;
-  if ((p = match("/nodes/plans/:id", path))) return <PlanDetail id={p.id!} />;
-  if ((p = match("/nodes/:id", path))) return <NodeDetail id={p.id!} />;
-  if (path === "/packages") return <PackagesPage />;
-  if (path === "/approvals") return <ApprovalList />;
-  if (path === "/alerts") return <AlertsPage query={query} />;
-  if ((p = match("/alerts/:id", path))) return <AlertDetail id={p.id!} />;
-  if (path === "/incidents") return <IncidentsPage query={query} />;
-  if ((p = match("/incidents/:id", path))) return <IncidentDetail id={p.id!} />;
-  if (path === "/settings/notifications") return <NotificationsPage />;
-  if (path === "/settings/ai") return <AISettingsPage />;
-  if (path === "/settings/secrets") return <SecretsSettingsPage />;
-  if (path === "/settings/domain") return <HTTPSSettingsPage />;
-  if ((p = match("/approvals/:id", path))) return <ApprovalDetail id={p.id!} />;
-  return <NotFound />;
 }

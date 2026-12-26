@@ -14,7 +14,7 @@ import { Icon } from "../components/Icon";
 import { ReconciliationPath } from "../components/ReconciliationPath";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
-import { EmptyState, LoadingState, Notice } from "../components/States";
+import { LoadingState, Notice } from "../components/States";
 import { ReadyStatus } from "../components/Status";
 import { useOptional } from "../hooks/useOptional";
 import { usePermissions } from "../hooks/usePermissions";
@@ -585,6 +585,3 @@ function SourceForm({ source, errors, unchanged, onChange }: { source: SourceFie
   );
 }
 
-export function NotFound() {
-  return <EmptyState title="Page not found" action={<Link to="/">Go to the overview</Link>}>There's nothing at this address in the console.</EmptyState>;
-}

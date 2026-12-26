@@ -211,7 +211,7 @@ describe("configuration form", () => {
     const body = JSON.parse(sent.init.body as string);
     expect(body.spec.overrides).toEqual({ env: { MODE: "staging" }, config: { replicas: 2 }, traits: { autoscale: { max: 5 } } });
     expect(shown).toBe(formatRequest({ method: "PUT", path: "/v1/deployments/d2", body }));
-    await waitFor(() => expect(window.location.search).toBe("?tab=deploy"));
+    await waitFor(() => expect(window.location.pathname).toMatch(/\/components\/c1\/deployments$/));
   });
 });
 
@@ -618,7 +618,7 @@ describe("platform and topology", () => {
     render(<App />);
     expect(await screen.findByRole("img", { name: /2 components and 1 declared calls/ })).toBeTruthy();
     expect(screen.getByText("API_URL")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "api" }).getAttribute("href")).toBe("/applications/app1/components/c2");
+    expect(screen.getByRole("link", { name: "api" }).getAttribute("href")).toBe("/projects/p1/applications/app1/components/c2");
     expect(screen.getByText(/not traffic that was observed/)).toBeTruthy();
   });
 });

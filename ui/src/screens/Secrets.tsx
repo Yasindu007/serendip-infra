@@ -97,13 +97,13 @@ export function SecretList({ ownerId }: { ownerId?: string | undefined }) {
   const secrets = usePoll((s) => apiList<Secret>(path, s), 15_000, `secrets-${ownerId ?? ""}`);
   const apps = usePoll((s) => apiList<Application>("/v1/applications", s), 60_000, "secrets-apps");
   const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 60_000, "secrets-projects");
-  const ownerName = ownerId ? apps.data?.find((a) => a.metadata.id === ownerId)?.metadata.name : undefined;
+  const ownerName = ownerId ? [...(apps.data ?? []), ...(projects.data ?? [])].find((o) => o.metadata.id === ownerId)?.metadata.name : undefined;
 
   return (
     <>
       <PageHeader
         {...(ownerId ? { crumbs: [{ label: "Secrets", to: "/secrets" }] } : {})}
-        title={ownerId ? `Secrets of ${ownerName ?? "an application"}` : "Secrets"}
+        title={ownerId ? ownerName ? `Secrets of ${ownerName}` : "Secrets" : "Secrets"}
         actions={
           <Link className="button" to="/settings/secrets">
             Secrets settings

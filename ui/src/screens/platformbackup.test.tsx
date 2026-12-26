@@ -174,7 +174,7 @@ describe("Serendip's own backup", () => {
     expect(screen.getByText(/The last backup here stopped them for 10 s/)).toBeTruthy();
     fireEvent.click(await enabled("Back up now"));
     await waitFor(() => expect(sent("POST")?.url).toBe("/v1/platformbackup/backups"));
-    await waitFor(() => expect(window.location.pathname).toBe("/platform/backup/new1"));
+    await waitFor(() => expect(window.location.pathname).toBe("/backup/new1"));
   });
 
   it("shows a backup's parts and deletes it through an approval", async () => {

@@ -20,7 +20,7 @@ import { previewItems, requiredCapability, sortErrors, splitParameters, template
 import { formatAge } from "../lib/time";
 import { dnsLabelError, UpdatedLine } from "./common";
 
-export const templatesPath = "/applications/templates";
+export const templatesPath = "/templates";
 const templatePath = (id: string) => `${templatesPath}/${encodeURIComponent(id)}`;
 const crumbs = [
   { label: "Applications", to: "/applications" },

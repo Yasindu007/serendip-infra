@@ -32,6 +32,18 @@ export async function reloadAfterUpgrade(reload = () => window.location.reload()
   }
 }
 
+/**
+ * An area of the console: the pages of one file, loaded together on demand.
+ * prefetch loads it early; a failure there is met again, and handled, when
+ * the page opens.
+ */
+export function area<M>(load: () => Promise<M>) {
+  return {
+    page: <P extends object>(pick: (m: M) => ComponentType<P>) => lazyNamed(() => load().then(pick)),
+    prefetch: () => void load().catch(() => undefined),
+  };
+}
+
 /** A named export as a lazily loaded component: lazyNamed(() => import("./x").then((m) => m.Page)). */
 export function lazyNamed<P extends object>(load: () => Promise<ComponentType<P>>, reload?: () => void) {
   return lazy(async () => {

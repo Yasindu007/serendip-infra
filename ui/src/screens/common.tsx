@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, apiFetch, isShown, type NetworkError } from "../api/client";
-import { Notice } from "../components/States";
+import { EmptyState, Notice } from "../components/States";
+import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 
 /** "Updated 12 seconds ago", the honest freshness of polled data. */
@@ -11,6 +12,14 @@ export function UpdatedLine({ at, now }: { at: Date | undefined; now: Date }) {
     <>
       Updated <time dateTime={iso}>{formatAge(iso, now)}</time>
     </>
+  );
+}
+
+export function NotFound() {
+  return (
+    <EmptyState title="Page not found" action={<Link to="/">Go to Home</Link>}>
+      It may have been removed, or you may not have access to it.
+    </EmptyState>
   );
 }
 

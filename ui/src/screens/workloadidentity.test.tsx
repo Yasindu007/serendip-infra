@@ -147,7 +147,7 @@ describe("a Deployment's identity on its configure form", () => {
     const group = await screen.findByRole("group", { name: "Identity" });
     expect(within(group).getByText("wp1")).toBeTruthy();
     expect(within(group).getByText("On, ready: the identity reaches 1 Secret(s)")).toBeTruthy();
-    expect(within(group).getByRole("link", { name: "Assign it a role in the Project" }).getAttribute("href")).toBe("/access?scope=Project%2Fp1&principalType=workload&principal=wp1");
+    expect(within(group).getByRole("link", { name: "Assign it a role in the Project" }).getAttribute("href")).toBe("/projects/p1/access?principalType=workload&principal=wp1");
     fireEvent.click(within(group).getByRole("checkbox"));
     expect(within(group).getByText(/Turning it off removes the identity, every role assignment it holds/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -260,7 +260,7 @@ const workload = { type: "workload", id: "wp1", displayName: "web in development
 
 describe("the Workload principal on the Access screen", () => {
   it("fills in the add form from a deployment's link, offers only Secrets roles, and assigns one", async () => {
-    goTo("/access?scope=Project%2Fp1&principalType=workload&principal=wp1");
+    goTo("/projects/p1/access?principalType=workload&principal=wp1");
     const assignment = { metadata: meta("ra1", "", "RoleAssignment"), spec: { principal: { type: "workload", id: "wp1" }, roleDefinitionId: "r-user", scope: { kind: "Secret", id: "s1" } }, status: {}, inherited: false };
     mockFetch(
       {
