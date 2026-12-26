@@ -1,0 +1,76 @@
+// Spec 035: opens every page of a real console in headless Chrome, signed in
+// as a person, and measures it: requests, repeated requests, time to data,
+// passages of 20 words or more, sideways scroll, errors. Used for T001's
+// baseline and again after the rebuild.
+//   node pages.mjs <outDir> [baseUrl] [--width=1366] [--dark] [--only=/a,/b] [--shots]
+// CDP: the driver file (default ~/.serendip-t018/cdp.mjs), which also knows how
+// to sign in to the dev cluster. It never prints the password.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const [outDir, base = "http://localhost:8088"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith("--")).map((a) => a.slice(2).split("=")));
+const width = Number(opt.width ?? 1366);
+const { launch, thunderLogin, sleep } = await import(pathToFileURL(process.env.CDP ?? join(homedir(), ".serendip-t018/cdp.mjs")).href);
+mkdirSync(outDir, { recursive: true });
+
+const b = await launch({ width, height: 768, port: 9400 + (process.pid % 400) });
+const reqs = new Map();
+let errors = [];
+b.on((m) => {
+  const p = m.params;
+  if (m.method === "Network.requestWillBeSent" && /\/v1\//.test(p.request.url)) reqs.set(p.requestId, { key: `${p.request.method} ${new URL(p.request.url).pathname}${new URL(p.request.url).search}`, start: p.timestamp });
+  if ((m.method === "Network.loadingFinished" || m.method === "Network.loadingFailed") && reqs.has(p.requestId)) reqs.get(p.requestId).end = p.timestamp;
+  if (m.method === "Network.responseReceived" && reqs.has(p.requestId)) reqs.get(p.requestId).status = p.response.status;
+  if (m.method === "Runtime.exceptionThrown") errors.push(p.exceptionDetails.exception?.description?.split("\n")[0] ?? p.exceptionDetails.text);
+  if (m.method === "Runtime.consoleAPICalled" && p.type === "error") errors.push(p.args.map((a) => a.value ?? a.description).join(" ").slice(0, 200));
+});
+try {
+  if (opt.dark !== undefined) await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await b.goto(base + "/");
+  if (!(await b.eval(`!!document.querySelector("input[type=password]")`))) await b.clickText("Sign in").catch(() => {});
+  await thunderLogin(b);
+  await b.waitFor(`location.origin === ${JSON.stringify(base)}`, 30000);
+  await sleep(1500);
+  // Real resources to open: the first of each, richest Project first.
+  const ids = await b.eval(`(async () => {
+    const g = async (p) => { const r = await fetch(p, { headers: { "X-Serendip-Csrf": "1" } }); return r.ok ? ((await r.json()) ?? []) : []; };
+    const id = (x) => x?.metadata?.id, own = (x, k) => x?.metadata?.ownerRefs?.find((o) => (o.kind ?? o.Kind) === k)?.id;
+    const [projects, apps, comps, deps, envs, secrets, vols, nodes, alerts, incidents, approvals, templates] = await Promise.all(["projects","applications","components","deployments","environments","secrets","volumes","nodes","alerts","incidents","approvals","templates"].map((k) => g("/v1/" + k)));
+    const count = (a) => comps.filter((c) => own(c, "Application") === id(a)).length;
+    const live = comps.filter((c) => deps.some((d) => JSON.stringify(d).includes(id(c)))), comp = live[0] ?? comps[0];
+    const app = apps.find((a) => id(a) === own(comp, "Application")) ?? apps[0];
+    const list = (x) => (Array.isArray(x) ? x : x?.items ?? []);
+    return { project: own(app, "Project") ?? id(projects[0]), app: id(app), comp: id(comp), env: id(envs[0]), secret: id(secrets[0]), volume: id(list(vols)[0]), node: id(nodes[0]), alert: id(list(alerts)[0]), incident: id(list(incidents)[0]), approval: id(list(approvals)[0]), template: id(list(templates)[0]), deployment: id(deps.find((d) => JSON.stringify(d).includes(id(comp)))),
+      vault: id(list(await g("/v1/backupvaults"))[0]), backup: id(list(await g("/v1/recoverypoints"))[0]), platformBackup: id(list(await g("/v1/platformbackup/backups"))[0]), plan: id(list(await g("/v1/topologyplans"))[0]),
+      counts: { projects: projects.length, applications: apps.length, components: comps.length, deployments: deps.length, environments: envs.length } };
+  })()`);
+  writeFileSync(join(outDir, "ids.json"), JSON.stringify(ids, null, 1));
+  const lines = opt.only ? opt.only.split(",") : (await import("node:fs")).readFileSync(process.env.PAGES ?? new URL("./t001-addresses.txt", import.meta.url), "utf8").split("\n");
+  const rows = [];
+  for (const raw of lines.map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))) {
+    const path = raw.replace(/\{(\w+)\}/g, (_, k) => ids[k] ?? `{${k}}`);
+    if (path.includes("{")) { rows.push({ page: raw, skipped: "no such resource on this store" }); continue; }
+    reqs.clear(); errors = [];
+    const t0 = await b.eval(`(history.pushState(null, "", ${JSON.stringify(path)}), dispatchEvent(new PopStateEvent("popstate")), performance.now())`);
+    // Quiet for 400 ms, at most 8 s: the first wave of data is in.
+    let quiet = 0;
+    for (let i = 0; i < 80 && quiet < 4; i++) { await sleep(100); quiet = [...reqs.values()].every((r) => r.end) ? quiet + 1 : 0; }
+    const done = [...reqs.values()].filter((r) => r.end), keys = [...reqs.values()].map((r) => r.key);
+    const seen = await b.eval(`(() => { const vis = (e) => e.offsetParent !== null; const words = (s) => s.split(/\\s+/).filter((w) => /[A-Za-z]/.test(w)).length;
+      const ps = [...document.querySelectorAll("main p, main li, main dd, main td, main figcaption, .banner")].filter((e) => vis(e) && !e.querySelector("p,li,table"));
+      return { title: document.querySelector("h1")?.innerText ?? "", words: words(document.querySelector("main")?.innerText ?? ""), long: ps.filter((e) => words(e.innerText) >= 20).length, height: document.documentElement.scrollHeight, sideways: document.documentElement.scrollWidth > innerWidth }; })()`);
+    rows.push({ page: raw, ...seen, requests: keys.length, repeated: keys.length - new Set(keys).size, failed: done.filter((r) => r.status >= 400).length,
+      dataMs: done.length ? Math.round((Math.max(...done.map((r) => r.end)) - Math.min(...done.map((r) => r.start))) * 1000) : 0, errors: errors.length ? errors : undefined, t0: undefined });
+    if (opt.shots !== undefined) await b.shot(join(outDir, (raw.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "home") + ".png"));
+  }
+  writeFileSync(join(outDir, "pages.json"), JSON.stringify(rows, null, 1));
+  console.table(rows.map(({ page, title, words, long, height, sideways, requests, repeated, failed, dataMs, errors, skipped }) => ({ page, title: (title ?? skipped ?? "").slice(0, 24), words, long, height, sideways, requests, repeated, failed, dataMs, errors: errors?.length })));
+} catch (e) {
+  console.log("ERR", e.message, await b.url().catch(() => ""));
+  process.exitCode = 1;
+} finally {
+  await b.close();
+}

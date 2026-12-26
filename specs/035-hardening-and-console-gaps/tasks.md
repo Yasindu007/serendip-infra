@@ -27,6 +27,20 @@ Status: Approved, 2026-12-26, with `plan.md`.
 - **Verify:** every route in `App.tsx` and every API call in `ui/src` appears in
   the lists (a script compares them); the baseline has a number for each item.
 
+**Done as** (2026-12-26): the inventory is read from the source by a script, so
+the same script lists the rebuilt console for T018.
+- `testdata/t001-inventory.mjs` parses `ui/src` with Vite's own parser and lists
+  headings, actions, fields, links, requests and long passages per file.
+- `testdata/pages.mjs` signs in to a real console in headless Chrome and measures
+  every page: 59 pages, 14,902 words, 153 long passages on screen, 274 requests
+  (25 of them repeats), 22 pages taller than two screens, no page errors.
+- All 42 routes of `App.tsx` are in `t001-addresses.txt` (compared by script);
+  six need a resource the dev store lacks, seeded in T018.
+- The source holds **163** long passages (5,640 words), more than the plan's 128.
+- 50 numbered journey checks in `t001-checks.md`.
+- The L480 at idle: 46.1 MiB, 0.5% of one core. Its time to data needs the admin's
+  sign-in, so it's measured in T038.
+
 ### T002: The design system
 
 - **Do:** the mockup's tokens in light and dark; icons for the menu; the shared

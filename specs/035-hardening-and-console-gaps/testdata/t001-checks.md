@@ -1,0 +1,104 @@
+# T001: the journeys' checks, numbered
+
+From each QA line of `user-journeys.md`. "Where" is filled in as the task that
+covers it closes: a test's name, or a recorded check (criterion 31).
+
+## J1. First app running (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J1-1 | A wrong image name | |
+| J1-2 | A private image | |
+| J1-3 | No port | |
+| J1-4 | A name already used | |
+| J1-5 | The tab closed halfway (what was made is there, and says what's left) | |
+| J1-6 | A person who may create but not deploy | |
+| J1-7 | No Environment left | |
+
+## J2. Ship a change and promote it (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J2-1 | Skipping an environment (refused, with the reason) | |
+| J2-2 | The target changed since the page was opened | |
+| J2-3 | Promotion into an environment I can't write to | |
+| J2-4 | A failed rollout (the old version still serving is said plainly) | |
+| J2-5 | Rolling back | |
+
+## J3. Something is broken (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J3-1 | On a phone | |
+| J3-2 | The component has since been deleted | |
+| J3-3 | No permission for logs | |
+| J3-4 | The logs package isn't installed | |
+| J3-5 | The alert resolved while being read | |
+| J3-6 | Many alerts at once | |
+
+## J4. "Who changed this?" (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J4-1 | A deleted resource | |
+| J4-2 | A person who can read only one environment | |
+| J4-3 | A refused action | |
+| J4-4 | A change made by an agent for a person | |
+| J4-5 | A very long history | |
+
+## J5. A password the app needs (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J5-1 | The person may write the app but not Secrets | |
+| J5-2 | The value has several lines | |
+| J5-3 | The save fails halfway (nothing half-made is used) | |
+| J5-4 | The same name twice | |
+| J5-5 | The browser offering to remember the value | |
+
+## J6. Decide on a request (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J6-1 | My own request | |
+| J6-2 | Already decided by someone else | |
+| J6-3 | Expired | |
+| J6-4 | What it removes has grown since it was asked | |
+
+## J7. Give someone access (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J7-1 | The wrong scope chosen by accident (the confirmation names it) | |
+| J7-2 | Access inherited from above (where to remove it) | |
+| J7-3 | Removing the last Owner | |
+| J7-4 | Giving oneself more | |
+
+## J8. Is the platform healthy? (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J8-1 | A new install with nothing on it | |
+| J8-2 | Serendip can't reach the cluster (what was last known, and when) | |
+| J8-3 | One machine (says there's no protection from its failure) | |
+
+## J9. What does it cost? (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J9-1 | No prices entered (units, and says so) | |
+| J9-2 | Part of the month not measured ("at least") | |
+| J9-3 | No budget | |
+| J9-4 | Over budget already | |
+| J9-5 | The first day of the month | |
+| J9-6 | One app costing nearly everything | |
+| J9-7 | Twenty apps | |
+
+## J10. Remove something safely (Must)
+
+| Check | Case | Where |
+|---|---|---|
+| J10-1 | Volumes with data and no backup | |
+| J10-2 | Another app calls it | |
+| J10-3 | Approval needed | |
+| J10-4 | Half of it fails | |
