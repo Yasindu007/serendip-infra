@@ -33,14 +33,13 @@ const NewApplication = apps.page((m) => m.NewApplication);
 const approvals = area(() => import("./screens/Approvals"));
 const ApprovalList = approvals.page((m) => m.ApprovalList);
 const ApprovalDetail = approvals.page((m) => m.ApprovalDetail);
-const comps = area(() => import("./screens/Components"));
-const ComponentDetail = comps.page((m) => m.ComponentDetail);
-const ComponentForm = comps.page((m) => m.ComponentForm);
+const comps = area(() => import("./screens/app/pages"));
+const AppPage = comps.page((m) => m.AppPage);
+const appForm = area(() => import("./screens/app/Form"));
+const AppForm = appForm.page((m) => m.AppForm);
 const costs = area(() => import("./screens/Costs"));
 const CostsPage = costs.page((m) => m.CostsPage);
 const ProjectCosts = costs.page((m) => m.ProjectCosts);
-const deploy = area(() => import("./screens/Deploy"));
-const DeploymentConfigure = deploy.page((m) => m.DeploymentConfigure);
 const https = area(() => import("./screens/HTTPSSettings"));
 const HTTPSSettingsPage = https.page((m) => m.HTTPSSettingsPage);
 const incidents = area(() => import("./screens/Incidents"));
@@ -100,12 +99,14 @@ function principalIn(q: URLSearchParams) {
 const applicationRoutes = (app: string): Route[] => [
   { at: app, area: apps, show: (p) => <ApplicationDetail id={p.a!} /> },
   { at: `${app}/topology`, area: topology, show: (p) => <ApplicationTopology id={p.a!} /> },
-  { at: `${app}/components/new`, area: comps, show: (p) => <ComponentForm appId={p.a!} /> },
-  { at: `${app}/components/:c`, area: comps, show: (p, q) => <ComponentDetail appId={p.a!} id={p.c!} tab={q.get("tab") ?? "overview"} /> },
-  { at: `${app}/components/:c/deployments/:id/configure`, area: deploy, show: (p) => <DeploymentConfigure appId={p.a!} compId={p.c!} id={p.id!} /> },
+  { at: `${app}/components/new`, area: appForm, show: (p) => <AppForm project={p.p} appId={p.a!} /> },
+  { at: `${app}/components/:c`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} env={q.get("env") ?? undefined} section={q.get("tab") === "builds" ? "builds" : ""} item={q.get("item") ?? undefined} /> },
+  { at: `${app}/components/:c/deployments/:id/configure`, area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="configuration" deployment={p.id!} /> },
+  { at: `${app}/components/:c/builds`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} section="builds" item={q.get("item") ?? undefined} /> },
+  { at: `${app}/components/:c/builds/:b`, area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="builds" page={p.b!} /> },
 ];
 
-const withoutProject: Route[] = [...applicationRoutes("/applications/:a"), { at: "/applications/:a/components/:c/edit", area: comps, show: (p) => <ComponentForm appId={p.a!} id={p.c!} /> }];
+const withoutProject: Route[] = [...applicationRoutes("/applications/:a"), { at: "/applications/:a/components/:c/edit", area: comps, show: (p) => <AppPage appId={p.a!} id={p.c!} section="configuration" /> }];
 
 export const routes: Route[] = [
   { at: "/", show: () => <Home /> },
@@ -140,11 +141,9 @@ export const routes: Route[] = [
   { at: `${app}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Application", id: p.a! }} initial={principalIn(q)} /> },
   { at: `${app}/secrets`, area: secrets, show: (p) => <SecretList ownerId={p.a!} /> },
   { at: `${comp}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Component", id: p.c! }} initial={principalIn(q)} /> },
-  { at: `${comp}/configuration`, area: comps, show: (p) => <ComponentForm appId={p.a!} id={p.c!} /> },
-  ...(["deployments:deploy", "logs:runtime", "builds:builds", "metrics:observability"] as const).map((x): Route => {
-    const [section, tab] = x.split(":");
-    return { at: `${comp}/${section}`, area: comps, show: (p) => <ComponentDetail appId={p.a!} id={p.c!} tab={tab!} /> };
-  }),
+  ...(["deployments", "configuration", "secrets", "volumes", "logs", "metrics"] as const).map(
+    (section): Route => ({ at: `${comp}/${section}`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} section={section} env={q.get("env") ?? undefined} /> }),
+  ),
 
   { at: "/applications", area: apps, show: () => <ApplicationList /> },
   { at: "/applications/new", area: apps, show: () => <NewApplication /> },

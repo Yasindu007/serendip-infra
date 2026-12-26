@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import type { Incident } from "../api/types";
 import { closesWithoutResolving, countByStatus, fieldChangeText, incidentsOf, matchesStatus, needsPostmortem, nextSteps, resolveRequest, timelineText } from "../lib/incidents";
+import { overviewOf } from "../test-overview";
 
 // Spec 028 T010: the Incidents page, an Incident's page (take, resolve,
 // close, reopen, edit, Alerts, the postmortem, comments, the timeline),
@@ -408,11 +409,11 @@ describe("links to incidents", () => {
   it("a Component's overview lists the incidents affecting it", async () => {
     goTo("/applications/app1/components/c1");
     const other = { ...incident({ spec: { title: "not this one" } }), metadata: meta("i9", "INC-9", "Incident"), status: { ...incident().status, number: 9, alerts: [], affected: [{ kind: "Component", id: "c9" }] } };
-    mockFetch({ ...base, "/v1/incidents?ownerId=p1&limit=500": [incident(), other] });
+    mockFetch({ ...base, "/v1/projects/p1/overview": overviewOf(project, [env], [app], [], []), "/v1/incidents?ownerId=p1&limit=500": [incident(), other] });
     render(<App />);
-    const section = (await screen.findByRole("heading", { name: "Incidents" })).closest("section")!;
-    expect(await within(section).findByRole("link", { name: "INC-7: web is out of memory" })).toBeTruthy();
-    expect(within(section).queryByText(/not this one/)).toBeNull();
+    const link = await screen.findByRole("link", { name: /web is out of memory.*INC-7/ });
+    expect(link.getAttribute("href")).toBe("/incidents/i1");
+    expect(screen.queryByText(/not this one/)).toBeNull();
   });
 });
 

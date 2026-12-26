@@ -88,7 +88,7 @@ describe("the board", () => {
     expect(within(board).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["App", "development", "staging", "production"]);
     const cells = (name: string) => within(within(board).getByRole("rowheader", { name }).closest("tr")!).getAllByRole("cell").map((c) => c.querySelector("a")?.getAttribute("aria-label") ?? c.textContent);
     expect(cells("web")).toEqual(["web in development: version 14, running", "web in staging: version 13, in progress", "Not deployed"]);
-    expect(cells("api")).toEqual(["api in development: version 31, failing", "api in staging: not reported yet", "Not deployed"]);
+    expect(cells("api")).toEqual(["api in development: version 31, failing", "api in staging: requested", "Not deployed"]);
     expect(within(board).getByRole("link", { name: /web in staging/ }).getAttribute("href")).toBe("/projects/p1/applications/a1/components/web?env=stg");
     expect(within(board).getByRole("link", { name: "staging" }).getAttribute("href")).toBe("/projects/p1?env=stg");
   });

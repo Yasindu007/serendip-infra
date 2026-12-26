@@ -43,7 +43,7 @@ export function SecretFilesTable({ files, caption }: { files: Array<SecretFile &
               <td className="mono" translate="no">
                 {f.key}
               </td>
-              {withFrom && <td>{f.from === "environment" ? "This environment" : "The component"}</td>}
+              {withFrom && <td>{f.from === "environment" ? "This environment" : "The app"}</td>}
             </tr>
           ))}
         </tbody>
@@ -171,9 +171,7 @@ export function SecretFilesEditor({
         </div>
         <TextField id={`${idPrefix}-path`} label="Directory" mono hint={mountHint} value={mountPath} onChange={(e) => onMountPath(e.target.value)} {...(mountError ? { error: mountError } : {})} />
         <p className="field-hint">
-          The list offers the Secrets you can see in this Project or above it. The key is one key of the Secret's value, typed here because values are never
-          shown. The pod's node reads each value with the deployment's own identity, so the identity needs Secrets User on the Secret; naming it needs no role of
-          yours.
+          The app reads it with its own identity, so you don't need a role on the Secret.
         </p>
         {secrets.error && <p className="field-hint">The list of Secrets couldn't be read, so none can be added now. Those already named are kept.</p>}
       </div>

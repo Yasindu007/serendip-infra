@@ -25,8 +25,16 @@ type overviewDoc struct {
 		ID, Name, Component, Environment, Release string
 		Version                                   int
 		ReleasedAt                                *time.Time
-		Ready                                     *resource.Condition
-		Endpoints                                 []resource.ComponentEndpointStatus
+		RollingOut                                *struct {
+			Release string
+			Version int
+		}
+		History []struct {
+			Release string
+			Version int
+		}
+		Ready     *resource.Condition
+		Endpoints []resource.ComponentEndpointStatus
 	}
 	Attention struct {
 		FiringAlerts, OpenIncidents int
@@ -91,8 +99,16 @@ func overviewWorld(t *testing.T) *authzWorld {
 				st.ReleasedAt = &march
 				st.Endpoints = []resource.ComponentEndpointStatus{{Name: "http", URL: "http://" + d.name + ".test"}}
 			}
-			got, err := deploys.Create(ctx, resource.Deployment{Metadata: own(d.name, resource.KindEnvironment, d.env),
-				Spec: resource.DeploymentSpec{Component: w.id[d.comp]}, Status: st})
+			spec := resource.DeploymentSpec{Component: w.id[d.comp]}
+			switch d.name {
+			case "d-dev": // follows the latest release, which is failing to start
+				st.History, st.RollingOut = []string{"r1", "r0"}, "r3"
+			case "d-prod": // r2 was just promoted here, and nothing has reconciled yet
+				spec.Release = "r2"
+			case "d-api": // its first release fails
+				st.RollingOut = "r9"
+			}
+			got, err := deploys.Create(ctx, resource.Deployment{Metadata: own(d.name, resource.KindEnvironment, d.env), Spec: spec, Status: st})
 			w.id[d.name] = must(got.Metadata.ID, err)
 		}
 
@@ -165,6 +181,16 @@ func TestProjectOverview_WhatRunsWhere(t *testing.T) {
 	}
 	if prod.ReleasedAt == nil || !prod.ReleasedAt.Equal(march) || len(prod.Endpoints) != 1 || prod.Ready == nil || prod.Ready.Status != resource.ConditionTrue {
 		t.Errorf("prod = %+v", prod)
+	}
+	if dev.RollingOut == nil || dev.RollingOut.Release != "r3" || dev.RollingOut.Version != 0 ||
+		len(dev.History) != 2 || dev.History[0].Release != "r1" || dev.History[0].Version != 1 || dev.History[1].Version != 0 {
+		t.Errorf("dev, rolling out r3 after r1 and r0 = %+v", dev)
+	}
+	if prod.RollingOut == nil || prod.RollingOut.Release != "r2" || prod.RollingOut.Version != 2 || prod.History != nil {
+		t.Errorf("prod, just asked for r2 = %+v", prod)
+	}
+	if api.RollingOut == nil || api.RollingOut.Release != "r9" {
+		t.Errorf("api, whose first release fails = %+v", api)
 	}
 	if api.Version != 0 || api.ReleasedAt != nil || api.Ready == nil || api.Ready.Reason != "DeployFailed" {
 		t.Errorf("api, which never ran = %+v", api)

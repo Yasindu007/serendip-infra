@@ -17,7 +17,7 @@ import { readLogs } from "../lib/permissions";
 import { orderEnvironments, ownerOf } from "../lib/pipeline";
 import { readTraces } from "../lib/networking";
 import { ComponentAlerts } from "./Alerts";
-import { useDeployData } from "./Deploy";
+import { useDeployData } from "./app/data";
 import { FlowsSection, RequestsBlock, TracesSection } from "./Networking";
 
 // Spec 023's console: stored logs, searched by text and time, and a
@@ -79,7 +79,7 @@ export function ObservabilityTab({ app, comp }: { app: Application; comp: Compon
     return (
       <>
         <AvailabilityGate title="Stored logs and metrics" id="obs-title" readiness={opt.readiness} packageName={opt.packageName} what="stored logs and metrics" />
-        <p className="field-hint">Recent logs and events don't need this package: they're on the Runtime tab.</p>
+        <p className="field-hint">Recent logs and events don't need this package: they're under Logs.</p>
       </>
     );
   }

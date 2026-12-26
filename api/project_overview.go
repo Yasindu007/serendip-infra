@@ -72,6 +72,11 @@ type overviewComponent struct {
 	Application string `json:"application"`
 }
 
+type overviewRelease struct {
+	Release string `json:"release"`
+	Version int    `json:"version,omitempty"`
+}
+
 // overviewDeployment is one cell of the board.
 type overviewDeployment struct {
 	ID          string `json:"id"`
@@ -85,6 +90,12 @@ type overviewDeployment struct {
 	// ReleasedAt is when that release started running here; absent for one
 	// that already ran before Serendip recorded it.
 	ReleasedAt *time.Time `json:"releasedAt,omitempty"`
+	// RollingOut is the release asked for that hasn't run here yet, whether
+	// or not the platform was given it (Ready says why not); its version is
+	// there when it ran in another Environment.
+	RollingOut *overviewRelease `json:"rollingOut,omitempty"`
+	// History is what ran here before, newest first: what it may roll back to.
+	History []overviewRelease `json:"history,omitempty"`
 	// Ready is the Deployment's own condition, as stored; null before the
 	// first reconcile.
 	Ready     *resource.Condition                `json:"ready"`
@@ -229,9 +240,16 @@ func (h *overviewHandler) overview(ctx context.Context, id string) (projectOverv
 		return projectOverview{}, err
 	}
 	for _, d := range deploys {
+		of := numbers[d.Spec.Component]
 		cell := overviewDeployment{ID: d.Metadata.ID, Name: d.Metadata.Name, Component: d.Spec.Component,
 			Environment: owner(d.Metadata, resource.KindEnvironment), Release: d.Status.Release,
-			Version: numbers[d.Spec.Component][d.Status.Release], ReleasedAt: d.Status.ReleasedAt, Endpoints: d.Status.Endpoints}
+			Version: of[d.Status.Release], ReleasedAt: d.Status.ReleasedAt, Endpoints: d.Status.Endpoints}
+		if r := askedFor(d); r != "" {
+			cell.RollingOut = &overviewRelease{r, of[r]}
+		}
+		for _, r := range d.Status.History {
+			cell.History = append(cell.History, overviewRelease{r, of[r]})
+		}
 		for i, c := range d.Status.Conditions {
 			if c.Type == "Ready" {
 				cell.Ready = &d.Status.Conditions[i]
@@ -242,6 +260,17 @@ func (h *overviewHandler) overview(ctx context.Context, id string) (projectOverv
 	}
 	out.Attention, err = h.attention(ctx, id, envSeen, appSeen, compSeen, deploySeen)
 	return out, err
+}
+
+// askedFor is the release d was asked to run that it doesn't yet. One just
+// asked for counts before the first reconcile says so; after a rollback to
+// what runs already, the one that was on its way no longer does.
+func askedFor(d resource.Deployment) string {
+	r := cmpOr(d.Spec.Release, d.Status.RollingOut)
+	if r == d.Status.Release {
+		return ""
+	}
+	return r
 }
 
 // attention is the Project's firing Alerts and open Incidents, the worst

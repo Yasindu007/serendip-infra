@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { forgetShared } from "../api/shared";
+import { overviewOf } from "../test-overview";
 
 // Spec 036 T013: a Deployment's identity and secret files on its configure
 // form and stage view, the Component's secret files, the Workload
@@ -121,6 +122,7 @@ const routes: Record<string, unknown> = {
   "/v1/deployments": [devDeploy, stgDeploy],
   "/v1/deployments/d1": devDeploy,
   "/v1/deployments/d2": stgDeploy,
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [comp], [devDeploy, stgDeploy]),
   "/v1/secrets": [secret],
   "/v1/secrets/s1": secret,
 };
@@ -130,7 +132,7 @@ describe("a Deployment's identity on its configure form", () => {
     goTo("/applications/app1/components/c1/deployments/d2/configure");
     mockFetch(routes, (_u, init) => (init.method === "PUT" ? json(200, stgDeploy) : undefined));
     render(<App />);
-    const box = await screen.findByRole("checkbox", { name: "Give this deployment its own identity" });
+    const box = await screen.findByRole("checkbox", { name: "Give it its own identity here" });
     expect((box as HTMLInputElement).checked).toBe(false);
     fireEvent.click(box);
     expect(screen.getByText(/Its principal ID is made when you save/)).toBeTruthy();
@@ -166,8 +168,8 @@ describe("secret files on a Deployment", () => {
     mockFetch(routes, (_u, init) => (init.method === "PUT" ? json(200, stgDeploy) : undefined));
     render(<App />);
     const files = await screen.findByRole("group", { name: "Secret files for staging" });
-    expect(within(files).getByText(/The component mounts tls.key in every environment/)).toBeTruthy();
-    expect(within(files).getByText(/Files need this deployment's identity/)).toBeTruthy();
+    expect(within(files).getByText(/Everywhere it has tls.key/)).toBeTruthy();
+    expect(within(files).getByText(/Files need its own identity/)).toBeTruthy();
     // Without the package, the form says files won't be delivered.
     expect(await within(files).findByText(/package isn't installed/)).toBeTruthy();
     await within(files).findByRole("option", { name: "db" });
@@ -221,7 +223,7 @@ describe("the stage view", () => {
 
 describe("secret files on a Component", () => {
   it("lists them on its page and adds one on its form", async () => {
-    goTo("/applications/app1/components/c1");
+    goTo("/projects/p1/applications/app1/components/c1/secrets");
     mockFetch(routes);
     const { unmount } = render(<App />);
     const table = await screen.findByRole("table", { name: "Secret files" });

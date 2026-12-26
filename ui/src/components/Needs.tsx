@@ -8,14 +8,14 @@ import { statusIcon } from "./Status";
 const shownAtFirst = 5;
 
 /** Needs lists what needs a person, worst first: five, and the rest one step away. */
-export function Needs({ items, now }: { items: Need[]; now: Date }) {
+export function Needs({ items, now, atFirst = shownAtFirst }: { items: Need[]; now: Date; atFirst?: number }) {
   if (items.length === 0) return null;
   return (
     <>
-      <Rows items={items.slice(0, shownAtFirst)} now={now} />
-      {items.length > shownAtFirst && (
-        <Expand title={`Show ${items.length - shownAtFirst} more`}>
-          <Rows items={items.slice(shownAtFirst)} now={now} />
+      <Rows items={items.slice(0, atFirst)} now={now} />
+      {items.length > atFirst && (
+        <Expand title={`Show ${items.length - atFirst} more`}>
+          <Rows items={items.slice(atFirst)} now={now} />
         </Expand>
       )}
     </>

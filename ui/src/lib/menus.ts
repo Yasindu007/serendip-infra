@@ -58,7 +58,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
   ],
   application: [start, [{ label: "Topology", icon: "network", to: "topology" }, secrets], [alerts, incidents, delivery, costs], [settings]],
   component: [
-    start,
+    [{ ...start[0]!, follows: true }, ...start.slice(1)],
     [
       { label: "Deployments", icon: "delivery", to: "deployments" },
       { label: "Builds", icon: "build", to: "builds" },
@@ -66,7 +66,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
       secrets,
       volumes,
     ],
-    [{ label: "Logs", icon: "list", to: "logs" }, { label: "Metrics", icon: "chart", to: "metrics" }, { label: "Traces", icon: "activity", to: "traces" }, { label: "Network", icon: "network", to: "network" }, alerts, costs],
+    [{ label: "Logs", icon: "list", to: "logs", follows: true }, { label: "Metrics", icon: "chart", to: "metrics" }, { label: "Traces", icon: "activity", to: "traces" }, { label: "Network", icon: "network", to: "network" }, alerts, costs],
     [{ label: "Terminal", icon: "terminal", to: "terminal" }, settings],
   ],
   node: [start.slice(0, 2), [volumes], [alerts], [settings]],
@@ -84,6 +84,7 @@ export function entryPath(e: Entry, p: Place | undefined): string {
 
 /** Whether path is entry's page, or one below it. */
 export function isCurrent(e: Entry, path: string, p: Place | undefined): boolean {
-  if (p) return (p.section.split("/")[0] ?? "") === e.to;
+  // An environment's own settings are part of Configuration.
+  if (p) return (p.section.endsWith("/configure") ? "configuration" : p.section.split("/")[0]) === e.to;
   return e.to === "/" ? path === "/" : path.split("/")[1] === e.to.split("/")[1];
 }

@@ -1,24 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, apiFetch, apiList, apiStream, isShown, type NetworkError } from "../api/client";
-import type { Application, Build, BuildPhase, Component, Deployment, LogLine, RuntimeEvent, RuntimeObject } from "../api/types";
-import { ActionConfirm } from "../components/ActionConfirm";
-import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
-import { AvailabilityGate } from "../components/Availability";
-import { KeyValueList } from "../components/Data";
-import { SelectField, TextField } from "../components/Field";
-import { Guarded } from "../components/Guarded";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ApiError, apiFetch, apiStream, isShown, type NetworkError } from "../api/client";
+import type { Application, Component, Deployment, LogLine, RuntimeEvent, RuntimeObject } from "../api/types";
+import { ApiEquivalent } from "../components/ApiEquivalent";
+import { SelectField } from "../components/Field";
 import { LogView } from "../components/LogView";
-import { FormFailure, RequestError } from "../components/RequestError";
+import { RequestError } from "../components/RequestError";
 import { EmptyState, LoadingState, Notice } from "../components/States";
-import { findCondition, StatusText, type StatusKind } from "../components/Status";
+import { StatusText } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
-import { useOptional } from "../hooks/useOptional";
 import { usePoll, useNow } from "../hooks/usePoll";
 import { healthKind } from "../lib/health";
-import { action, readLogs, readRuntime } from "../lib/permissions";
+import { readLogs, readRuntime } from "../lib/permissions";
 import { orderEnvironments, ownerOf } from "../lib/pipeline";
 import { formatAge } from "../lib/time";
-import { useDeployData } from "./Deploy";
+import { useDeployData } from "./app/data";
 
 const enc = encodeURIComponent;
 
@@ -27,7 +22,7 @@ const enc = encodeURIComponent;
  * platform (spec 020): its objects and their health, recent events, and
  * logs, read live and followed on request.
  */
-export function RuntimeTab({ app, comp }: { app: Application; comp: Component }) {
+export function RuntimeTab({ app, comp, env }: { app: Application; comp: Component; env?: string | undefined }) {
   const projectId = ownerOf(app.metadata, "Project");
   const data = useDeployData(projectId, comp.metadata.id);
   const [chosen, setChosen] = useState<string>();
@@ -39,8 +34,8 @@ export function RuntimeTab({ app, comp }: { app: Application; comp: Component })
     const d = data.data?.deployments.find((x) => ownerOf(x.metadata, "Environment") === env.metadata.id);
     return d ? [{ env: env.metadata.name, d }] : [];
   });
-  if (deployed.length === 0) return <EmptyState title="Not deployed anywhere">Deploy the component to an Environment to see what it runs as.</EmptyState>;
-  const current = deployed.find((x) => x.d.metadata.id === chosen) ?? deployed[0]!;
+  if (deployed.length === 0) return <EmptyState title="Not deployed anywhere">Deploy it to see what it writes.</EmptyState>;
+  const current = deployed.find((x) => x.d.metadata.id === chosen) ?? deployed.find((x) => ownerOf(x.d.metadata, "Environment") === env) ?? deployed[0]!;
 
   return (
     <>
@@ -145,7 +140,7 @@ function DeploymentRuntime({ d, envName }: { d: Deployment; envName: string }) {
 }
 
 /** Events, newest first, with the rest on request. */
-function EventsTable({ events, now }: { events: RuntimeEvent[]; now: Date }) {
+export function EventsTable({ events, now }: { events: RuntimeEvent[]; now: Date }) {
   const [allEvents, setAllEvents] = useState(false);
   if (events.length === 0) return <p className="state-body">No recent events.</p>;
   return (
@@ -208,7 +203,7 @@ const endWords: Record<string, string> = {
  * explain turns an error the reader should see in words (an expired
  * build) into text; anything else is shown as a request error.
  */
-function Logs({
+export function Logs({
   idPrefix,
   path: base,
   allowed,
@@ -387,309 +382,5 @@ function Logs({
         </>
       )}
     </section>
-  );
-}
-
-/**
- * BuildsTab: a source Component's builds (spec 022): its runs, newest
- * first; start one at the branch's head or a commit; cancel a running one;
- * and a run's logs, followed live, and events. Greyed out until the builds
- * package is ready.
- */
-export function BuildsTab({ comp }: { comp: Component }) {
-  const opt = useOptional("build");
-  if (!opt.loaded) return <LoadingState what="package availability" />;
-  return (
-    <AvailabilityGate title="Builds" id="builds-title" readiness={opt.readiness} packageName={opt.packageName} what="builds from source">
-      {comp.spec.source ? <Builds comp={comp} /> : <p className="state-body">This component runs a ready-made image, so it has no builds. Edit it to build from source in Git instead.</p>}
-    </AvailabilityGate>
-  );
-}
-
-const phaseKind: Record<BuildPhase, StatusKind> = { Queued: "progress", Running: "progress", Succeeded: "ok", Failed: "error", Cancelled: "unknown" };
-
-/** A build's phase in words; a Build the reconciler hasn't seen yet is queued. */
-function PhaseText({ phase }: { phase: BuildPhase | undefined }) {
-  const p = phase ?? "Queued";
-  return <StatusText kind={phaseKind[p] ?? "unknown"}>{p}</StatusText>;
-}
-
-const done = (b: Build) => b.status.phase === "Succeeded" || b.status.phase === "Failed" || b.status.phase === "Cancelled";
-
-/** "1 min 20 s"; while running, up to now. Empty before it starts. */
-export function buildDuration(b: Build, now: Date): string {
-  if (!b.status.startedAt) return "";
-  const start = Date.parse(b.status.startedAt);
-  const end = b.status.finishedAt ? Date.parse(b.status.finishedAt) : now.getTime();
-  if (Number.isNaN(start) || Number.isNaN(end)) return "";
-  const s = Math.max(0, Math.round((end - start) / 1000));
-  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
-}
-
-const shortCommit = (c: string | undefined) => (c ? c.slice(0, 12) : "");
-const commitRE = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
-
-function Builds({ comp }: { comp: Component }) {
-  const now = useNow();
-  const id = comp.metadata.id;
-  const access = usePermissions({ kind: "Component", id });
-  const canWrite = access.can(action("Build", "write"));
-  const builds = usePoll((s) => apiList<Build>(`/v1/components/${enc(id)}/builds`, s), 5_000, `builds-${id}`);
-  const [chosen, setChosen] = useState<string>();
-  const auto = findCondition(comp.status.conditions, "AutoBuild");
-  const list = builds.data ?? [];
-  const current = list.find((b) => b.metadata.id === chosen) ?? list[0];
-
-  return (
-    <>
-      {comp.spec.source?.autoBuild && auto && (
-        <p>
-          <StatusText kind={auto.status === "True" ? "ok" : "warn"}>{auto.status === "True" ? "Auto-build on" : "Auto-build can't see new commits"}</StatusText> {auto.message ?? ""}
-        </p>
-      )}
-      {comp.spec.source && !comp.spec.source.autoBuild && <p className="field-hint">Auto-build is off: builds start only when someone starts one. Edit the component to turn it on.</p>}
-
-      <Trigger compId={id} allowed={canWrite} onStarted={(b) => (setChosen(b.metadata.id), builds.refresh())} />
-
-      {builds.error ? (
-        <RequestError error={builds.error} what="builds" />
-      ) : !builds.data ? (
-        <LoadingState what="builds" />
-      ) : list.length === 0 ? (
-        <p className="state-body">No builds yet.</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <caption className="visually-hidden">Builds, newest first</caption>
-            <thead>
-              <tr>
-                <th scope="col">Build</th>
-                <th scope="col">State</th>
-                <th scope="col">Commit</th>
-                <th scope="col">Started</th>
-                <th scope="col">Took</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((b) => (
-                <tr key={b.metadata.id} aria-current={b.metadata.id === current?.metadata.id ? "true" : undefined}>
-                  <td>
-                    <button type="button" className="link-button mono" onClick={() => setChosen(b.metadata.id)} aria-pressed={b.metadata.id === current?.metadata.id}>
-                      {b.metadata.name}
-                    </button>
-                  </td>
-                  <td>
-                    <PhaseText phase={b.status.phase} />
-                  </td>
-                  <td className="mono" translate="no">
-                    {shortCommit(b.status.commit ?? b.spec.commit) || "Branch head"}
-                  </td>
-                  <td>
-                    {b.status.startedAt ? (
-                      <time dateTime={b.status.startedAt} title={b.status.startedAt}>
-                        {formatAge(b.status.startedAt, now)}
-                      </time>
-                    ) : (
-                      "Not yet"
-                    )}
-                  </td>
-                  <td>{buildDuration(b, now)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <ApiEquivalent request={{ method: "GET", path: `/v1/components/${id}/builds` }} />
-
-      {current && <BuildDetail key={current.metadata.id} b={current} compId={id} canWrite={canWrite} onChanged={builds.refresh} />}
-    </>
-  );
-}
-
-/** Starts a build: at the branch's head, or at a full commit ID. */
-function Trigger({ compId, allowed, onStarted }: { compId: string; allowed: boolean | undefined; onStarted: (b: Build) => void }) {
-  const [commit, setCommit] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<ApiError | NetworkError>();
-  const c = commit.trim();
-  const invalid = c !== "" && !commitRE.test(c);
-  const request: ApiRequest = { method: "POST", path: `/v1/components/${compId}/builds`, ...(c ? { body: { commit: c } } : {}) };
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (invalid) return;
-    setBusy(true);
-    setFailure(undefined);
-    try {
-      onStarted(await apiFetch<Build>("POST", `/v1/components/${enc(compId)}/builds`, c ? { commit: c } : undefined));
-      setCommit("");
-    } catch (err) {
-      if (isShown(err)) setFailure(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form className="form" onSubmit={submit} noValidate aria-label="Start a build">
-      <TextField
-        id="build-commit"
-        label="Commit (optional)"
-        hint="A full commit ID, 40 or 64 hex digits. Leave it empty to build the branch's newest commit."
-        mono
-        value={commit}
-        onChange={(e) => setCommit(e.target.value)}
-        {...(invalid ? { error: "Enter the full commit ID: 40 or 64 lower-case hex digits." } : {})}
-      />
-      {failure && <FormFailure error={failure} />}
-      <div className="form-actions">
-        <Guarded allowed={allowed} label="Start build" reason="Your roles here don't allow starting builds.">
-          <button type="submit" className="button button--primary" disabled={busy}>
-            {busy ? "Starting…" : "Start build"}
-          </button>
-        </Guarded>
-      </div>
-      <p className="field-hint">A build waits its turn behind one already running. When it succeeds, its image becomes the component's new release.</p>
-      <ApiEquivalent request={request} />
-    </form>
-  );
-}
-
-const buildEndWords: Record<string, string> = {
-  idle: "The stream stopped after 5 minutes without a new line.",
-  ended: "The build finished.",
-  error: "The platform failed part-way through, so some lines may be missing.",
-};
-
-/** A 410 is an expired run, or one that never ran: words, not an error. */
-function explainBuildRead(err: ApiError | NetworkError): string | undefined {
-  if (!(err instanceof ApiError)) return undefined;
-  if (err.status === 410) return err.title === "logs expired" ? "Logs expired: a build's logs and events are kept for an hour after it ends. Its outcome stays here." : "This build never ran, so it has no logs or events.";
-  if (err.status === 409) return "The build hasn't started yet. Its logs appear once it's running.";
-  return undefined;
-}
-
-function BuildDetail({ b, compId, canWrite, onChanged }: { b: Build; compId: string; canWrite: boolean | undefined; onChanged: () => void }) {
-  const now = useNow();
-  const id = b.metadata.id;
-  const access = usePermissions({ kind: "Component", id: compId });
-  const canLogs = access.can(readLogs);
-  const [cancelling, setCancelling] = useState(false);
-  const started = Boolean(b.status.started);
-  const events = usePoll(
-    (s) => (started ? apiFetch<{ events: RuntimeEvent[] }>("GET", `/v1/builds/${enc(id)}/events`, undefined, s) : Promise.resolve(undefined)),
-    done(b) ? 60_000 : 10_000,
-    `build-events-${id}-${started}`,
-  );
-  const steps = b.status.steps ?? [];
-  const eventsExplained = events.error && explainBuildRead(events.error);
-
-  return (
-    <>
-      <section className="section panel" aria-labelledby="build-detail">
-        <div className="pipeline-head">
-          <h2 id="build-detail" className="section-title mono" translate="no">
-            {b.metadata.name}
-          </h2>
-          <PhaseText phase={b.status.phase} />
-        </div>
-        <KeyValueList
-          items={[
-            ["Commit", <span className="mono">{b.status.commit ?? b.spec.commit ?? "The branch's head, read when it starts"}</span>],
-            ...(b.status.image ? [["Image", <span className="mono">{b.status.image}</span>] as [string, ReactNode]] : []),
-            ...(b.status.source ? [["Built from", <span className="mono">{`${b.status.source.repository} ${b.status.source.branch ?? "main"}`}</span>] as [string, ReactNode]] : []),
-            ["Took", buildDuration(b, now) || "Not started"],
-            ...(b.spec.cancel && !done(b) ? [["Cancel", "Asked for; the build stops shortly"] as [string, ReactNode]] : []),
-          ]}
-        />
-        {steps.length > 0 && (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th scope="col">Step</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Message</th>
-                </tr>
-              </thead>
-              <tbody>
-                {steps.map((st) => (
-                  <tr key={st.name}>
-                    <td className="mono">{st.name}</td>
-                    <td>
-                      <PhaseText phase={st.phase} />
-                    </td>
-                    <td>{st.message ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {cancelling ? (
-          <ActionConfirm<Build>
-            label={`Cancel ${b.metadata.name}`}
-            request={{ method: "POST", path: `/v1/builds/${id}/cancel` }}
-            confirm="Cancel build"
-            busyLabel="Cancelling…"
-            onDone={() => (setCancelling(false), onChanged())}
-            onCancel={() => setCancelling(false)}
-          >
-            <p>Stop this build? What's running now is unchanged.</p>
-          </ActionConfirm>
-        ) : (
-          !done(b) &&
-          !b.spec.cancel && (
-            <div className="form-actions">
-              <Guarded allowed={canWrite} label="Cancel build" reason="Your roles here don't allow cancelling builds.">
-                <button type="button" className="button" onClick={() => setCancelling(true)}>
-                  Cancel build
-                </button>
-              </Guarded>
-            </div>
-          )
-        )}
-        <ApiEquivalent request={{ method: "GET", path: `/v1/builds/${id}` }} />
-      </section>
-
-      {!started ? (
-        <section className="section" aria-labelledby="bd-logs">
-          <h2 id="bd-logs" className="section-title">
-            Logs
-          </h2>
-          <p className="state-body">{done(b) ? "This build never ran, so it has no logs or events." : "The build hasn't started yet. Its logs appear once it's running."}</p>
-        </section>
-      ) : (
-        <Logs
-          idPrefix="bd"
-          path={`/v1/builds/${enc(id)}/logs`}
-          allowed={canLogs}
-          intro="The newest 100 lines from each step."
-          endWords={buildEndWords}
-          canFollow={!done(b)}
-          explain={explainBuildRead}
-          reloadKey={b.status.phase}
-        />
-      )}
-
-      {started && (
-        <section className="section" aria-labelledby="bd-events">
-          <h2 id="bd-events" className="section-title">
-            Events
-          </h2>
-          {eventsExplained ? (
-            <p className="state-body">{eventsExplained}</p>
-          ) : events.error ? (
-            <RequestError error={events.error} what="events" />
-          ) : !events.data ? (
-            <LoadingState what="events" />
-          ) : (
-            <EventsTable events={events.data.events} now={now} />
-          )}
-          <ApiEquivalent request={{ method: "GET", path: `/v1/builds/${id}/events` }} />
-        </section>
-      )}
-    </>
   );
 }

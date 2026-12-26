@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { overviewOf } from "../test-overview";
 
 // Spec 026: secret variables on the Component and Deployment forms, their
 // delivery on the Deploy tab, and the encryption banner on the Secrets
@@ -99,13 +100,14 @@ const routes = {
   "/v1/environments/e2": envs[1],
   "/v1/deployments": [devDeploy, stgDeploy],
   "/v1/deployments/d2": stgDeploy,
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [comp], [devDeploy, stgDeploy]),
   "/v1/components/c1/schemas": { environment: { type: "object", properties: {} }, traits: {} },
   "/v1/secrets": [dbSecret, otherSecret, rootSecret],
 };
 
 describe("secret variables on the Component", () => {
-  it("lists them on the Component page with the Secret linked, and no value", async () => {
-    goTo("/applications/app1/components/c1");
+  it("lists them on the app's Secrets page with the Secret linked, and no value", async () => {
+    goTo("/projects/p1/applications/app1/components/c1/secrets");
     mockFetch(routes);
     render(<App />);
     const table = await screen.findByRole("table", { name: "Secret variables" });
@@ -159,7 +161,7 @@ describe("secret variables on a Deployment", () => {
     mockFetch(routes, (_url, init) => (init.method === "PUT" ? json(200, stgDeploy) : undefined));
     render(<App />);
     const vars = await screen.findByRole("group", { name: "Secret variables for staging" });
-    expect(await screen.findByText(/The component sets DB_PASSWORD in every environment/)).toBeTruthy();
+    expect(await screen.findByText(/Everywhere it has DB_PASSWORD/)).toBeTruthy();
     await within(vars).findByRole("option", { name: "db" });
     fireEvent.change(within(vars).getByLabelText("Secret"), { target: { value: "s1" } });
     fireEvent.change(within(vars).getByLabelText("Key"), { target: { value: "staging-password" } });

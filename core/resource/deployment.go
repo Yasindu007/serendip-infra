@@ -101,8 +101,13 @@ type DeploymentOverrides struct {
 // DeploymentStatus is what the platform reports for the Deployment.
 type DeploymentStatus struct {
 	Status
-	// Release is the release actually running.
+	// Release is the release actually running, or the last one that did
+	// while another is being rolled out.
 	Release string `json:"release,omitempty"`
+	// RollingOut is the release the platform was given that hasn't run here
+	// yet (spec 035): on its way, or failing to start. Empty once Release
+	// is what was asked for.
+	RollingOut string `json:"rollingOut,omitempty"`
 	// ReleasedAt is when it started running here (spec 035); nil for one
 	// that ran before this was recorded.
 	ReleasedAt *time.Time                `json:"releasedAt,omitempty"`

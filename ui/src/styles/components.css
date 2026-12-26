@@ -451,6 +451,28 @@
   font-weight: 600;
 }
 
+/* What's wrong, first on the page: one sentence, the app's own last words, and what still runs. */
+.problem {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+}
+
+.problem-what {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.problem code {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  overflow-wrap: anywhere;
+}
+
 /* The board: every app against every environment. It scrolls inside its own box. */
 .table.board {
   border-collapse: separate;
@@ -756,6 +778,7 @@ a.board-cell:hover {
   text-decoration: underline;
   cursor: pointer;
   font: inherit;
+  text-align: start;
 }
 
 .link-button[aria-pressed="true"] {
@@ -1028,8 +1051,11 @@ legend {
   list-style: none;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-4);
+  gap: var(--space-3);
+}
+
+.pipeline-note {
+  order: 1;
 }
 
 .pipeline-stage {

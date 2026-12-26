@@ -2,7 +2,7 @@
 // lists the server already filtered to what the caller may read. Nothing
 // is guessed: a list that couldn't be read is named, never taken as good.
 import type { CertificatesView } from "../api/https";
-import type { Alert, Application, Approval, AvailabilityAnswer, Component, Condition, Deployment, Environment, Incident, NodeResource, Project, ProjectOverview, Readiness } from "../api/types";
+import type { Alert, Application, Approval, AvailabilityAnswer, Component, Condition, Deployment, Environment, Incident, NodeResource, OverviewDeployment, Project, ProjectOverview, Readiness } from "../api/types";
 import { conditionKind, findCondition, type StatusKind } from "../components/Status";
 import { componentPath, projectPath } from "./addresses";
 import { certificateTrouble, troubleSentence } from "./certificateBanner";
@@ -128,6 +128,16 @@ export function runState(ready: Condition | null | undefined): { kind: StatusKin
   return { kind, word: { ok: "running", error: "failing", warn: "not ready", progress: "in progress", unknown: "not reported yet" }[kind] };
 }
 
+/**
+ * An app's state in one environment. A version just asked for is "in
+ * progress" even while the one before it still answers.
+ */
+export function cellState(d: OverviewDeployment): { kind: StatusKind; word: string } {
+  if (d.ready === null) return { kind: "progress", word: "requested" };
+  const s = runState(d.ready);
+  return d.rollingOut && s.kind === "ok" ? { kind: "progress", word: "in progress" } : s;
+}
+
 /** One environment's state in a word: the worst of what's deployed there. */
 export function environmentState(envId: string, deployments: Deployment[]): { kind: StatusKind; word: string } {
   const all = deployments.filter((d) => ownerOf(d.metadata, "Environment") === envId).map((d) => runState(findCondition(d.status.conditions, "Ready")));
@@ -145,7 +155,7 @@ export function projectNeeds(o: ProjectOverview, env?: string): Need[] {
   const comp = new Map(o.components.map((c) => [c.id, c]));
   for (const d of o.deployments) {
     if (env && d.environment !== env) continue;
-    const { kind, word } = runState(d.ready);
+    const { kind, word } = cellState(d);
     const c = comp.get(d.component);
     if (!c || (kind !== "error" && kind !== "warn")) continue;
     out.push({

@@ -106,15 +106,18 @@ describe("permission-aware controls", () => {
     goTo("/applications/app1/components/c1");
     render(<App />);
     await screen.findByRole("heading", { name: "web" });
-    const edit = await screen.findByRole("button", { name: "Edit component" });
-    await waitFor(() => expect(screen.getByText("Your roles here don't allow changing this component.")).toBeTruthy());
-    expect((edit as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByRole("link", { name: "Edit component" })).toBeNull();
     // Delete is an action on what's on screen: shown disabled, with why
     // (ui/DESIGN.md, spec 019).
-    const del = await screen.findByRole("button", { name: "Delete component" });
-    expect((del as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Your roles here don't allow deleting this component.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    await screen.findByText("Your roles here don't allow deleting this app.");
+    expect(screen.getByRole("menuitem", { name: /^Delete app/ }).getAttribute("aria-disabled")).toBe("true");
+    cleanup();
+
+    // Its configuration is there to read, and not as a form.
+    goTo("/applications/app1/components/c1/edit");
+    render(<App />);
+    expect(await screen.findByText("Your roles here don't allow changing this app.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });
 
   it("offers an Owner the same controls", async () => {
@@ -123,9 +126,9 @@ describe("permission-aware controls", () => {
     render(<App />);
     expect(await screen.findByRole("link", { name: "Create application" })).toBeTruthy();
     cleanup();
-    goTo("/applications/app1/components/c1");
+    goTo("/applications/app1/components/c1/edit");
     render(<App />);
-    expect(await screen.findByRole("link", { name: "Edit component" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Save changes" })).toBeTruthy();
   });
 
   it("keeps controls disabled while access is unknown", async () => {
@@ -134,7 +137,13 @@ describe("permission-aware controls", () => {
     );
     goTo("/applications/app1/components/c1");
     render(<App />);
-    expect(((await screen.findByRole("button", { name: "Edit component" })) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    expect(screen.getByRole("menuitem", { name: /^Delete app/ }).getAttribute("aria-disabled")).toBe("true");
+    cleanup();
+    goTo("/applications/app1/components/c1/edit");
+    render(<App />);
+    expect(await screen.findByText(/Your access couldn't be checked/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });
 });
 

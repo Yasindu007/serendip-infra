@@ -19,6 +19,7 @@ export function AvailabilityGate({
   readiness,
   packageName,
   what,
+  bare,
   children,
 }: {
   title: string;
@@ -26,10 +27,13 @@ export function AvailabilityGate({
   readiness: CapabilityReadiness | undefined;
   packageName: string;
   what: string;
+  /** The page says what this is already: once it's ready, no heading of its own. */
+  bare?: boolean;
   children?: ReactNode;
 }) {
   const state = availability(readiness);
   if (state === "ready" && children) {
+    if (bare) return <>{children}</>;
     return (
       <section className="section" aria-labelledby={id}>
         <h2 id={id} className="section-title">

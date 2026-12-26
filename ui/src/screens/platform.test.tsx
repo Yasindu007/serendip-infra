@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { formatRequest } from "../components/ApiEquivalent";
+import { overviewOf } from "../test-overview";
 
 // Spec 020's console: the Deploy and Runtime tabs, the configuration form
 // from schemas, topology, the Platform and Packages pages, and greyed-out
@@ -95,6 +96,14 @@ const base = {
   "/v1/projects/p1": project,
   "/v1/environments?ownerId=p1": envs,
   "/v1/deployments": [devDeploy, stgDeploy, otherDeploy],
+  "/v1/deployments/d1": devDeploy,
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [comp], [devDeploy, stgDeploy, otherDeploy], { "web-1": 1, "web-2": 2, "web-3": 3 }),
+};
+
+/** Opens More, and gives the entry of that name. */
+const inMore = async (name: string, at = 0) => {
+  fireEvent.click((await screen.findAllByRole("button", { name: "More" }))[at]!);
+  return screen.findByRole("menuitem", { name: new RegExp(`^${name}`) });
 };
 
 describe("deploy tab", () => {
@@ -105,10 +114,11 @@ describe("deploy tab", () => {
     const pipeline = await screen.findByRole("list", { name: "Pipeline of shop" });
     const stages = within(pipeline).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(stages).toEqual(["development", "staging", "production"]);
+    expect(await within(pipeline).findByText("Version 3")).toBeTruthy();
     expect(within(pipeline).getByText("web-3")).toBeTruthy();
     expect(within(pipeline).getByText("1 variable")).toBeTruthy();
     // Production takes releases only by promotion; new ones enter at development.
-    expect(within(pipeline).getByText("Nothing runs here yet. Promote a release from staging.")).toBeTruthy();
+    expect(within(pipeline).getByText("Nothing runs here yet. Promote a version from staging.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Deployments", current: "page" })).toBeTruthy();
   });
 
@@ -118,7 +128,8 @@ describe("deploy tab", () => {
     render(<App />);
     fireEvent.click(await enabled("Promote to staging"));
     const confirm = await screen.findByRole("dialog", { name: "Promote to staging" });
-    expect(within(confirm).getByText(/staging keeps its own overrides/)).toBeTruthy();
+    expect(within(confirm).getByText("Run version 3 of web in staging, instead of version 2? It's what development runs now.")).toBeTruthy();
+    expect(within(confirm).getByText("staging keeps its own settings.")).toBeTruthy();
     const shown = within(confirm).getByText(/POST \/v1\/deployments\/d1\/promote/).textContent;
     fireEvent.click(within(confirm).getByRole("button", { name: "Promote to staging" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
@@ -132,9 +143,9 @@ describe("deploy tab", () => {
     goTo("/applications/app1/components/c1?tab=deploy");
     mockFetch(base, () => owner, (_url, init) => (init.method === "PUT" ? json(200, devDeploy) : undefined));
     render(<App />);
-    fireEvent.change(await screen.findByLabelText("Roll back to"), { target: { value: "web-1" } });
-    fireEvent.click(await enabled("Roll back"));
+    fireEvent.click(await inMore("Roll back"));
     const confirm = await screen.findByRole("dialog", { name: "Roll back development" });
+    fireEvent.change(await within(confirm).findByLabelText("Version"), { target: { value: "web-1" } });
     fireEvent.click(within(confirm).getByRole("button", { name: "Roll back" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
     const sent = calls.find((c) => c.init.method === "PUT")!;
@@ -149,9 +160,9 @@ describe("deploy tab", () => {
       init.method === "DELETE" ? json(204, undefined, { "Serendip-Approval-Id": "ap1" }) : url === "/v1/approvals/ap1" ? json(404, { title: "not found", status: 404 }) : undefined,
     );
     render(<App />);
-    fireEvent.click(await enabled("Undeploy"));
+    fireEvent.click(await inMore("Remove from development"));
     const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ web in development\?$/ });
-    expect(within(confirm).getByText(/The component itself stays/)).toBeTruthy();
+    expect(within(confirm).getByText(/The app itself stays/)).toBeTruthy();
     fireEvent.click(await enabled("Delete deployment", confirm));
     await waitFor(() => expect(window.location.pathname).toBe("/approvals/ap1"));
     expect(calls.find((c) => c.init.method === "DELETE")!.url).toBe("/v1/deployments/d1");
@@ -162,11 +173,14 @@ describe("deploy tab", () => {
     mockFetch(base, () => reader);
     render(<App />);
     await screen.findByRole("list", { name: "Pipeline of shop" });
-    await waitFor(() => expect(screen.getAllByText("Your roles here don't allow undeploying.").length).toBe(2));
-    expect(screen.getAllByText("Your roles don't allow deploying to staging.").length).toBe(1);
-    expect(screen.getAllByText("Restarting isn't available yet.").length).toBe(2);
-    expect(screen.queryByRole("link", { name: "Configure" })).toBeNull();
-    for (const b of screen.getAllByRole("button", { name: "Undeploy" })) expect((b as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findAllByText("Your roles don't allow deploying to staging.")).length).toBe(1);
+    const menuitem = await inMore("Remove from development");
+    expect(menuitem.getAttribute("aria-disabled")).toBe("true");
+    expect(menuitem.textContent).toContain("Your roles here don't allow removing it.");
+    expect(screen.getByRole("menuitem", { name: /^Restart/ }).textContent).toContain("Not available yet.");
+    expect(screen.getByRole("menuitem", { name: /^Settings here/ }).textContent).toContain("don't allow changing this deployment");
+    fireEvent.click(menuitem);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says so when the application isn't in a Project", async () => {
@@ -189,8 +203,9 @@ describe("configuration form", () => {
     goTo("/applications/app1/components/c1/deployments/d2/configure");
     mockFetch(routes);
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Configure staging" })).toBeTruthy();
-    expect(screen.getByLabelText("logLevel (optional)").tagName).toBe("SELECT");
+    expect((await screen.findByLabelText("logLevel (optional)")).tagName).toBe("SELECT");
+    expect(screen.getByText("Only in staging. Promoting a version here keeps these settings.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "staging", current: "page" })).toBeTruthy();
     expect(screen.getByLabelText("max (optional)")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("replicas (optional)"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -387,9 +402,13 @@ describe("builds tab", () => {
     goTo("/applications/app1/components/c1?tab=builds");
     mockFetch(routes([running, old]), () => owner, readyBuild);
     render(<App />);
-    expect(await screen.findByText("STEP 1/3: FROM alpine")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: running.metadata.name }));
+    expect(window.location.search).toContain("item=b2");
+    const panel = await screen.findByRole("complementary", { name: `Build ${running.metadata.name}` });
+    expect(await within(panel).findByText("STEP 1/3: FROM alpine")).toBeTruthy();
+    expect(within(panel).getByText("1 of 2")).toBeTruthy();
     const rows = screen.getAllByRole("row").filter((r) => r.textContent?.includes("build-2026"));
-    expect(rows[0]!.textContent).toContain("Running");
+    expect(rows[0]!.textContent).toContain("Building");
     expect(rows[0]!.textContent).toContain(commit.slice(0, 12));
     expect(rows[1]!.textContent).toContain("Succeeded");
     expect(rows[1]!.textContent).toContain("1 min 20 s");
@@ -400,7 +419,7 @@ describe("builds tab", () => {
   it("reads the logs again when the build's phase changes", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      goTo("/applications/app1/components/c1?tab=builds");
+      goTo("/projects/p1/applications/app1/components/c1/builds/b2");
       const r: Record<string, unknown> = routes([running]);
       mockFetch(r, () => owner, readyBuild);
       render(<App />);
@@ -420,14 +439,15 @@ describe("builds tab", () => {
     goTo("/applications/app1/components/c1?tab=builds");
     mockFetch(routes([]), () => owner, (url, init) => (init.method === "POST" ? json(201, { ...running, spec: { commit } }) : readyBuild(url)));
     render(<App />);
-    const field = await screen.findByLabelText("Commit (optional)");
+    fireEvent.click(await enabled("Start build"));
+    const dialog = await screen.findByRole("dialog", { name: "Start a build" });
+    const field = within(dialog).getByLabelText("Commit (optional)");
     fireEvent.change(field, { target: { value: "abc123" } });
     expect(screen.getByText(/Enter the full commit ID/)).toBeTruthy();
-    fireEvent.click(await enabled("Start build"));
-    expect(calls.some((c) => c.init.method === "POST")).toBe(false);
+    expect((within(dialog).getByRole("button", { name: "Start build" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(field, { target: { value: commit } });
     expect(screen.getAllByText(`POST /v1/components/c1/builds`, { exact: false }).length).toBeGreaterThan(0);
-    fireEvent.click(await enabled("Start build"));
+    fireEvent.click(await enabled("Start build", dialog));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
     const sent = calls.find((c) => c.init.method === "POST")!;
     expect(sent.url).toBe("/v1/components/c1/builds");
@@ -435,7 +455,7 @@ describe("builds tab", () => {
   });
 
   it("cancels a running build", async () => {
-    goTo("/applications/app1/components/c1?tab=builds");
+    goTo("/projects/p1/applications/app1/components/c1/builds?item=b2");
     mockFetch(routes([running]), () => owner, (url, init) => (init.method === "POST" ? json(200, { ...running, spec: { cancel: true } }) : readyBuild(url)));
     render(<App />);
     fireEvent.click(await enabled("Cancel build"));
@@ -445,7 +465,7 @@ describe("builds tab", () => {
   });
 
   it("says logs expired for an old run, rather than an error", async () => {
-    goTo("/applications/app1/components/c1?tab=builds");
+    goTo("/projects/p1/applications/app1/components/c1/builds?item=b1");
     mockFetch(routes([old]), () => owner, (url) =>
       url.startsWith("/v1/builds/b1/") ? json(410, { title: "logs expired", detail: "expired", status: 410 }) : readyBuild(url),
     );
@@ -455,7 +475,7 @@ describe("builds tab", () => {
   });
 
   it("shows runs to a Reader but not their logs", async () => {
-    goTo("/applications/app1/components/c1?tab=builds");
+    goTo("/projects/p1/applications/app1/components/c1/builds?item=b2");
     mockFetch(routes([running]), () => [{ actions: ["*/read"], notActions: ["serendip/components/logs/read"] }], readyBuild);
     render(<App />);
     expect(await screen.findByText(/the Log Reader role/)).toBeTruthy();
@@ -481,12 +501,12 @@ describe("component source form", () => {
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "web" } });
     fireEvent.click(screen.getByLabelText("Built from source in Git"));
-    expect(await screen.findByText(/Serendip refuses a new or changed source until it's ready/)).toBeTruthy();
+    expect(await screen.findByText(/Building needs the .* package, which isn't installed/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "https://github.com/org/web.git" } });
     await waitFor(() => expect(within(screen.getByLabelText("Credential")).getByRole("option", { name: "git-token" })).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Credential"), { target: { value: "s1" } });
-    fireEvent.click(screen.getByLabelText(/Auto-build/));
-    fireEvent.click(screen.getByRole("button", { name: "Create component" }));
+    fireEvent.click(screen.getByLabelText("Build each new commit"));
+    fireEvent.click(screen.getByRole("button", { name: "Create app" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
     const sent = JSON.parse(calls.find((c) => c.init.method === "POST")!.init.body as string);
     expect(sent.spec.image).toBe("");

@@ -8,6 +8,8 @@ import { usePoll } from "./usePoll";
 export interface Access {
   /** true or false once known; undefined while loading or after an error. */
   can: (action: string, data?: boolean) => boolean | undefined;
+  /** They couldn't be read, so can() stays undefined for now. */
+  failed?: boolean;
 }
 
 export function usePermissions(scope: Scope): Access {
@@ -18,5 +20,5 @@ export function usePermissions(scope: Scope): Access {
     `perms-${param}`,
   );
   const list = Array.isArray(perms.data?.permissions) ? perms.data.permissions : undefined;
-  return { can: (action, data = false) => (list ? allows(list, action, data) : undefined) };
+  return { can: (action, data = false) => (list ? allows(list, action, data) : undefined), failed: !list && perms.error !== undefined };
 }

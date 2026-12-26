@@ -11,7 +11,7 @@ import { conditionKind, findCondition, ReadyStatus, statusIcon } from "../../com
 import { usePermissions } from "../../hooks/usePermissions";
 import { useNow, usePoll } from "../../hooks/usePoll";
 import { applicationPath, componentPath, projectPath } from "../../lib/addresses";
-import { projectNeeds, runState } from "../../lib/attention";
+import { cellState, projectNeeds } from "../../lib/attention";
 import { money } from "../../lib/money";
 import { action } from "../../lib/permissions";
 import { Link } from "../../lib/router";
@@ -123,7 +123,7 @@ function Board({ o, now }: { o: ProjectOverview; now: Date }) {
                           <span className="board-cell board-cell--none">Not deployed</span>
                         </td>
                       );
-                    const { kind, word } = runState(d.ready);
+                    const { kind, word } = cellState(d);
                     return (
                       <td key={e.id}>
                         <Link
@@ -189,7 +189,7 @@ function EnvironmentView({ o, env, now }: { o: ProjectOverview; env: { id: strin
             </thead>
             <tbody>
               {apps.map(({ d, c }) => {
-                const { kind, word } = runState(d.ready);
+                const { kind, word } = cellState(d);
                 return (
                   <tr key={d.id}>
                     <td>

@@ -226,6 +226,32 @@ condition as stored, so the console keeps its one mapping to words.
   rollout with the old version still serving); no feature of T001's list missing;
   the console checks.
 
+**Done as** (2026-12-26):
+- `screens/app/`: `pages.tsx` (one page per menu entry), `Overview.tsx`,
+  `Deployments.tsx`, `Releases.tsx` (every change of version), `Builds.tsx`,
+  `Configuration.tsx` with `Form.tsx` (everywhere) and `EnvironmentForm.tsx`
+  (one environment). `Components.tsx` and `Deploy.tsx` are gone. Secrets and
+  volumes got their own small pages, so nothing the old overview showed is lost.
+- **What's wrong, in one sentence** (`lib/rollout.ts`): crash loops, memory,
+  images and configuration errors in plain words, with the app's own last log
+  line, and "Version 29 is still running" only when an instance of another
+  version is healthy. Anything else keeps the platform's words in the details.
+- **One small addition to the API:** `Deployment.status.rollingOut`, the version
+  the platform was given that hasn't run yet; the overview answers it with the
+  history. Without it "in progress" and "failed, the old one still serves"
+  couldn't be told apart. A restore clears it. contract-guardian: pass.
+- **Promoting reads both environments again just before it's sent** and sends
+  nothing if either changed, saying what runs there now.
+- **A gap closed:** after a rollback, new versions stopped coming in with no way
+  back in the console. "Run the newest version" lets them in again. Rolling back
+  to the version that still serves after a failed rollout is offered too.
+- The overview says when a version was deployed; **who did it comes with T023**.
+- An app outside a Project keeps its old address with Overview, Builds and
+  Configuration. "Restart" is shown as not available yet: the API has no such route.
+- A Project with one environment shows it without asking which.
+- Checked on the dev store's real apps, light, dark and at 390 px; J2's checks
+  are named in `testdata/t001-checks.md`. First load 102.5 of 176 KiB.
+
 ### T010: Logs, metrics, traces, network [P]
 
 - **Do:** the four as menu entries that follow the switch; the windowed log view

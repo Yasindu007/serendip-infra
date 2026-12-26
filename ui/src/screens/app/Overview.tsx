@@ -1,0 +1,380 @@
+import { useState, type ReactNode } from "react";
+import { apiFetch, apiList } from "../../api/client";
+import type { Application, Component, DependenciesView, Incident, LogLine, OverviewDeployment, ProjectOverview, RuntimeObject } from "../../api/types";
+import { ApiEquivalent } from "../../components/ApiEquivalent";
+import { ConditionsTable, KeyValueList, SafeLink } from "../../components/Data";
+import { DeleteConfirm } from "../../components/Delete";
+import { Guarded } from "../../components/Guarded";
+import { Icon } from "../../components/Icon";
+import { Actions, type MenuItem } from "../../components/Menu";
+import { Needs } from "../../components/Needs";
+import { ReconciliationPath } from "../../components/ReconciliationPath";
+import { RequestError } from "../../components/RequestError";
+import { PageHeader } from "../../components/Shell";
+import { Expand } from "../../components/Small";
+import { EmptyState, LoadingState } from "../../components/States";
+import { ReadyStatus, StatusText } from "../../components/Status";
+import { usePermissions } from "../../hooks/usePermissions";
+import { useNow, usePoll } from "../../hooks/usePoll";
+import { cellState, type Need } from "../../lib/attention";
+import { incidentName, incidentsOf, isOpen } from "../../lib/incidents";
+import { action, readLogs, readRuntime } from "../../lib/permissions";
+import { acceptsNewRelease, promotionTargets } from "../../lib/pipeline";
+import { Link, navigate } from "../../lib/router";
+import { capital, goBackTo, problemOf, runningRef, versionWords, type Problem } from "../../lib/rollout";
+import { componentStages } from "../../lib/stages";
+import { formatAge } from "../../lib/time";
+import { UpdatedLine } from "../common";
+import { appPath, inEnv, useOverview, useProject } from "./data";
+import { PromoteButton, useReleaseActions, type Named } from "./Releases";
+
+const enc = encodeURIComponent;
+
+/**
+ * An app's Overview (spec 035 item 37): in one environment, whether it runs,
+ * what's wrong in a sentence, and the one thing to do next; without one
+ * chosen, every environment at a glance.
+ */
+export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { project: string | undefined; app: Application; comp: Component; env: string | undefined; updatedAt: Date | undefined }) {
+  const now = useNow();
+  const id = comp.metadata.id;
+  const name = comp.metadata.name;
+  const overview = useOverview(project);
+  const pipeline = useProject(project)?.spec.pipeline;
+  const act = useReleaseActions({ project: project ?? "", comp, overview: overview.data, refresh: overview.refresh });
+  const [deleting, setDeleting] = useState(false);
+  const canDelete = usePermissions({ kind: "Component", id }).can(action("Component", "delete"));
+  const o = overview.data;
+  // With one environment there's nothing to choose between.
+  const env = chosen ?? (o?.environments.length === 1 ? o.environments[0]!.id : undefined);
+  const canUndeploy = usePermissions(env ? { kind: "Environment", id: env } : { kind: "Component", id }).can(action("Deployment", "delete"));
+  const here = o?.environments.find((e) => e.id === env);
+  const cells = o?.deployments.filter((d) => d.component === id) ?? [];
+  const cell = here && cells.find((d) => d.environment === here.id);
+  const page = (section: string) => appPath(project, app.metadata.id, id, section);
+
+  const more: MenuItem[] = [
+    ...(cell && here
+      ? [
+          { label: "Settings here", to: page(`deployments/${enc(cell.id)}/configure`) },
+          { label: "Restart", reason: "Not available yet." },
+          { label: `Remove from ${here.name}`, danger: true, onSelect: () => act.open({ kind: "undeploy" as const, d: cell, env: here, volumes: (comp.spec.volumes?.length ?? 0) > 0 }), reason: canUndeploy === false ? "Your roles here don't allow removing it." : undefined },
+        ]
+      : []),
+    { label: "Delete app", danger: true, onSelect: () => setDeleting(true), reason: canDelete === true ? undefined : canDelete === false ? "Your roles here don't allow deleting this app." : "Checking your access…" },
+  ];
+  const state = cell && cellState(cell);
+  const failing = state?.kind === "error" || state?.kind === "warn";
+  const next = here && promotionTargets(pipeline, here.id).map((t) => o!.environments.find((e) => e.id === t)).find((t): t is Named => t !== undefined);
+  const atNext = next && cells.find((d) => d.environment === next.id);
+  const main =
+    cell && here && failing && goBackTo(cell).length > 0 ? (
+      <RollBackButton env={here} label={`Roll back${goBackTo(cell)[0]!.version ? ` to version ${goBackTo(cell)[0]!.version}` : ""}`} onClick={() => act.open({ kind: "rollback", d: cell, env: here })} />
+    ) : cell && here && next && state?.kind === "ok" && (atNext?.rollingOut?.release ?? atNext?.release) !== cell.release ? (
+      <PromoteButton to={next} d={cell} onClick={() => act.open({ kind: "promote", from: cell, fromEnv: here, to: next })} />
+    ) : undefined;
+
+  return (
+    <>
+      <PageHeader
+        title={name}
+        {...(state ? { status: <span role="status"><StatusText kind={state.kind}>{capital(state.word)}</StatusText></span> } : !project ? { status: <ReadyStatus conditions={comp.status.conditions} /> } : {})}
+        actions={
+          <Actions
+            main={main}
+            others={
+              cell && (
+                <Link className="button" to={page("logs")}>
+                  Logs
+                </Link>
+              )
+            }
+            more={more}
+          />
+        }
+        meta={
+          <>
+            {here && `In ${here.name}`} {overview.error && <UpdatedLine at={overview.updatedAt} now={now} />}
+          </>
+        }
+      />
+      {act.dialog}
+      {deleting && (
+        <DeleteConfirm
+          target={{ kind: "Component", id, name }}
+          cascade
+          noun="app"
+          onDeleted={(approval) => navigate(approval ? `/approvals/${enc(approval)}` : project ? `/projects/${enc(project)}` : `/applications/${enc(app.metadata.id)}`)}
+          onCancel={() => setDeleting(false)}
+        />
+      )}
+      {!project ? (
+        <EmptyState title="Not in a Project" action={<Link to="/projects">Go to projects</Link>}>
+          This app has no environments to run in. Apps made in a Project do.
+        </EmptyState>
+      ) : !o ? (
+        overview.error ? (
+          <RequestError error={overview.error} what="environments" />
+        ) : (
+          <LoadingState what="where it runs" />
+        )
+      ) : (
+        <>
+          {cell && here ? <InEnvironment key={cell.id} d={cell} now={now} /> : (here || cells.length === 0) && <NotHere o={o} cells={cells} env={here} pipeline={pipeline} open={act.open} name={name} />}
+          {cells.length > 0 && <Elsewhere o={o} cells={cells} except={here?.id} page={page("")} now={now} />}
+          <OpenIncidents comp={comp} project={project} now={now} />
+        </>
+      )}
+      <Connections project={project} appId={app.metadata.id} id={id} />
+      <Expand title="Technical details">
+        <ReconciliationPath label="How far it got" stages={componentStages(comp, app)} />
+        {cell?.ready && <ConditionsTable conditions={[cell.ready]} now={now} />}
+        <ConditionsTable conditions={comp.status.conditions} now={now} />
+        <KeyValueList
+          items={[
+            ["Component", <Mono>{id}</Mono>],
+            ...(cell ? [["Deployment", <Mono>{cell.id}</Mono>] as [string, ReactNode], ["Release", <Mono>{cell.release ?? "None yet"}</Mono>] as [string, ReactNode]] : []),
+            ...(cell?.rollingOut ? [["Moving to", <Mono>{cell.rollingOut.release}</Mono>] as [string, ReactNode]] : []),
+            ...(comp.metadata.relationships ?? []).map((r): [string, ReactNode] => [r.type, <Mono>{`${r.targetKind} ${r.targetId}`}</Mono>]),
+          ]}
+        />
+        <p className="field-hint">
+          <UpdatedLine at={updatedAt} now={now} />
+        </p>
+      </Expand>
+      <ApiEquivalent request={{ method: "GET", path: cell ? `/v1/deployments/${cell.id}` : `/v1/components/${id}` }} />
+    </>
+  );
+}
+
+const Mono = ({ children }: { children: string }) => (
+  <span className="mono" translate="no">
+    {children}
+  </span>
+);
+
+function RollBackButton({ env, label, onClick }: { env: Named; label: string; onClick: () => void }) {
+  const allowed = usePermissions({ kind: "Environment", id: env.id }).can(action("Deployment", "write"));
+  return (
+    <Guarded allowed={allowed} label={label} reason={`Your roles don't allow changing what runs in ${env.name}.`}>
+      <button type="button" className="button button--primary" onClick={onClick}>
+        {label}
+      </button>
+    </Guarded>
+  );
+}
+
+/** One environment: the problem first, then the few facts. */
+function InEnvironment({ d, now }: { d: OverviewDeployment; now: Date }) {
+  const access = usePermissions({ kind: "Deployment", id: d.id });
+  const canRead = access.can(readRuntime);
+  const objects = usePoll(
+    (s) => (canRead ? apiFetch<{ objects: RuntimeObject[] }>("GET", `/v1/deployments/${enc(d.id)}/runtime`, undefined, s) : Promise.resolve(undefined)),
+    10_000,
+    `app-runtime-${d.id}-${canRead}`,
+  );
+  const pods = objects.data?.objects.filter((x) => x.kind === "Pod");
+  const problem = problemOf(d, objects.data?.objects);
+  const state = cellState(d);
+  return (
+    <>
+      {problem && <ProblemBox d={d} problem={problem} canLogs={access.can(readLogs)} now={now} />}
+      {!problem && state.kind === "progress" && d.rollingOut && (
+        <p role="status">
+          Moving to {versionWords(d.rollingOut)}.{runningRef(d) && state.word === "in progress" && ` ${capital(versionWords(runningRef(d)))} runs until it's ready.`}
+        </p>
+      )}
+      <dl className="facts">
+        <div>
+          <dt>Version</dt>
+          <dd>{d.version ?? (d.release ? "Not numbered" : "None yet")}</dd>
+        </div>
+        {d.releasedAt && (
+          <div>
+            <dt>Deployed</dt>
+            <dd>
+              <time dateTime={d.releasedAt}>{formatAge(d.releasedAt, now)}</time>
+            </dd>
+          </div>
+        )}
+        {pods && pods.length > 0 && (
+          <div>
+            <dt>Instances</dt>
+            <dd>
+              {pods.filter((p) => p.health === "Healthy").length} of {pods.length} ready
+            </dd>
+          </div>
+        )}
+        {(d.endpoints ?? []).map((e, i) => (
+          <div key={e.name}>
+            <dt>{i === 0 ? "Address" : `Address ${e.name}`}</dt>
+            <dd>
+              <SafeLink href={e.url}>
+                Open app <Icon name="external" size={14} />
+              </SafeLink>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+/** What's wrong, in one sentence; its own last words when it crashed; and what still runs. */
+function ProblemBox({ d, problem, canLogs, now }: { d: OverviewDeployment; problem: Problem; canLogs: boolean | undefined; now: Date }) {
+  const ask = problem.crashed && canLogs === true;
+  const last = usePoll(
+    (s) => (ask ? apiFetch<{ lines: LogLine[] }>("GET", `/v1/deployments/${enc(d.id)}/logs?tailLines=5&previous=true`, undefined, s) : Promise.resolve(undefined)),
+    60_000,
+    `app-last-words-${d.id}-${ask}`,
+  );
+  const line = last.data?.lines?.filter((l) => l.line.trim() !== "").at(-1)?.line;
+  const since = d.ready?.lastTransitionTime;
+  return (
+    <section className="problem" aria-label="What's wrong">
+      <p className="problem-what">
+        {d.rollingOut && `${capital(versionWords(d.rollingOut))} didn't start. `}
+        {problem.what}
+      </p>
+      {line && <code translate="no">{line}</code>}
+      <p>
+        {problem.meanwhile}
+        {since && (
+          <span className="field-hint">
+            {problem.meanwhile && " "}
+            Started <time dateTime={since}>{formatAge(since, now)}</time>.
+          </span>
+        )}
+      </p>
+    </section>
+  );
+}
+
+/** Nothing of it runs here, or anywhere: how to change that. */
+function NotHere({ o, cells, env, pipeline, open, name }: { o: ProjectOverview; cells: OverviewDeployment[]; env: Named | undefined; pipeline: Parameters<typeof promotionTargets>[0]; open: ReturnType<typeof useReleaseActions>["open"]; name: string }) {
+  const first = o.environments.find((e) => acceptsNewRelease(pipeline, e.id));
+  const target = env && acceptsNewRelease(pipeline, env.id) ? env : env ? undefined : first;
+  const canWrite = usePermissions({ kind: "Environment", id: (target ?? env ?? first)?.id ?? "" }).can(action("Deployment", "write"));
+  if (o.environments.length === 0)
+    return (
+      <EmptyState title="No environments yet" action={<Link to={`/projects/${enc(o.id)}/settings`}>Add an environment</Link>}>
+        Apps run in an environment, such as development or production.
+      </EmptyState>
+    );
+  if (target)
+    return (
+      <EmptyState
+        title={env ? `Not running in ${env.name} yet` : "Not running anywhere yet"}
+        action={
+          canWrite ? (
+            <button type="button" className="button button--primary" onClick={() => open({ kind: "deploy", env: target })}>
+              Deploy to {target.name}
+            </button>
+          ) : undefined
+        }
+      />
+    );
+  // It comes along the order versions move in: from what runs just before.
+  const from = o.environments.find((e) => promotionTargets(pipeline, e.id).includes(env!.id));
+  const source = from && cells.find((d) => d.environment === from.id);
+  return (
+    <EmptyState title={`Not running in ${env!.name} yet`} action={source && from && <PromoteButton to={env!} d={source} onClick={() => open({ kind: "promote", from: source, fromEnv: from, to: env! })} />}>
+      {source ? "" : from ? `Versions of ${name} come from ${from.name}, and nothing runs there yet.` : "Set the order versions move in, in the Project's settings."}
+    </EmptyState>
+  );
+}
+
+function Elsewhere({ o, cells, except, page, now }: { o: ProjectOverview; cells: OverviewDeployment[]; except: string | undefined; page: string; now: Date }) {
+  const envs = o.environments.filter((e) => e.id !== except);
+  if (envs.length === 0) return null;
+  const title = except ? "Other environments" : "Environments";
+  return (
+    <section className="section" aria-labelledby="app-envs">
+      <h2 id="app-envs" className="section-title">
+        {title}
+      </h2>
+      <div className="table-wrap">
+        <table className="table">
+          <caption className="visually-hidden">{title}</caption>
+          <thead className="visually-hidden">
+            <tr>
+              <th scope="col">Environment</th>
+              <th scope="col">Status</th>
+              <th scope="col">Version</th>
+              <th scope="col">Deployed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {envs.map((e) => {
+              const d = cells.find((x) => x.environment === e.id);
+              const s = d && cellState(d);
+              return (
+                <tr key={e.id}>
+                  <td>
+                    <Link to={inEnv(page, e.id)}>{e.name}</Link>
+                  </td>
+                  <td>{s ? <StatusText kind={s.kind}>{capital(s.word)}</StatusText> : <span className="field-hint">Not deployed</span>}</td>
+                  <td>{d?.version ? `Version ${d.version}` : ""}</td>
+                  <td>{d?.releasedAt && <time dateTime={d.releasedAt}>{formatAge(d.releasedAt, now)}</time>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** The open incidents this app is part of. Closed ones are on the incident list. */
+function OpenIncidents({ comp, project, now }: { comp: Component; project: string; now: Date }) {
+  const path = `/v1/incidents?ownerId=${enc(project)}&limit=500`;
+  const list = usePoll((s) => apiList<Incident>(path, s), 30_000, `app-incidents-${project}`);
+  const items = incidentsOf(list.data ?? [], "Component", comp.metadata.id)
+    .filter((i) => isOpen(i.spec.status))
+    .map((i): Need => ({ key: i.metadata.id, kind: i.spec.severity === "high" ? "error" : "warn", title: i.spec.title, detail: incidentName(i), at: i.status.openedAt, to: `/incidents/${enc(i.metadata.id)}`, rank: 0 }));
+  if (list.error) return <RequestError error={list.error} what="incidents" />;
+  if (items.length === 0) return null;
+  return (
+    <section className="section" aria-labelledby="app-incidents">
+      <h2 id="app-incidents" className="section-title">
+        Open incidents
+      </h2>
+      <Needs items={items} now={now} atFirst={3} />
+    </section>
+  );
+}
+
+/** What it calls, and what calls it, in its Application: declared, not observed. Nothing when there's none. */
+function Connections({ project, appId, id }: { project: string | undefined; appId: string; id: string }) {
+  const deps = usePoll((s) => apiFetch<Partial<DependenciesView>>("GET", `/v1/components/${enc(id)}/dependencies`, undefined, s), 15_000, `deps-${id}`);
+  const calls = deps.data?.calls ?? [];
+  const calledBy = deps.data?.calledBy ?? [];
+  const some = calls.length + calledBy.length > 0;
+  const comps = usePoll((s) => (some ? apiList<Component>(`/v1/components?ownerId=${enc(appId)}`, s) : Promise.resolve([])), 30_000, `deps-comps-${appId}-${some}`);
+  if (deps.error) return <RequestError error={deps.error} what="connections" />;
+  if (!some) return null;
+  const link = (cid: string) => <Link to={appPath(project, appId, cid)}>{comps.data?.find((c) => c.metadata.id === cid)?.metadata.name ?? cid}</Link>;
+  return (
+    <section className="section" aria-labelledby="app-connections">
+      <h2 id="app-connections" className="section-title">
+        Connections
+      </h2>
+      <ul className="plain-list">
+        {calls.map((l) => (
+          <li key={`to-${l.to}-${l.env}`}>
+            Calls {link(l.to)} on port {l.port}, address in <Mono>{l.env}</Mono>
+          </li>
+        ))}
+        {calledBy.map((l) => (
+          <li key={`from-${l.from}-${l.env}`}>
+            Called by {link(l.from)} on port {l.port}
+          </li>
+        ))}
+      </ul>
+      <p>
+        <Link to={project ? `/projects/${enc(project)}/applications/${enc(appId)}/topology` : `/applications/${enc(appId)}/topology`}>See the topology</Link>
+      </p>
+    </section>
+  );
+}

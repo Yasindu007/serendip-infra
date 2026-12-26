@@ -96,7 +96,8 @@ describe("deleting through an approval", () => {
       (url, init) => (init.method === "DELETE" ? json(204, undefined, { "Serendip-Approval-Id": "ap9" }) : url === "/v1/approvals/ap9" ? json(404, { title: "resource not found", status: 404 }) : undefined),
     );
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete component" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete app" }));
 
     const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ web\?$/ });
     const table = await within(confirm).findByRole("table");
@@ -107,7 +108,7 @@ describe("deleting through an approval", () => {
     expect(calls.some((c) => c.init.method === "DELETE")).toBe(false); // nothing until confirmed
 
     // Something goes with it, so the name is asked for; anything else won't do.
-    const button = within(confirm).getByRole("button", { name: "Delete component" }) as HTMLButtonElement;
+    const button = within(confirm).getByRole("button", { name: "Delete app" }) as HTMLButtonElement;
     const box = within(confirm).getByRole("textbox", { name: "Type web to confirm" });
     expect(button.disabled).toBe(true);
     fireEvent.change(box, { target: { value: "we" } });
@@ -148,9 +149,9 @@ describe("deleting through an approval", () => {
     goTo("/applications/app1/components/c1");
     mockFetch({ "/v1/session": { actor: "person:pat", method: "session" }, [perms("Component/c1")]: reader, "/v1/components/c1": comp, "/v1/applications/app1": app });
     render(<App />);
-    const button = await screen.findByRole("button", { name: "Delete component" });
-    await waitFor(() => expect(screen.getByText("Your roles here don't allow deleting this component.")).toBeTruthy());
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    await screen.findByText("Your roles here don't allow deleting this app.");
+    expect(screen.getByRole("menuitem", { name: /^Delete app/ }).getAttribute("aria-disabled")).toBe("true");
   });
 });
 

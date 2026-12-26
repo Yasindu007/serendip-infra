@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { overviewOf } from "../test-overview";
 
 // Spec 032 T013: volumes on the Component and Deployment forms and pages,
 // the Volumes pages (volumes, backups, vaults, policies, restores), and
@@ -113,6 +114,7 @@ const routes: Record<string, unknown> = {
   "/v1/components/c1/schemas": { environment: {}, traits: {} },
   "/v1/deployments": [dep],
   "/v1/deployments/d1": dep,
+  "/v1/projects/p1/overview": overviewOf(project, envs, [app], [comp], [dep]),
   "/v1/volumes": [vol, loose],
   "/v1/volumes/v1": vol,
   "/v1/volumes/v2": loose,
@@ -165,7 +167,7 @@ describe("volumes on the forms", () => {
 describe("volumes on the Component's pages", () => {
   it("lists each Environment's volume", async () => {
     mockFetch(routes);
-    open("/applications/app1/components/c1");
+    open("/projects/p1/applications/app1/components/c1/volumes");
     const t = await screen.findByRole("table", { name: "Each Environment's volumes" });
     expect(within(t).getByRole("link", { name: "data" }).getAttribute("href")).toBe("/volumes/v1");
     expect(await within(t).findByText("development")).toBeTruthy();
@@ -176,7 +178,9 @@ describe("volumes on the Component's pages", () => {
   it("lists the volumes a Component's delete erases", async () => {
     mockFetch({ ...routes, "/v1/graph/Component/c1/dependents": [{ Kind: "Deployment", ID: "d1" }, { Kind: "Volume", ID: "v1" }] });
     open("/applications/app1/components/c1");
-    fireEvent.click(await enabled("Delete component"));
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: /^Delete app/ }).getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete app" }));
     const panel = await screen.findByRole("dialog", { name: /^Delete [\w ]+ web\?$/ });
     expect(await within(panel).findByText("web-data")).toBeTruthy();
     expect(within(panel).getByText(/The volume's files are erased/)).toBeTruthy();
@@ -186,7 +190,8 @@ describe("volumes on the Component's pages", () => {
     mockFetch(routes);
     open("/applications/app1/components/c1?tab=deploy");
     expect(await screen.findByText("Volume data")).toBeTruthy();
-    fireEvent.click(await enabled("Undeploy"));
+    fireEvent.click((await screen.findAllByRole("button", { name: "More" }))[0]!);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from development" }));
     expect(await screen.findByText(/so do its volumes there, with their files/)).toBeTruthy();
   });
 

@@ -349,6 +349,15 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 		release = obs.Release
 		history = resource.RecordRelease(d.Status.History, d.Status.Release, obs.Release)
 	}
+	// Without a release in the observation (waiting for the Component, an
+	// invalid spec) nothing is known to have changed, so it's left as it was.
+	rollingOut := d.Status.RollingOut
+	if obs.Release != "" {
+		rollingOut = obs.Release
+	}
+	if rollingOut == release {
+		rollingOut = ""
+	}
 	releasedAt := d.Status.ReleasedAt
 	if release != d.Status.Release {
 		// Numbered before it's recorded as running, so it's never shown
@@ -389,7 +398,7 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	if obs.volumes.resolved {
 		volCond = obs.volumes.cond
 	}
-	if !obs.started && conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release &&
+	if !obs.started && conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release && rollingOut == d.Status.RollingOut &&
 		optionalCondUnchanged(d.Status.Conditions, conditionVolumesReady, volCond) &&
 		slices.Equal(history, d.Status.History) && endpointsEqual(endpoints, d.Status.Endpoints) &&
 		secretEnvUnchanged(d.Status.Conditions, secretCond) && secretVersion == d.Status.SecretEnvVersion &&
@@ -409,6 +418,7 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	d.Status.Identity = idStatus
 	d.Status.SecretFiles = fileStatus
 	d.Status.Release, d.Status.ReleasedAt, d.Status.History, d.Status.Endpoints = release, releasedAt, history, endpoints
+	d.Status.RollingOut = rollingOut
 	_, err := r.deployments.Update(ctx, d)
 	if errors.Is(err, store.ErrConflict) {
 		// Edited while the platform was asked: the edit's own reconcile

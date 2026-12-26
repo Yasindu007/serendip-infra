@@ -45,8 +45,20 @@ func TestDeploymentReconciler_NumbersReleasesThatRan(t *testing.T) {
 	if again := pass("r1", true); again.Metadata.ResourceVersion != first.Metadata.ResourceVersion {
 		t.Error("a pass with nothing new wrote the Deployment")
 	}
-	pass("broken", false)
+	broken := pass("broken", false)
+	if broken.Status.Release != "r1" || broken.Status.RollingOut != "broken" {
+		t.Errorf("a failing rollout: release %q, rolling out %q; want r1 and broken", broken.Status.Release, broken.Status.RollingOut)
+	}
+	if unknown := pass("", false); unknown.Status.RollingOut != "broken" {
+		t.Errorf("a pass that saw no release changed rollingOut to %q", unknown.Status.RollingOut)
+	}
+	if back := pass("r1", false); back.Status.RollingOut != "" {
+		t.Errorf("rollingOut = %q while r1, the release that runs, isn't ready", back.Status.RollingOut)
+	}
 	second := pass("r2", true)
+	if second.Status.RollingOut != "" {
+		t.Errorf("rollingOut = %q once r2 runs", second.Status.RollingOut)
+	}
 	if second.Status.ReleasedAt == nil || second.Status.ReleasedAt.Before(*first.Status.ReleasedAt) {
 		t.Errorf("releasedAt = %v after %v", second.Status.ReleasedAt, first.Status.ReleasedAt)
 	}

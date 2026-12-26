@@ -19,11 +19,11 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 
 | Check | Case | Where |
 |---|---|---|
-| J2-1 | Skipping an environment (refused, with the reason) | |
-| J2-2 | The target changed since the page was opened | |
-| J2-3 | Promotion into an environment I can't write to | |
-| J2-4 | A failed rollout (the old version still serving is said plainly) | |
-| J2-5 | Rolling back | |
+| J2-1 | Skipping an environment (refused, with the reason) | `app.test.tsx`: offers only the next environment, and shows the server's reason for a refusal; the refusal itself: `api` promotion tests |
+| J2-2 | The target changed since the page was opened | `app.test.tsx`: sends nothing when the target changed (and when the source did) |
+| J2-3 | Promotion into an environment I can't write to | `app.test.tsx`: says why it can't be promoted into an environment they can't change; `platform.test.tsx`: a Reader |
+| J2-4 | A failed rollout (the old version still serving is said plainly) | `app.test.tsx`: says a new version didn't start, why, and that the one before still runs; the wording table; `core/reconcile` `rollingOut` |
+| J2-5 | Rolling back | `app.test.tsx`: roll back from the problem, let new versions in again, someone else's change; `platform.test.tsx`: the PUT |
 
 ## J3. Something is broken (Must)
 

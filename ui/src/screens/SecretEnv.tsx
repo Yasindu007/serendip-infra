@@ -177,8 +177,7 @@ export function SecretEnvEditor({
           </button>
         </div>
         <p className="field-hint">
-          The list offers the Secrets you can see in this Project or above it. Naming one needs permission to read its value, since the workload gets it; the
-          server checks that on save. The key is one key of the Secret's value, typed here because values are never shown.
+          You need permission to read a Secret's value to use it here.
         </p>
         {secrets.error && <p className="field-hint">The list of Secrets couldn't be read, so none can be added now. Those already named are kept.</p>}
       </div>

@@ -499,9 +499,12 @@ func (p restorePrep) dropOldCluster() error {
 	// A Deployment's Ready said how it ran on the old cluster. Until its
 	// reconciler runs after the resume, nothing runs it here (T018).
 	deployments := NewStore[resource.DeploymentSpec, resource.DeploymentStatus](p.db, resource.KindDeployment)
+	// Nor was this cluster given the version the old one was moving to.
 	if err := prepEach(p, deployments, "deployments", func(d *resource.Deployment) bool {
+		moving := d.Status.RollingOut != ""
+		d.Status.RollingOut = ""
 		if !slices.ContainsFunc(d.Status.Conditions, func(c resource.Condition) bool { return c.Type == "Ready" }) {
-			return false
+			return moving
 		}
 		d.Status.Conditions = setPrepCondition(d.Status.Conditions, "Ready", resource.ConditionUnknown, resource.ReasonRestoredFrom,
 			"restored from a platform backup, and not running on this cluster yet: it's deployed after the resume", p.now)

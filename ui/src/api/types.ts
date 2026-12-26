@@ -628,6 +628,8 @@ export interface DeploymentSpec {
 
 export interface DeploymentStatus extends BaseStatus {
   release?: string;
+  /** Asked for, and not run here yet. */
+  rollingOut?: string;
   endpoints?: ComponentEndpoint[];
   /** Releases it ran before, newest first: what it may roll back to. */
   history?: string[];
@@ -2077,5 +2079,15 @@ export interface OverviewDeployment {
   /** The release's number in the app's own history. */
   version?: number;
   releasedAt?: string;
+  /** Asked for, and not run here yet: on its way, or failing to start. */
+  rollingOut?: ReleaseRef;
+  /** What ran here before, newest first: what it may go back to. */
+  history?: ReleaseRef[];
   ready: Condition | null;
+  endpoints?: ComponentEndpoint[];
+}
+export interface ReleaseRef {
+  release: string;
+  /** Its number in the app's own history; absent until it has run somewhere. */
+  version?: number;
 }

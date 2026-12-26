@@ -45,7 +45,6 @@ import {
   firingAlerts,
   incidentActions,
   incidentName,
-  incidentsOf,
   incidentSeverities,
   incidentSeverityWord,
   incidentStates,
@@ -66,7 +65,7 @@ import { ownerOf } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { alertPath, SeverityText } from "./Alerts";
-import { compPath } from "./Deploy";
+import { compPath } from "./app/data";
 import { Failure, UpdatedLine, useWrite } from "./common";
 import { IncidentChat } from "./IncidentChat";
 import { InvestigationPanel, useInvestigations } from "./Investigations";
@@ -395,36 +394,6 @@ function useAlertProject(alert: Alert) {
     },
     300_000,
     `alert-project-${compId ?? ""}`,
-  );
-}
-
-/** ComponentIncidents: a Component's open Incidents, on its Overview tab, linking to all of them. */
-export function ComponentIncidents({ comp, projectId }: { comp: Component; projectId: string | undefined }) {
-  const id = comp.metadata.id;
-  const path = `/v1/incidents?${projectId ? `ownerId=${enc(projectId)}&` : ""}limit=${pageLimit}`;
-  const list = usePoll((s) => apiList<Incident>(path, s), 30_000, `comp-incidents-${path}`);
-  const now = useNow();
-  const mine = list.data ? incidentsOf(list.data, "Component", id) : undefined;
-  const open = mine?.filter((i) => isOpen(i.spec.status) || i.spec.status === "resolved");
-  return (
-    <section className="section" aria-labelledby="comp-incidents">
-      <h2 id="comp-incidents" className="section-title">
-        Incidents
-      </h2>
-      {list.error ? (
-        <RequestError error={list.error} what="incidents" />
-      ) : !open || !mine ? (
-        <LoadingState what="incidents" />
-      ) : open.length === 0 ? (
-        <p className="state-body">{mine.length === 0 ? "None affecting this component." : `None open. ${mine.length} closed.`}</p>
-      ) : (
-        <IncidentTable incidents={open} now={now} caption={`Incidents affecting ${comp.metadata.name}`} />
-      )}
-      {mine && mine.length > (open?.length ?? 0) && <p className="field-hint">Closed ones are on the incident list.</p>}
-      <p className="field-hint">
-        <Link to="/incidents?status=any">All incidents</Link>
-      </p>
-    </section>
   );
 }
 

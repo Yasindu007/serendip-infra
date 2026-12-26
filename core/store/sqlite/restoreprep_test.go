@@ -115,6 +115,7 @@ func newOldCluster(t *testing.T) oldCluster {
 	for name, ready := range map[string]resource.ConditionStatus{"ready": resource.ConditionTrue, "failing": resource.ConditionFalse, "new": ""} {
 		st := resource.DeploymentStatus{Release: "rel-" + name}
 		if ready != "" {
+			st.RollingOut = "next-" + name
 			st.Conditions = []resource.Condition{{Type: "Ready", Status: ready, Reason: "Deployed"}, {Type: "VolumesReady", Status: resource.ConditionTrue, Reason: "Mounted"}}
 		}
 		d, err := deployments.Create(ctx, resource.Deployment{Metadata: resource.Metadata{Name: "dep-" + name}, Status: st})
@@ -353,8 +354,8 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 			} else if ready.Status != resource.ConditionUnknown || ready.Reason != resource.ReasonRestoredFrom || len(d.Status.Conditions) != 2 {
 				t.Errorf("%s: conditions %+v, want Ready Unknown (%s) and VolumesReady kept", name, d.Status.Conditions, resource.ReasonRestoredFrom)
 			}
-			if d.Status.Release != "rel-"+name {
-				t.Errorf("%s: release %q", name, d.Status.Release)
+			if d.Status.Release != "rel-"+name || d.Status.RollingOut != "" {
+				t.Errorf("%s: release %q, rolling out %q; want its release and nothing on its way", name, d.Status.Release, d.Status.RollingOut)
 			}
 		}
 	})
