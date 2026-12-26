@@ -51,7 +51,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
     [{ label: "Settings", icon: "settings", to: "/settings/notifications" }],
   ],
   project: [
-    [start[0]!, start[1]!, { ...start[2]!, follows: true }],
+    [{ ...start[0]!, follows: true }, start[1]!, { ...start[2]!, follows: true }],
     [{ label: "Applications", icon: "app", to: "applications" }, secrets, volumes],
     [alerts, incidents, delivery, costs],
     [settings],

@@ -2049,3 +2049,33 @@ export interface RestoreReview {
   volumes: ReviewVolume[] | null;
   missingReleases: ReviewRebuild[] | null;
 }
+
+/** GET /v1/projects/{id}/overview: what runs where, as far as the caller may read. */
+export interface ProjectOverview {
+  id: string;
+  /** Absent for someone who may not read the Project itself. */
+  name?: string;
+  /** In the order versions move. */
+  environments: Array<{ id: string; name: string }>;
+  applications: Array<{ id: string; name: string }>;
+  components: Array<{ id: string; name: string; application: string }>;
+  deployments: OverviewDeployment[];
+  /** At most 20 of each are listed; the counts are complete. */
+  attention: {
+    firingAlerts: number;
+    openIncidents: number;
+    alerts: Array<{ id: string; severity: Severity; summary: string; component?: string; environment?: string; incident?: string; startedAt: string }>;
+    incidents: Array<{ id: string; number: number; title: string; severity: "high" | "medium" | "low"; status: string; openedAt: string }>;
+  };
+}
+export interface OverviewDeployment {
+  id: string;
+  name: string;
+  component: string;
+  environment: string;
+  release?: string;
+  /** The release's number in the app's own history. */
+  version?: number;
+  releasedAt?: string;
+  ready: Condition | null;
+}

@@ -9,6 +9,7 @@ import { Guarded } from "../components/Guarded";
 import { SelectField, TextField } from "../components/Field";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
+import { applicationPath } from "../lib/addresses";
 import { EmptyState, LoadingState } from "../components/States";
 import { ReadyStatus } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
@@ -93,14 +94,15 @@ export function ApplicationList() {
   );
 }
 
-export function NewApplication() {
+/** Inside a Project it belongs to it, and never asks for one (spec 035 item 31). */
+export function NewApplication({ project: fixed }: { project?: string }) {
   const [name, setName] = useState("");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
   // An application in a Project deploys through its Environments (spec 020).
   const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 60_000, "new-app-projects");
-  const [project, setProject] = useState("");
+  const [project, setProject] = useState(fixed ?? "");
   const nameError = touched ? dnsLabelError(name, "name") : undefined;
   const body = { metadata: project ? { name, ownerRefs: [{ kind: "Project", id: project }] } : { name }, spec: {} };
 
@@ -112,7 +114,7 @@ export function NewApplication() {
     setFailure(undefined);
     try {
       const created = await apiFetch<Application>("POST", "/v1/applications", body);
-      navigate(`/applications/${encodeURIComponent(created.metadata.id)}`);
+      navigate(fixed ? applicationPath(fixed, created.metadata.id) : `/applications/${encodeURIComponent(created.metadata.id)}`);
     } catch (err) {
       if (isShown(err)) setFailure(err);
       setBusy(false);
@@ -134,7 +136,7 @@ export function NewApplication() {
           {...(nameError ? { error: nameError } : {})}
           required
         />
-        {(projects.data?.length ?? 0) > 0 && (
+        {!fixed && (projects.data?.length ?? 0) > 0 && (
           <SelectField
             id="app-project"
             label="Project"
@@ -144,7 +146,7 @@ export function NewApplication() {
             options={[{ value: "", label: "None" }, ...projects.data!.map((p) => ({ value: p.metadata.id, label: p.metadata.name }))]}
           />
         )}
-        {projects.data?.length === 0 && (
+        {!fixed && projects.data?.length === 0 && (
           <p className="field-hint">
             There are no projects yet, so this application can't deploy anywhere. <Link to="/projects/new">Create a project</Link> and its environments first.
           </p>

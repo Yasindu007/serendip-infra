@@ -1,16 +1,16 @@
 import { ApiError, apiFetch, apiList, apiPage } from "../api/client";
 import type { CertificatesView } from "../api/https";
 import type { Alert, Application, Approval, AvailabilityAnswer, CapabilityReadiness, Component, CostAnswer, Deployment, Environment, Incident, NodeResource, Project, Readiness } from "../api/types";
-import { Icon } from "../components/Icon";
+import { Needs } from "../components/Needs";
 import { ProjectCards } from "../components/ProjectCards";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { Expand } from "../components/Small";
 import { EmptyState, LoadingState } from "../components/States";
-import { statusIcon, StatusText } from "../components/Status";
+import { StatusText } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
 import { useNow, usePoll, type Poll } from "../hooks/usePoll";
-import { listPage, needs, type Need } from "../lib/attention";
+import { listPage, needs } from "../lib/attention";
 import { availability, availabilityWords } from "../lib/health";
 import { money } from "../lib/money";
 import { healthWords, isMember } from "../lib/nodes";
@@ -18,8 +18,6 @@ import { action } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { topologySentence } from "../lib/topology";
-
-const shownAtFirst = 5;
 
 /** Refused means "not yours to see", which isn't a gap in what was checked. */
 const failed = (p: Poll<unknown>) => p.error !== undefined && !(p.error instanceof ApiError && p.error.status === 403);
@@ -77,12 +75,7 @@ export function Home() {
     <>
       <PageHeader title={title} actions={fresh ? undefined : create} />
       {loading && found.length === 0 && <LoadingState what="what needs you" rows={2} />}
-      {found.length > 0 && <Needs items={found.slice(0, shownAtFirst)} now={now} />}
-      {found.length > shownAtFirst && (
-        <Expand title={`Show ${found.length - shownAtFirst} more`}>
-          <Needs items={found.slice(shownAtFirst)} now={now} />
-        </Expand>
-      )}
+      <Needs items={found} now={now} />
       {!loading && unchecked.length > 0 && <p className="page-meta">Couldn't check: {unchecked.join(", ")}. Trying again.</p>}
 
       <section className="section" aria-labelledby="home-projects">
@@ -104,33 +97,6 @@ export function Home() {
 
       <Platform nodes={nodes.data} backup={avail.data} readiness={readiness.data} now={now} />
     </>
-  );
-}
-
-function Needs({ items, now }: { items: Need[]; now: Date }) {
-  return (
-    <ul className="needs">
-      {items.map((n) => (
-        <li key={n.key}>
-          <Link className="need" to={n.to}>
-            <span className={`status status--${n.kind}`}>
-              <Icon name={statusIcon[n.kind]} size={18} />
-            </span>
-            <span className="need-body">
-              <span className="need-title">{n.title}</span>
-              {(n.detail || n.at) && (
-                <span className="field-hint">
-                  {n.detail}
-                  {n.detail && n.at && " · "}
-                  {n.at && <time dateTime={n.at}>{formatAge(n.at, now)}</time>}
-                </span>
-              )}
-            </span>
-            <Icon name="next" size={16} />
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }
 

@@ -3,12 +3,15 @@
 // passages of 20 words or more, sideways scroll, errors. Used for T001's
 // baseline and again after the rebuild.
 //   node pages.mjs <outDir> [baseUrl] [--width=1366] [--dark] [--only=/a,/b] [--shots]
-//     [--dist=<built console>] [--part=1/3] [--open=<button>]
+//     [--dist=<built console>] [--part=1/3] [--open=<button>] [--api=<url> --routes=<regexp>]
 // --dist shows a build that no server embeds yet: the browser gets its files
 // under the real address, with the server's own security policy, and every API
 // call still goes to the server. --part opens every third page, so three runs
 // side by side cover them all. --open presses that button before the
 // screenshot, to see its dialog; give it only buttons that ask first.
+// --api, with --dist, answers the GETs whose path matches --routes from another
+// serendipd: a new build on a copy of the store, for a route the running server
+// doesn't have yet. Its key is in API_KEY, which never reaches the page.
 // CDP: the driver file (default ~/.serendip-t018/cdp.mjs), which also knows how
 // to sign in to the dev cluster. It never prints the password.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -40,6 +43,10 @@ if (opt.dist) {
   b.on((m) => {
     if (m.method !== "Fetch.requestPaused") return;
     const { requestId, request } = m.params, u = new URL(request.url);
+    if (opt.api && request.method === "GET" && new RegExp(opt.routes).test(u.pathname))
+      return void fetch(opt.api + u.pathname + u.search, { headers: { Authorization: `Bearer ${process.env.API_KEY}` } })
+        .then(async (r) => b.send("Fetch.fulfillRequest", { requestId, responseCode: r.status, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(await r.arrayBuffer()).toString("base64") }))
+        .catch(() => b.send("Fetch.failRequest", { requestId, errorReason: "Failed" }));
     const file = join(opt.dist, u.pathname);
     const asset = extname(u.pathname) !== "";
     if (u.origin !== base || /^\/(v1|auth)(\/|$)/.test(u.pathname) || (asset && !existsSync(file))) return void b.send("Fetch.continueRequest", { requestId });

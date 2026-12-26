@@ -363,6 +363,10 @@
   flex: 1 1 320px;
 }
 
+.section-row > .section-title {
+  align-self: center;
+}
+
 .panel {
   background: var(--surface-sunken);
   border-radius: var(--radius-md);
@@ -445,6 +449,64 @@
 
 .facts dd {
   font-weight: 600;
+}
+
+/* The board: every app against every environment. It scrolls inside its own box. */
+.table.board {
+  border-collapse: separate;
+  border-spacing: 0 var(--space-2);
+}
+
+.table.board td,
+.table.board tbody th {
+  padding: 0 var(--space-1);
+  border: 0;
+  vertical-align: middle;
+}
+
+.table.board thead th {
+  padding: 0 var(--space-4);
+}
+
+.table.board tr > th:first-child {
+  padding-left: 0;
+}
+
+.table.board tbody th {
+  color: var(--text);
+  font-size: inherit;
+}
+
+.board tbody + tbody::before {
+  content: "";
+  display: block;
+  height: var(--space-3);
+}
+
+.board-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+a.board-cell:hover {
+  background: var(--surface-hover);
+}
+
+.board-cell--error {
+  background: var(--danger-bg);
+}
+
+.board-cell--none {
+  background: none;
+  color: var(--text-muted);
 }
 
 /* ---- Status ---- */

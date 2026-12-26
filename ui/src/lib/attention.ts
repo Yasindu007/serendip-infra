@@ -2,7 +2,7 @@
 // lists the server already filtered to what the caller may read. Nothing
 // is guessed: a list that couldn't be read is named, never taken as good.
 import type { CertificatesView } from "../api/https";
-import type { Alert, Application, Approval, AvailabilityAnswer, Component, Deployment, Environment, Incident, NodeResource, Project, Readiness } from "../api/types";
+import type { Alert, Application, Approval, AvailabilityAnswer, Component, Condition, Deployment, Environment, Incident, NodeResource, Project, ProjectOverview, Readiness } from "../api/types";
 import { conditionKind, findCondition, type StatusKind } from "../components/Status";
 import { componentPath, projectPath } from "./addresses";
 import { certificateTrouble, troubleSentence } from "./certificateBanner";
@@ -117,15 +117,66 @@ export function needs(l: Lists): Need[] {
   const waiting = l.approvals?.items.length ?? 0;
   if (waiting > 0) out.push({ key: "approvals", kind: "progress", title: `${l.approvals?.next ? `${waiting}+` : waiting} ${waiting === 1 ? "request waits" : "requests wait"} for a decision`, to: "/approvals", rank: 3 });
 
-  return out.sort((a, b) => a.rank - b.rank || (b.at ?? "").localeCompare(a.at ?? ""));
+  return worstFirst(out);
+}
+
+/** What an app is doing, from its Ready condition, in the console's words. */
+export function runState(ready: Condition | null | undefined): { kind: StatusKind; word: string } {
+  const kind = conditionKind(ready ?? undefined);
+  if (ready?.reason === "StoppedForBackup") return { kind, word: "stopped for a backup" };
+  if (ready?.reason === "RestoredFrom") return { kind, word: "restored, not running yet" };
+  return { kind, word: { ok: "running", error: "failing", warn: "not ready", progress: "in progress", unknown: "not reported yet" }[kind] };
 }
 
 /** One environment's state in a word: the worst of what's deployed there. */
 export function environmentState(envId: string, deployments: Deployment[]): { kind: StatusKind; word: string } {
-  const kinds = deployments.filter((d) => ownerOf(d.metadata, "Environment") === envId).map((d) => conditionKind(findCondition(d.status.conditions, "Ready")));
-  if (kinds.length === 0) return { kind: "unknown", word: "nothing deployed" };
-  if (kinds.includes("error")) return { kind: "error", word: "failing" };
-  if (kinds.includes("warn")) return { kind: "warn", word: "not ready" };
-  if (kinds.includes("progress")) return { kind: "progress", word: "in progress" };
-  return kinds.includes("ok") ? { kind: "ok", word: "running" } : { kind: "unknown", word: "not reported yet" };
+  const all = deployments.filter((d) => ownerOf(d.metadata, "Environment") === envId).map((d) => runState(findCondition(d.status.conditions, "Ready")));
+  for (const kind of ["error", "warn", "progress", "ok"] as const) {
+    const found = all.find((s) => s.kind === kind);
+    if (found) return found;
+  }
+  return all[0] ?? { kind: "unknown", word: "nothing deployed" };
 }
+
+/** What needs a person in one Project, or in one of its environments. */
+export function projectNeeds(o: ProjectOverview, env?: string): Need[] {
+  const out: Need[] = [];
+  const envName = new Map(o.environments.map((e) => [e.id, e.name]));
+  const comp = new Map(o.components.map((c) => [c.id, c]));
+  for (const d of o.deployments) {
+    if (env && d.environment !== env) continue;
+    const { kind, word } = runState(d.ready);
+    const c = comp.get(d.component);
+    if (!c || (kind !== "error" && kind !== "warn")) continue;
+    out.push({
+      key: `dep-${d.id}`,
+      kind,
+      title: `${c.name} is ${word}${env ? "" : ` in ${envName.get(d.environment)}`}`,
+      at: d.ready?.lastTransitionTime,
+      to: `${componentPath(o.id, c.application, c.id)}?env=${encodeURIComponent(d.environment)}`,
+      rank: kind === "error" ? 0 : 2,
+    });
+  }
+  const { firingAlerts, openIncidents, alerts, incidents } = o.attention;
+  // An Incident is about apps, not one environment: it shows with all of them.
+  if (!env) {
+    const high = incidents.some((i) => i.severity === "high");
+    if (openIncidents > eachUpTo)
+      out.push({ key: "incidents", kind: high ? "error" : "warn", title: `${openIncidents} open incidents`, detail: `Worst: ${incidents[0]!.title}`, at: incidents[0]!.openedAt, to: "/incidents", rank: high ? 0 : 2 });
+    else
+      for (const i of incidents)
+        out.push({ key: `inc-${i.id}`, kind: i.severity === "high" ? "error" : "warn", title: i.title, detail: `INC-${i.number}`, at: i.openedAt, to: `/incidents/${encodeURIComponent(i.id)}`, rank: i.severity === "high" ? 0 : 2 });
+  }
+  const alone = alerts.filter((a) => (env ? a.environment === env : !a.incident));
+  // The list stops at 20, so beyond it the count is of all that fire.
+  const count = !env && firingAlerts > alerts.length ? firingAlerts : alone.length;
+  const critical = alone.some((a) => a.severity === "critical");
+  if (count > eachUpTo && alone[0])
+    out.push({ key: "alerts", kind: critical ? "error" : "warn", title: `${count} firing alerts`, detail: `Worst: ${alone[0].summary}`, at: alone[0].startedAt, to: "/alerts?state=firing", rank: critical ? 0 : 2 });
+  else
+    for (const a of alone)
+      out.push({ key: `alert-${a.id}`, kind: a.severity === "critical" ? "error" : "warn", title: a.summary, detail: "Alert", at: a.startedAt, to: `/alerts/${encodeURIComponent(a.id)}`, rank: a.severity === "critical" ? 0 : 2 });
+  return worstFirst(out);
+}
+
+const worstFirst = (list: Need[]) => list.sort((a, b) => a.rank - b.rank || (b.at ?? "").localeCompare(a.at ?? ""));

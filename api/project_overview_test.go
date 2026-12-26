@@ -30,7 +30,7 @@ type overviewDoc struct {
 	}
 	Attention struct {
 		FiringAlerts, OpenIncidents int
-		Alerts                      []struct{ ID, Severity, Summary, Component, Environment string }
+		Alerts                      []struct{ ID, Severity, Summary, Component, Environment, Incident string }
 		Incidents                   []struct{ ID, Title, Status string }
 	}
 }
@@ -96,22 +96,6 @@ func overviewWorld(t *testing.T) *authzWorld {
 			w.id[d.name] = must(got.Metadata.ID, err)
 		}
 
-		alerts := sqlite.NewStore[resource.AlertSpec, resource.AlertStatus](w.db, resource.KindAlert)
-		for _, a := range []struct {
-			name, comp, env string
-			sev             resource.Severity
-			state           string
-		}{
-			{"slow", "shopweb", "prod", resource.SeverityWarning, resource.AlertFiring},
-			{"down", "apiweb", "prod", resource.SeverityCritical, resource.AlertFiring},
-			{"over", "apiweb", "prod", resource.SeverityCritical, resource.AlertResolved},
-			{"elsewhere", "bweb", "", resource.SeverityCritical, resource.AlertFiring},
-		} {
-			got, err := alerts.Create(ctx, resource.Alert{Metadata: own(a.name, resource.KindComponent, a.comp),
-				Spec:   resource.AlertSpec{ComponentID: w.id[a.comp], EnvironmentID: w.id[a.env], Severity: a.sev, Summary: a.name},
-				Status: resource.AlertStatus{State: a.state, StartedAt: march}})
-			must(got.Metadata.ID, err)
-		}
 		incidents := sqlite.NewStore[resource.IncidentSpec, resource.IncidentStatus](w.db, resource.KindIncident)
 		for _, i := range []struct {
 			title, project string
@@ -119,6 +103,22 @@ func overviewWorld(t *testing.T) *authzWorld {
 		}{{"api is down", "projA", resource.IncidentActive}, {"last week", "projA", resource.IncidentClosed}, {"not yours", "projB", resource.IncidentNew}} {
 			got, err := incidents.Create(ctx, resource.Incident{Metadata: own(i.title, resource.KindProject, i.project),
 				Spec: resource.IncidentSpec{Title: i.title, Severity: resource.IncidentHigh, Status: i.state}, Status: resource.IncidentStatus{OpenedAt: march}})
+			w.id[i.title] = must(got.Metadata.ID, err)
+		}
+		alerts := sqlite.NewStore[resource.AlertSpec, resource.AlertStatus](w.db, resource.KindAlert)
+		for _, a := range []struct {
+			name, comp, env string
+			sev             resource.Severity
+			state, incident string
+		}{
+			{"slow", "shopweb", "prod", resource.SeverityWarning, resource.AlertFiring, "last week"},
+			{"down", "apiweb", "prod", resource.SeverityCritical, resource.AlertFiring, "api is down"},
+			{"over", "apiweb", "prod", resource.SeverityCritical, resource.AlertResolved, ""},
+			{"elsewhere", "bweb", "", resource.SeverityCritical, resource.AlertFiring, ""},
+		} {
+			got, err := alerts.Create(ctx, resource.Alert{Metadata: own(a.name, resource.KindComponent, a.comp),
+				Spec:   resource.AlertSpec{ComponentID: w.id[a.comp], EnvironmentID: w.id[a.env], Severity: a.sev, Summary: a.name},
+				Status: resource.AlertStatus{State: a.state, StartedAt: march, IncidentID: w.id[a.incident]}})
 			must(got.Metadata.ID, err)
 		}
 		w.grant("tok-owner", policy.OwnerRoleID, "/")
@@ -170,6 +170,9 @@ func TestProjectOverview_WhatRunsWhere(t *testing.T) {
 		t.Errorf("api, which never ran = %+v", api)
 	}
 	at := doc.Attention
+	if len(at.Alerts) == 2 && (at.Alerts[0].Incident != w.id["api is down"] || at.Alerts[1].Incident != "") {
+		t.Errorf("incidents of the Alerts = %q, %q; want only the open one", at.Alerts[0].Incident, at.Alerts[1].Incident)
+	}
 	if at.FiringAlerts != 2 || len(at.Alerts) != 2 || at.Alerts[0].Summary != "down" || at.OpenIncidents != 1 || at.Incidents[0].Title != "api is down" {
 		t.Errorf("attention = %+v; want down before slow, and the open Incident", at)
 	}
@@ -201,8 +204,8 @@ func TestProjectOverview_OneApplicationOnly(t *testing.T) {
 		t.Errorf("overview = %+v", doc)
 	}
 	// Its Alerts are in /v1/alerts for this caller, so they're here too.
-	if at := doc.Attention; at.FiringAlerts != 2 || len(at.Alerts) != 2 || at.Alerts[0].Environment != "" {
-		t.Errorf("attention = %+v; want the two firing Alerts, naming no Environment", at)
+	if at := doc.Attention; at.FiringAlerts != 2 || len(at.Alerts) != 2 || at.Alerts[0].Environment != "" || at.Alerts[0].Incident != "" {
+		t.Errorf("attention = %+v; want the two firing Alerts, naming no Environment and no Incident", at)
 	}
 	if strings.Contains(raw, w.id["prod"]) || strings.Contains(raw, "d-prod") {
 		t.Errorf("the answer names an Environment: %s", raw)

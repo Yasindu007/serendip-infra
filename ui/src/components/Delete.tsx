@@ -14,7 +14,8 @@ import { Notice } from "./States";
 // it sends.
 
 /** The API path segment of each kind the console can name. */
-const kindPaths: Record<string, string> = {
+const kindPaths = {
+  Project: "projects",
   Application: "applications",
   Environment: "environments",
   Component: "components",
@@ -30,9 +31,16 @@ const kindPaths: Record<string, string> = {
   BackupVault: "backupvaults",
   BackupPolicy: "backuppolicies",
   RecoveryPoint: "recoverypoints",
+  Expense: "expenses",
+  Budget: "budgets",
 };
+type KnownKind = keyof typeof kindPaths;
+const isKnown = (kind: string): kind is KnownKind => kind in kindPaths;
 
-export const resourcePath = (kind: string, id: string) => `/v1/${kindPaths[kind] ?? kind.toLowerCase()}/${encodeURIComponent(id)}`;
+export const resourcePath = (kind: KnownKind, id: string) => `/v1/${kindPaths[kind]}/${encodeURIComponent(id)}`;
+
+/** What to delete: a kind whose address is known here, or any other with its DELETE's path. Guessing one would only fail when it's pressed. */
+type Target = { target: ApprovalRef & { kind: KnownKind }; path?: undefined } | { target: ApprovalRef; path: string };
 
 /** BlastRadius lists what an action removes: kind, name and ID, the target first. */
 export function BlastRadius({ refs, caption }: { refs: ApprovalRef[]; caption: string }) {
@@ -122,7 +130,7 @@ function useRemoved(target: ApprovalRef, cascade: boolean): { refs?: ApprovalRef
           if (seen.has(key)) continue;
           seen.add(key);
           let name: string | undefined;
-          if (kindPaths[c.Kind]) {
+          if (isKnown(c.Kind)) {
             const r = await apiFetch<{ metadata: Metadata }>("GET", resourcePath(c.Kind, c.ID), undefined, ctl.signal).catch(() => undefined);
             name = r?.metadata.name;
           }
@@ -152,22 +160,19 @@ export function DeleteConfirm({
   path: fixedPath,
   onDeleted,
   onCancel,
-}: {
-  target: ApprovalRef;
+}: Target & {
   cascade: boolean;
   /** What to call it, when its kind isn't a plain word ("package"). */
   noun?: string;
   /** What else the delete takes with it, such as stored data. */
   note?: ReactNode;
-  /** The DELETE's path, for a singleton with no {id} in it (the heartbeat). */
-  path?: string;
   onDeleted: (approvalId: string | undefined) => void;
   onCancel: () => void;
 }) {
   const removed = useRemoved(target, cascade);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
-  const path = fixedPath ?? resourcePath(target.kind, target.id) + (cascade ? "?cascade=true" : "");
+  const path = fixedPath ?? resourcePath(target.kind as KnownKind, target.id) + (cascade ? "?cascade=true" : "");
   const secrets = (removed.refs ?? []).filter((r) => r.kind === "Secret").length;
   const volumes = (removed.refs ?? []).filter((r) => r.kind === "Volume").length;
   // The more it takes with it, the more it asks (spec 035 item 35): the

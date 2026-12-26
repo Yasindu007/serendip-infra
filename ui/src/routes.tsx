@@ -11,12 +11,18 @@ import { NotFound } from "./screens/common";
 import { InProject } from "./screens/InProject";
 import { findAccess, findApplication, findOwner, Moved } from "./screens/Moved";
 import { Home } from "./screens/Home";
-import { NewProject, ProjectDetail, ProjectList } from "./screens/Projects";
+import { PageHeader } from "./components/Shell";
+import { NewProject, ProjectList } from "./screens/Projects";
+import { ProjectOverviewPage } from "./screens/project/Overview";
 
 const access = area(() => import("./screens/AccessPage"));
 const AccessPage = access.page((m) => m.AccessPage);
 const ai = area(() => import("./screens/AISettings"));
 const AISettingsPage = ai.page((m) => m.AISettingsPage);
+const projectSettings = area(() => import("./screens/project/Settings"));
+const ProjectSettings = projectSettings.page((m) => m.ProjectSettings);
+const insights = area(() => import("./screens/Insights"));
+const ProjectInsights = insights.page((m) => m.ProjectInsights);
 const alerts = area(() => import("./screens/Alerts"));
 const AlertsPage = alerts.page((m) => m.AlertsPage);
 const AlertDetail = alerts.page((m) => m.AlertDetail);
@@ -32,6 +38,7 @@ const ComponentDetail = comps.page((m) => m.ComponentDetail);
 const ComponentForm = comps.page((m) => m.ComponentForm);
 const costs = area(() => import("./screens/Costs"));
 const CostsPage = costs.page((m) => m.CostsPage);
+const ProjectCosts = costs.page((m) => m.ProjectCosts);
 const deploy = area(() => import("./screens/Deploy"));
 const DeploymentConfigure = deploy.page((m) => m.DeploymentConfigure);
 const https = area(() => import("./screens/HTTPSSettings"));
@@ -104,11 +111,31 @@ export const routes: Route[] = [
   { at: "/", show: () => <Home /> },
   { at: "/projects", show: () => <ProjectList /> },
   { at: "/projects/new", show: () => <NewProject /> },
-  { at: "/projects/:p", show: (p) => <ProjectDetail id={p.p!} /> },
+  { at: "/projects/:p", show: (p, q) => <ProjectOverviewPage id={p.p!} env={q.get("env") ?? undefined} /> },
   { at: "/projects/:p/access", area: access, show: (p, q) => <AccessPage scope={q.get("env") ? { kind: "Environment", id: q.get("env")! } : { kind: "Project", id: p.p! }} initial={principalIn(q)} /> },
   { at: "/projects/:p/secrets", area: secrets, show: (p) => <SecretList ownerId={p.p!} /> },
-  { at: "/projects/:p/costs", area: costs, show: (p) => <ProjectDetail id={p.p!} tab="costs" /> },
-  { at: "/projects/:p/delivery", show: (p) => <ProjectDetail id={p.p!} tab="insights" /> },
+  { at: "/projects/:p/settings", area: projectSettings, show: (p) => <ProjectSettings id={p.p!} /> },
+  { at: "/projects/:p/applications/new", area: apps, show: (p) => <NewApplication project={p.p!} /> },
+  {
+    at: "/projects/:p/costs",
+    area: costs,
+    show: (p) => (
+      <>
+        <PageHeader title="Costs" />
+        <ProjectCosts id={p.p!} />
+      </>
+    ),
+  },
+  {
+    at: "/projects/:p/delivery",
+    area: insights,
+    show: (p) => (
+      <>
+        <PageHeader title="Delivery" />
+        <ProjectInsights id={p.p!} />
+      </>
+    ),
+  },
   ...applicationRoutes(app),
   { at: `${app}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Application", id: p.a! }} initial={principalIn(q)} /> },
   { at: `${app}/secrets`, area: secrets, show: (p) => <SecretList ownerId={p.a!} /> },

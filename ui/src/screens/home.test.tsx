@@ -58,7 +58,7 @@ describe("Home", () => {
     render(<App />);
     await title("All good");
     expect(main().queryAllByRole("link", { name: /failing|waits|isn't ready/ })).toEqual([]);
-    expect(document.title).toBe("All good | Serendip");
+    await waitFor(() => expect(document.title).toBe("All good | Serendip")); // set just after the heading
   });
 
   it("puts the worst first, each leading to where it's dealt with", async () => {

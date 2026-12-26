@@ -201,6 +201,21 @@ condition as stored, so the console keeps its one mapping to words.
   progress, one environment only); every action names its environment; the
   console checks.
 
+**Done as** (2026-12-26):
+- `screens/project/`: `Overview.tsx` (the board, or one environment's page),
+  `Settings.tsx` (environments, "Gets versions from", delete), and the shared
+  typed delete. `lib/promotion.ts` checks an order before it's sent, and the
+  settings say when an environment is outside it (nothing can be deployed there).
+- "New app" inside a Project makes an application there without asking which
+  Project; T011 turns it into the one flow.
+- An alert in the overview names its open Incident, so one problem isn't listed
+  twice.
+- **A bug found and fixed:** the delete dialog sent a Project's, an Expense's and
+  a Budget's delete to an address that doesn't exist, so none could be deleted
+  from the console. A kind without a known address no longer compiles.
+- Seen on the dev store's real data: `pages.mjs --api=` answers a new route from
+  a new build on a copy of the store. Each overview took under 10 ms.
+
 ### T009: An app's pages: overview, deployments, builds, configuration
 
 - **Do:** what's wrong in one sentence with the last change and who made it;

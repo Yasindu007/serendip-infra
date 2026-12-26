@@ -97,7 +97,9 @@ type overviewAlert struct {
 	Summary     string            `json:"summary"`
 	Component   string            `json:"component,omitempty"`
 	Environment string            `json:"environment,omitempty"`
-	StartedAt   time.Time         `json:"startedAt"`
+	// Incident is the open one it belongs to, when the caller may read it.
+	Incident  string    `json:"incident,omitempty"`
+	StartedAt time.Time `json:"startedAt"`
 }
 
 type overviewIncident struct {
@@ -269,7 +271,7 @@ func (h *overviewHandler) attention(ctx context.Context, project string, envs, a
 		if !envs[env] {
 			env = ""
 		}
-		at.Alerts = append(at.Alerts, overviewAlert{a.Metadata.ID, a.Spec.Severity, a.Spec.Summary, a.Spec.ComponentID, env, a.Status.StartedAt})
+		at.Alerts = append(at.Alerts, overviewAlert{a.Metadata.ID, a.Spec.Severity, a.Spec.Summary, a.Spec.ComponentID, env, "", a.Status.StartedAt})
 	}
 
 	incidents, err := h.incidents.List(ctx, store.ListOptions{})
@@ -291,6 +293,15 @@ func (h *overviewHandler) attention(ctx context.Context, project string, envs, a
 		return cmp.Or(b.Spec.Severity.Rank()-a.Spec.Severity.Rank(), b.Status.OpenedAt.Compare(a.Status.OpenedAt))
 	})
 	at.OpenIncidents = len(incidents)
+	inOne := map[string]string{} // Alert to its open Incident
+	for _, a := range alerts {
+		if slices.ContainsFunc(incidents, func(i resource.Incident) bool { return i.Metadata.ID == a.Status.IncidentID }) {
+			inOne[a.Metadata.ID] = a.Status.IncidentID
+		}
+	}
+	for i := range at.Alerts {
+		at.Alerts[i].Incident = inOne[at.Alerts[i].ID]
+	}
 	for _, i := range incidents[:min(len(incidents), maxAttention)] {
 		at.Incidents = append(at.Incidents, overviewIncident{i.Metadata.ID, i.Status.Number, i.Spec.Title, i.Spec.Severity, i.Spec.Status, i.Status.OpenedAt})
 	}
