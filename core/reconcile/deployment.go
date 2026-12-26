@@ -59,6 +59,20 @@ type DeploymentReconciler struct {
 	// are back from a restore (UseRestoredReleases; spec 038).
 	restoredReleases *RestoredReleases
 	now              func() time.Time
+	// numbers, when set, gives each release that runs its number.
+	numbers ReleaseNumberer
+}
+
+// ReleaseNumberer gives a release its number within its Component, once
+// (spec 035 T006: "version 14").
+type ReleaseNumberer interface {
+	Number(ctx context.Context, componentID, release string) error
+}
+
+// NumberReleases records each release's number when it first runs.
+func (r *DeploymentReconciler) NumberReleases(n ReleaseNumberer) *DeploymentReconciler {
+	r.numbers = n
+	return r
 }
 
 func NewDeploymentReconciler(
@@ -335,6 +349,18 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 		release = obs.Release
 		history = resource.RecordRelease(d.Status.History, d.Status.Release, obs.Release)
 	}
+	releasedAt := d.Status.ReleasedAt
+	if release != d.Status.Release {
+		// Numbered before it's recorded as running, so it's never shown
+		// without its number; a failure is retried with the pass.
+		if r.numbers != nil {
+			if err := r.numbers.Number(ctx, d.Spec.Component, release); err != nil {
+				return err
+			}
+		}
+		now := time.Now().UTC()
+		releasedAt = &now
+	}
 	var endpoints []resource.ComponentEndpointStatus
 	if obs.Ready {
 		endpoints = obs.Endpoints
@@ -382,7 +408,7 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	}
 	d.Status.Identity = idStatus
 	d.Status.SecretFiles = fileStatus
-	d.Status.Release, d.Status.History, d.Status.Endpoints = release, history, endpoints
+	d.Status.Release, d.Status.ReleasedAt, d.Status.History, d.Status.Endpoints = release, releasedAt, history, endpoints
 	_, err := r.deployments.Update(ctx, d)
 	if errors.Is(err, store.ErrConflict) {
 		// Edited while the platform was asked: the edit's own reconcile

@@ -360,6 +360,7 @@ purpose), **Closed** (fixed).
 | RP-337 | The internal CA has no name constraints: an Owner's domain choice is what clients trusting it trust | Security | Accepted | Spec 034 T022, 2026-12-26 |
 | RP-338 | A join code an old agent sends over plain HTTP is refused unread, so it stays redeemable | Security | Accepted | Spec 034 T022, 2026-12-26 |
 | RP-339 | Replacing the internal CA isn't handled: the agent channel hands out the old CA until its own certificate is reissued | Correctness | Watch | Spec 034 T022, 2026-12-26 |
+| RP-340 | Version numbers given to releases from before the upgrade are a best effort, and permanent | Correctness | Accepted | Spec 035 T006, 2026-12-26 |
 
 ---
 
@@ -8340,3 +8341,18 @@ The text below is the T013 record.
   Never`, 10 years); a restore keeps it byte for byte (T017).
 - **Revisit:** with whichever spec adds CA rotation (RP-208, RP-337): watch
   the CA's Secret too, and reissue every leaf it signed.
+
+## RP-340 — Version numbers given to releases from before the upgrade are a best effort, and permanent
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-26 (spec 035 T006).
+- **What:** migration 0021 numbers what already ran from each Deployment's
+  history (at most ten releases, without dates). Where a Component's
+  Deployments ran different releases, their order between each other is
+  inferred, and a release only a delivery record names is put first. Such a
+  number can be out of order with another, and it's never changed.
+- **Why accepted:** the dates aren't stored anywhere Serendip keeps. The
+  number only names a release in the console; the CLI and API keep the
+  release's own name, and promotion and rollback use that. Releases that
+  first run after the upgrade are numbered as they run.
+- **Revisit:** if someone reports a confusing order: the platform's own
+  release list has creation times, but only while the release exists.

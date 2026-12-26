@@ -824,7 +824,8 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		UseBackups(sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint), time.Now).
 		// Spec 036: secret files need the secret-files package.
 		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance))).
-		UseRestoredImages(restoredImages).UseRestoredReleases(restoredReleases)
+		UseRestoredImages(restoredImages).UseRestoredReleases(restoredReleases).
+		NumberReleases(sqlite.NewReleaseNumbers(db))
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
 		// Spec 036: a value that moved without a write through Serendip,

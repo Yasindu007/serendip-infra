@@ -152,6 +152,24 @@ appear with their tasks.
   no hint of the rest; 20 components × 4 environments answer with a bounded number
   of queries; the catalogue parity test.
 
+**Done as** (2026-12-26): the answer is flat (environments in promotion order,
+applications, components, one entry per Deployment) and carries the Ready
+condition as stored, so the console keeps its one mapping to words.
+- The route is filtered by its handler, since a role on one Environment doesn't
+  reach the Project. Someone who can read none of it gets one refusal, whether or
+  not the Project exists.
+- Eight reads, whatever the size: a test compares 20 × 4 with 1 × 1.
+- Versions are stored numbers, given by the Deployment reconciler when a release
+  first runs. On the dev store 7 of 8 running releases had no delivery record.
+  Upgrades number what ran before from each Deployment's history, as well as
+  that can tell (RP-340).
+- The contract review found four faults, all fixed: Alerts hidden from someone
+  with a role on the Component, the numbering's order across Deployments,
+  Incidents that name only a Deployment, and the promotion order shown to
+  someone who can't read the Project.
+- `status.releasedAt` is new. A release already running before the upgrade has
+  none, so its age isn't shown.
+
 ### T007: Home and Projects
 
 - **Do:** what needs attention, worst first; the caller's Projects; the platform's
@@ -265,7 +283,7 @@ appear with their tasks.
 
 ### T019: Activity: what each audit row records
 
-- **Do:** migration 0021 and `writeAudit` (plan decisions 6 and 7); the background
+- **Do:** migration 0022 and `writeAudit` (plan decisions 6 and 7); the background
   fill of old rows.
 - **Files:** `core/audit/`, `core/store/sqlite/`.
 - **Verify:** store tests for each writer the code reading listed; a copy of the dev
@@ -289,7 +307,7 @@ appear with their tasks.
   writes run; the index choice of plan decision 7.
 - **Files:** `cmd/bench-edge1/`, `testdata/t021-*`.
 - **Verify:** on the L480, p95 under 500 ms for each filter, and write p95 no more
-  than 10% slower than before migration 0021. Otherwise the fallback, measured
+  than 10% slower than before migration 0022. Otherwise the fallback, measured
   again.
 
 ### T022: Secret value reads leave an entry [P]
@@ -341,7 +359,7 @@ appear with their tasks.
 
 ### T027: The protection setting
 
-- **Do:** plan decisions 10 and 12: migration 0022, the reconciler, the provider's
+- **Do:** plan decisions 10 and 12: migration 0023, the reconciler, the provider's
   policies, API, CLI, MCP (read), permissions.
 - **Files:** `core/{application,resource,reconcile,policy,store}/`,
   `providers/application/openchoreo/protection.go`, `api/protection_handler.go`,

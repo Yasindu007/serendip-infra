@@ -63,6 +63,9 @@ per Application and per Environment, too slow for the 1 s target. New:
 `GET /v1/projects/{id}/overview` (components × environments with version,
 health and age; what needs attention), also on the CLI and MCP. It returns only
 what the caller may read. Home uses the existing lists.
+- **Version numbers are stored** (T006; migration `0021_release_number.sql`),
+  given when a release first runs. Counting delivery records was the first idea,
+  but they are purged, and most releases have none.
 
 **4. Shared requests and recovery.**
 - `usePoll` keys a small shared store by request, so one page asks once (P2).
@@ -113,7 +116,7 @@ second model. Partial data says "at least", as today.
 
 ### Activity
 
-**6. Written with each row** (migration `0021_activity.sql`): `verb` (create,
+**6. Written with each row** (migration `0022_activity.sql`): `verb` (create,
 update, delete, action, read, session), `result` (done, refused, needs
 approval), `actor_type` (person, agent, serendip, other) and `status_only`. All
 are set in `writeAudit`, the only insert, from what it already has.
@@ -193,7 +196,7 @@ CertificateSigningRequest and bound to cluster-admin.
 - **Order matters:** protection is applied only after Serendip has asked the
   cluster who it is and got its own name. Otherwise it would lock itself out.
 
-**12. The setting** follows spec 034's pattern: one row (`0022_protection.sql`),
+**12. The setting** follows spec 034's pattern: one row (`0023_protection.sql`),
 a reconciler, conditions, `GET`/`PUT /v1/platform/protection`.
 - `Protected` (enforced, report only, missing, or not available with the reason),
   `Identity`, `PlatformAPIClosed` (the network policy matches at least one pod,
@@ -315,7 +318,7 @@ Names may change in the tasks; what they may do doesn't.
 
 ## Files touched
 
-- `core/`: `audit/`, `store/` and `store/sqlite/` (migrations 0021 and 0022),
+- `core/`: `audit/`, `store/` and `store/sqlite/` (migrations 0021 to 0023),
   `application/`, `compute/`, `policy/` (actions, the role, people-only list),
   `resource/` (Environment, protection), `reconcile/protection.go`,
   `terminal/` (new: sessions, limits, checks).

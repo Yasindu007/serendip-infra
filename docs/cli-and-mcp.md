@@ -950,6 +950,7 @@ tools.
 | `serendip projects delete <id>` | — | `DELETE /v1/projects/{id}` | Delete a Project. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip projects get <id>` | — | `GET /v1/projects/{id}` | Get one Project |
 | `serendip projects list` | — | `GET /v1/projects` | List projects the caller may read |
+| `serendip projects overview <id>` | `projects_overview` | `GET /v1/projects/{id}/overview` | What runs where in a Project, in one answer: each Component in each Environment with its version, readiness and address, plus the firing Alerts and open Incidents. Only what the caller may read |
 | `serendip projects update <id>` | — | `PUT /v1/projects/{id}` | Replace a Project's spec (send the version read, for a conflict check) |
 | `serendip provider-instances create` | — | `POST /v1/provider-instances` | Create a ProviderInstance |
 | `serendip provider-instances delete <id>` | — | `DELETE /v1/provider-instances/{id}` | Delete a ProviderInstance. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |

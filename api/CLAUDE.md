@@ -73,6 +73,11 @@
     400 messages too. Parse periods with `dayPeriod` and answer with
     `failQuery`. Never read a list without a bound when the answer is cut
     (`DeliveryQuery.Limit`).
+  - A Project's overview (spec 035, `project_overview.go`): a `list` route,
+    so it's unchecked and its handler filters every part (`visibleIn`,
+    `filterReadable`). Never add a field about something the caller may not
+    read, nor a count of it; a caller who can read nothing gets the same 403
+    for a Project that doesn't exist. Each kind is read once.
   - Nodes, invitations and plans (spec 031, `node_handler.go`): a
     Node's spec and its non-hardware status are the server's
     (`nodeServerFields`). Joins, drains, removes and plan applies are

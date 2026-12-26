@@ -102,8 +102,11 @@ type DeploymentOverrides struct {
 type DeploymentStatus struct {
 	Status
 	// Release is the release actually running.
-	Release   string                    `json:"release,omitempty"`
-	Endpoints []ComponentEndpointStatus `json:"endpoints,omitempty"`
+	Release string `json:"release,omitempty"`
+	// ReleasedAt is when it started running here (spec 035); nil for one
+	// that ran before this was recorded.
+	ReleasedAt *time.Time                `json:"releasedAt,omitempty"`
+	Endpoints  []ComponentEndpointStatus `json:"endpoints,omitempty"`
 	// History is the releases this Deployment ran before, newest first, at
 	// most MaxDeploymentHistory: what it may roll back to.
 	History []string `json:"history,omitempty"`
