@@ -14,15 +14,24 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-26 (spec 034: all 22 tasks done, every criterion PASS; PR open, merge on the user's word)
+Last updated: 2026-12-26 (spec 034 merged, PR #645; cleaned up; spec 035 approved)
 
 ## Current phase
 
-**Spec 034, HTTPS: all 22 tasks done, every criterion PASS** (epic #75,
-branch `spec-034`, tasks #621–#642). **PR #645 is open** (Yasindu007,
-`Closes #75`); **ask the user before merging it** (as `serendipinfra`,
-merge commit). `specs/034-https/verification.md` has every criterion and
-"T022's reviews"; each task's "Done as" is in `tasks.md`.
+**In flight: spec 035, Hardening and console gaps (#76), branch `spec-035`.**
+`specs/035-hardening-and-console-gaps/spec.md` and the design in `mockup.html`
+were approved on 2026-12-26 (the mockup is also a private artifact,
+https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
+(Azure-style resource menus, far less text, costs as charts), is built first;
+its people, journeys and QA checks are in `user-journeys.md`. **Next:** plan.md
+and tasks.md, for the user's approval; no code before that. Then epic #76's
+body and the task issues (paced). After 035: 039 (pre-GA tightening, epic
+#643, `docs/hardening-backlog.md`; B3, P2, P3, P4 and P12 moved to 035).
+
+**Spec 034, HTTPS, merged** (PR #645, `ca62bc3`, 2026-12-26, by
+`serendipinfra` with a merge commit; epic #75 and all 22 task issues
+#621–#642 closed). `specs/034-https/verification.md` has every criterion
+PASS and "T022's reviews".
 - **What it built:** one HTTPS setting at `/` (own domain, sslip.io address
   name or `localhost`; internal CA, ACME DNS-01 or an upload), the
   Certificates capability on cert-manager, the HTTPS reconciler, the
@@ -31,48 +40,31 @@ merge commit). `specs/034-https/verification.md` has every criterion and
   (pinned key, joined agents move, then plain HTTP closes), CLI trust by
   fingerprint, the wizard's page, the certificates in the platform backup.
   ADR 0034; RP-301 to RP-339.
-- **T022 (2026-12-26):** `go-reviewer` ×3, `contract-guardian`,
-  `/security-review` ×3 with a false-positive check per finding. Fixed:
-  a partial DNS credential change removed the others; stored DNS
-  credentials followed a changed `acmeDNS` host (security); a revert after
-  a failed sign-in switch reported Ready; a silent resolver used up the
-  reconcile; staged setup material held steps back; a restore kept old
-  gateway addresses; the CLI's `--ca-sha256` against a kept root; the CA
-  route's timeout; and more. **Decided (security review, confirmed at
-  7/10): changing the domain and certificates is an Owner's at `/`**
-  (Contributor's NotActions; a Contributor keeps the check; an Owner's
-  assistant keeps MCP's `https_set` and `certificate_import`, criterion
-  16). The domain says where sign-in sends its codes, so a Contributor
-  choosing one they control could reach an Owner's session. Plan decision
-  13 "As built in T022". A person-only rule was tried and dropped
-  (`contract-guardian`: MCP's two tools would only ever answer 403).
-  Recorded: RP-337 (no name constraints on the internal CA; hardening
-  S13), RP-338, RP-339.
-- **After the merge:** delete `serendip-t034` (kind; kubeconfig
-  `D:\t034\state\kubeconfig`; its `serendipd` isn't running), have the user
-  remove the hosts line `127.0.0.1 t034.test identity.t034.test`, then
-  `docker start serendip-t018-control-plane` and start the dev `serendipd`
-  with `scripts/dev-up.ps1` (stopped since 2026-12-26 for the L480's
-  wizard; its store is at migration 0016, a copy in
-  `~\.serendip-t018\before-0016`). The L480's admin password (it reached a
-  chat in T019) waits for spec 039's supported change, hardening S12
-  (decided 2026-12-26: ThunderID's console isn't reachable on an HTTPS
-  install, and the risk is LAN and Tailscale only). The L480 runs T019's build
-  (`7cb8224`), without T021's HSTS fix or T022's fixes: give it the
-  merged build when convenient.
-- **Next spec: 035, Hardening and console gaps (#76)**, then 039 (pre-GA
-  tightening, epic #643, `docs/hardening-backlog.md`).
-- **`serendip-t034`'s notes, until it's deleted:** never point a
-  fresh-store `serendipd` at it (it would start installing); its last
-  `serendipd` was `D:\t034\serendipd-t018f.exe` (`testdata/t016-bed.sh`
-  starts one with the bed's environment). The HTTPS setting is on
-  (`t034.test`, internal CA `b548fdb4…`), Pebble and BIND run in it, and
-  T017's backup vault `t017-eacbcc` stays in its store.
-- **Task closes** go through `D:\t034\gh\close_task.sh <issue> "<msg>"`;
-  epic bodies through a checked file (`D:\t034\gh\epic75-after.md`), never
-  a pipe.
-- **A policy engine race, found in T014, fixed outside spec 034:** PR #644
-  merged 2026-12-25 (`c0478da`); spec-034 doesn't touch `engine.go`.
+- **Decided at the close (the user confirmed, 2026-12-26):** changing the
+  domain and certificates is an Owner's at `/`, an Owner's assistant
+  through MCP included; a Contributor keeps the check; removal stays a
+  person's (plan decision 13 "As built in T022"). A person-only rule was
+  tried and dropped: MCP's `https_set` and `certificate_import` would only
+  ever answer 403. Accepted: RP-337 (no name constraints on the internal
+  CA; hardening S13, for 039), RP-338, RP-339.
+- **A test race fixed outside the spec:** PR #646 (`d5180b6`), the OpenBao
+  test fake's events read under its lock; it had failed CI's `-race` on
+  main (2026-12-24) and on PR #645.
+- **Cleaned up after the merge (2026-12-26):** `serendip-t034` deleted, the
+  hosts line removed (by the user), `serendip-t018` started and the dev
+  `serendipd` running the merged build on `:8088` (`scripts/dev-up.ps1
+  -BuildUI`). Its store `~\.serendip-t018\t023.db` migrated forward; the copy
+  from before is in `~\.serendip-t018\before-spec034` (older ones beside
+  it). `dev-up.ps1` under Windows PowerShell 5.1 can stop at its first
+  API-server probe while the node starts: run it again.
+- **The L480:** runs T019's build (`7cb8224`), without T021's HSTS fix or
+  T022's fixes: give it the merged build when convenient (not urgent). Its
+  admin password (it reached a chat in T019) waits for spec 039's
+  supported change, hardening S12 (decided 2026-12-26: ThunderID's admin
+  console isn't routed, so it can't be used on an HTTPS install; the risk
+  is LAN and Tailscale only).
+- **Epic bodies** go through a checked file, never a pipe (spec 034's in
+  `D:\t034\gh\`, with `close_task.sh`).
 
 **Spec 036 merged** (PR #550, `8aa3ef4`, 2026-12-14, by `serendipinfra`
 with a merge commit; epic #382 and all 16 task issues closed). Specs 031
