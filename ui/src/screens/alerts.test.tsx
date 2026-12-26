@@ -4,6 +4,7 @@ import { App } from "../App";
 import { forgetShared } from "../api/shared";
 import { bellCounts, bellLabel, conditionText, formatValue, ruleStateWords, silenceUntil } from "../lib/alerts";
 import type { AlertRule } from "../api/types";
+import { overviewOf } from "../test-overview";
 
 // Spec 024 T009: the bell, the Component's Alerts section (acknowledge,
 // silence, the rule form), the Alerts page, and Settings › Notifications
@@ -96,6 +97,7 @@ const base = {
   "/v1/projects": [project],
   "/v1/environments?ownerId=p1": [env],
   "/v1/deployments": [dep],
+  "/v1/projects/p1/overview": overviewOf(project, [env], [app], [web], [dep]),
 };
 
 const BOT_TOKEN = "123456:AAH-a-bot-token-the-console-never-sees";
@@ -135,10 +137,11 @@ describe("a component's alerts", () => {
   const routes = { ...base, "/v1/alertrules?ownerId=c1": [rule], "/v1/alerts?componentId=c1&state=firing": [firing], "/v1/notificationchannels": [channel] };
 
   it("lists rules and firing Alerts, and acknowledges", async () => {
-    goTo("/applications/app1/components/c1?tab=observability");
+    goTo("/projects/p1/applications/app1/components/c1/alerts");
     mockFetch(routes);
     render(<App />);
-    const section = (await screen.findByRole("heading", { name: "Alerts" })).closest("section")!;
+    await screen.findByRole("heading", { name: "Alerts" });
+    const section = screen.getByRole("main");
     expect(await within(section).findByText("Memory above 90% of its limit for 5 minutes")).toBeTruthy();
     expect(within(section).getByText(/^95%/)).toBeTruthy();
     fireEvent.click(await enabled("Acknowledge", section));
@@ -146,7 +149,7 @@ describe("a component's alerts", () => {
   });
 
   it("silences with a reason, and refuses without one", async () => {
-    goTo("/applications/app1/components/c1?tab=observability");
+    goTo("/projects/p1/applications/app1/components/c1/alerts");
     mockFetch(routes);
     render(<App />);
     fireEvent.click(await enabled("Silence"));
@@ -162,7 +165,7 @@ describe("a component's alerts", () => {
   });
 
   it("creates a rule owned by the component, naming the chosen channel", async () => {
-    goTo("/applications/app1/components/c1?tab=observability");
+    goTo("/projects/p1/applications/app1/components/c1/alerts");
     mockFetch(routes);
     render(<App />);
     fireEvent.click(await enabled("New rule"));
@@ -182,7 +185,7 @@ describe("a component's alerts", () => {
   });
 
   it("creates request and trace rules, saying what each needs (spec 025)", async () => {
-    goTo("/applications/app1/components/c1?tab=observability");
+    goTo("/projects/p1/applications/app1/components/c1/alerts");
     mockFetch(routes);
     render(<App />);
     fireEvent.click(await enabled("New rule"));
@@ -203,7 +206,7 @@ describe("a component's alerts", () => {
   });
 
   it("sends an error-rate rule's minimum only when it's set", async () => {
-    goTo("/applications/app1/components/c1?tab=observability");
+    goTo("/projects/p1/applications/app1/components/c1/alerts");
     mockFetch(routes);
     render(<App />);
     fireEvent.click(await enabled("New rule"));

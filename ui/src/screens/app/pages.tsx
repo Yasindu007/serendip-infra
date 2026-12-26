@@ -1,23 +1,23 @@
-import { apiFetch } from "../../api/client";
-import type { Application, Component } from "../../api/types";
+import { apiFetch, apiList } from "../../api/client";
+import type { Application, Component, Environment } from "../../api/types";
 import { RequestError } from "../../components/RequestError";
-import { PageHeader } from "../../components/Shell";
 import { LoadingState } from "../../components/States";
 import { Tabs } from "../../components/Tabs";
 import { usePoll } from "../../hooks/usePoll";
 import { ownerOf } from "../../lib/pipeline";
 import { Link } from "../../lib/router";
-import { ObservabilityTab } from "../Observability";
-import { RuntimeTab } from "../Runtime";
+import { ComponentAlerts } from "../Alerts";
 import { AppBuilds } from "./Builds";
 import { AppConfiguration, AppSecrets, AppVolumes } from "./Configuration";
 import { appPath } from "./data";
 import { AppDeployments } from "./Deployments";
+import { LogsPage } from "./Logs";
+import { MetricsPage, NeedsPackage, NetworkPage, TracesPage } from "./Observed";
 import { AppOverview } from "./Overview";
 
 const enc = encodeURIComponent;
 
-export type Section = "" | "deployments" | "builds" | "configuration" | "secrets" | "volumes" | "logs" | "metrics";
+export type Section = "" | "deployments" | "builds" | "configuration" | "secrets" | "volumes" | "logs" | "metrics" | "traces" | "network" | "alerts";
 
 /** An app's pages: they share the app itself, and each shows one thing. */
 export function AppPage({ appId, id, section = "", env, item, page, deployment }: { appId: string; id: string; section?: Section; env?: string | undefined; item?: string | undefined; page?: string; deployment?: string }) {
@@ -49,20 +49,14 @@ export function AppPage({ appId, id, section = "", env, item, page, deployment }
     if (project && section === "deployments") return <AppDeployments project={project} app={a} comp={c} />;
     if (project && section === "secrets") return <AppSecrets comp={c} />;
     if (project && section === "volumes") return <AppVolumes comp={c} />;
-    if (project && section === "logs")
-      return (
-        <>
-          <PageHeader title="Logs" />
-          <RuntimeTab app={a} comp={c} env={env} />
-        </>
-      );
-    if (project && section === "metrics")
-      return (
-        <>
-          <PageHeader title="Metrics" />
-          <ObservabilityTab app={a} comp={c} />
-        </>
-      );
+    if (project) {
+      const at = { project, app: a, comp: c, env, item };
+      if (section === "logs") return <LogsPage {...at} />;
+      if (section === "metrics") return <MetricsPage {...at} />;
+      if (section === "traces") return <TracesPage {...at} />;
+      if (section === "network") return <NetworkPage {...at} />;
+      if (section === "alerts") return <AlertsPage project={project} comp={c} />;
+    }
     return <AppOverview project={project} app={a} comp={c} env={env} updatedAt={comp.updatedAt} />;
   };
   return (
@@ -70,5 +64,15 @@ export function AppPage({ appId, id, section = "", env, item, page, deployment }
       {tabs}
       {shown()}
     </>
+  );
+}
+
+/** An app's alerts. Its rules read stored metrics and logs, so they need the same package. */
+function AlertsPage({ project, comp }: { project: string; comp: Component }) {
+  const envs = usePoll((s) => apiList<Environment>(`/v1/environments?ownerId=${enc(project)}`, s), 60_000, `app-alert-envs-${project}`);
+  return (
+    <NeedsPackage title="Alerts" what="alerts">
+      <ComponentAlerts comp={comp} envs={envs.data ?? []} />
+    </NeedsPackage>
   );
 }

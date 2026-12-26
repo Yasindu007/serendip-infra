@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { ChartTable } from "./ChartTable";
 import { useWidth } from "./MetricChart";
 
 // Spec 030's cost charts: plain SVG from the design tokens, no chart
@@ -93,25 +94,7 @@ export function DailyBars({ id, title, days, format }: { id: string; title: stri
           </text>
         </svg>
       </div>
-      <details>
-        <summary>Show as a table</summary>
-        <table className="table chart-table">
-          <thead>
-            <tr>
-              <th scope="col">Day (UTC)</th>
-              <th scope="col">{title}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {days.map((d) => (
-              <tr key={d.day}>
-                <td>{d.day}</td>
-                <td className="chart-num">{d.value === undefined ? "not recorded" : format(d.value)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+      <ChartTable title={title} first="Day (UTC)" rows={days.map((d) => ({ key: d.day, at: d.day, value: d.value === undefined ? "not recorded" : format(d.value) }))} />
     </figure>
   );
 }

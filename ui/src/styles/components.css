@@ -1092,8 +1092,12 @@ legend {
 
 /* ---- Log view ---- */
 .log {
-  max-height: 480px;
+  max-height: max(320px, 62vh);
   overflow: auto;
+  /* The view keeps its own place as lines come and go. */
+  overflow-anchor: none;
+  /* Its scrollbar mustn't re-wrap the lines when it appears. */
+  scrollbar-gutter: stable;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--surface-sunken);
@@ -1115,6 +1119,18 @@ legend {
 
 .log-text {
   min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .log-line {
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    row-gap: 0;
+  }
+
+  .log-text {
+    flex-basis: 100%;
+  }
 }
 
 /* ---- Topology diagram ---- */
@@ -1614,6 +1630,8 @@ legend {
 /* ---- Switching a view in place (spec 035) ---- */
 .segmented {
   display: inline-flex;
+  justify-self: start;
+  width: fit-content;
   padding: 3px;
   border-radius: 9px;
   background: var(--surface-sunken);

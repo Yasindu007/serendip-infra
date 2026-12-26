@@ -425,7 +425,7 @@ describe("the rule form's incident settings", () => {
   };
 
   it("keeps them on edit, and checks the window", async () => {
-    goTo("/applications/app1/components/c1?tab=observability");
+    goTo("/projects/p1/applications/app1/components/c1/alerts");
     mockFetch({
       ...base,
       "/v1/packages": { packages: [{ provider: "openchoreo-observability-plane", capability: "observability", available: true }] },

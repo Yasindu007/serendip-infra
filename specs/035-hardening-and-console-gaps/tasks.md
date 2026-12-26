@@ -260,6 +260,29 @@ condition as stored, so the console keeps its one mapping to words.
 - **Verify:** 5,000 lines while following: under 100 rows in the page and no
   frame over 50 ms in a recorded run; charts read by keyboard; the console checks.
 
+**Done as** (2026-12-26):
+- `screens/app/Logs.tsx` (recent lines, live, or "Search older" for stored ones)
+  and `Observed.tsx` (Metrics, Traces, Network), which follow the environment
+  switch. With "All environments" the first is shown and the others are links.
+- **The log view draws only what's in view.** Measured in Chrome by
+  `testdata/t010-logs.mjs`, 5,000 lines kept while 200 a second arrive: at most
+  23 rows in the page, no task over 50 ms while following, the longest frame
+  34 ms (17 ms at a quarter of the processor's speed; the first 5,000 lines at
+  once took one task of 52 ms there). The line being read stays put.
+- Lines are shown ten times a second at most, however fast they arrive.
+- "Find in these lines" and "Copy" are new: the browser's own find can't see
+  lines that aren't drawn. Pod names are shortened to what differs.
+- **A trace opens in place of the list, at its own address**, not in a side
+  panel: its timeline needs the width.
+- What the platform runs and its events are closed on the Logs page, and aren't
+  read until opened.
+- Charts moved to `components/charts/`, all with "Show as table" (`ChartTable`).
+- The old Observability tab also held an app's alerts, so they have their own
+  page and menu entry now. T012 rebuilds what's on it.
+- **Found and fixed:** with "reduce motion" on, every change of size was a
+  transition of one frame, which made the log view lag behind its own end.
+- The architecture docs still say "Observability tab"; T037 updates them.
+
 ### T011: Applications and the first-app flow
 
 - **Do:** an Application's pages; *New project* → *New app* → progress → address;

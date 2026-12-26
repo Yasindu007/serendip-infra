@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import type { MetricPoint } from "../api/types";
+import type { MetricPoint } from "../../api/types";
+import { ChartTable } from "./ChartTable";
 
 /**
  * MetricChart draws one measured series over a time range as a line
@@ -55,7 +56,8 @@ export function MetricChart({
 
   const left = 56;
   const right = 16;
-  const top = 12;
+  // Room for a limit's name above a line at the very top.
+  const top = 20;
   const bottom = 28;
   const height = HEIGHT;
   const plotW = Math.max(40, width - left - right);
@@ -195,30 +197,7 @@ export function MetricChart({
       <p className="visually-hidden" aria-live="polite">
         {cur ? `${format(cur.v)} at ${fmtTime(cur.t, 0)}` : ""}
       </p>
-      <details className="chart-table">
-        <summary>Show as a table</summary>
-        <div className="table-wrap">
-          <table className="table">
-            <caption className="visually-hidden">{title}, by time</caption>
-            <thead>
-              <tr>
-                <th scope="col">Time</th>
-                <th scope="col">Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {samples.map((s) => (
-                <tr key={s.t}>
-                  <td>
-                    <time dateTime={new Date(s.t).toISOString()}>{fmtTime(s.t, 0)}</time>
-                  </td>
-                  <td className="chart-num">{format(s.v)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
+      <ChartTable title={`${title}, by time`} first="Time" rows={samples.map((s) => ({ key: s.t, at: <time dateTime={new Date(s.t).toISOString()}>{fmtTime(s.t, 0)}</time>, value: format(s.v) }))} />
     </figure>
   );
 }

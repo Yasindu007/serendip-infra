@@ -719,8 +719,7 @@ function useChannels() {
 }
 
 /**
- * ComponentAlerts: the Component's rules and open Alerts, in the
- * Observability tab (decision 14). Shown once the package is ready, since
+ * ComponentAlerts: an app's Alerts page, its rules and what's firing. Shown once the package is ready, since
  * rules evaluate stored metrics and logs.
  */
 export function ComponentAlerts({ comp, envs }: { comp: Component; envs: Environment[] }) {
@@ -734,19 +733,19 @@ export function ComponentAlerts({ comp, envs }: { comp: Component; envs: Environ
   const names = new Map<string, string>([[id, comp.metadata.name], ...envs.map((e) => [e.metadata.id, e.metadata.name] as [string, string])]);
   const refresh = () => (rules.refresh(), alerts.refresh());
   return (
-    <section className="section" aria-labelledby="comp-alerts">
-      <div className="pipeline-head">
-        <h2 id="comp-alerts" className="section-title">
-          Alerts
-        </h2>
-        <Guarded allowed={access.can(alertActions.ruleWrite)} label="New rule" reason="Your roles here don't allow creating alert rules.">
-          <button type="button" className="button" onClick={() => setCreating(true)} disabled={creating}>
-            New rule
-          </button>
-        </Guarded>
-      </div>
+    <>
+      <PageHeader
+        title="Alerts"
+        actions={
+          <Guarded allowed={access.can(alertActions.ruleWrite)} label="New rule" reason="Your roles here don't allow creating alert rules.">
+            <button type="button" className="button button--primary" onClick={() => setCreating(true)} disabled={creating}>
+              New rule
+            </button>
+          </Guarded>
+        }
+      />
       {creating && <RuleForm idPrefix="rule-new" owner={{ kind: "Component", id }} envs={envs} channels={channels.data} onDone={() => (setCreating(false), refresh())} onCancel={() => setCreating(false)} />}
-      <h3 className="subsection-title">Firing</h3>
+      <h2 className="section-title">Firing</h2>
       {alerts.error ? (
         <RequestError error={alerts.error} what="alerts" />
       ) : !alerts.data ? (
@@ -756,7 +755,7 @@ export function ComponentAlerts({ comp, envs }: { comp: Component; envs: Environ
       ) : (
         <AlertTable alerts={alerts.data} names={names} access={access} now={now} onChanged={refresh} caption={`Alerts firing for ${comp.metadata.name}`} />
       )}
-      <h3 className="subsection-title">Rules</h3>
+      <h2 className="section-title">Rules</h2>
       {rules.error ? (
         <RequestError error={rules.error} what="alert rules" />
       ) : !rules.data ? (
@@ -765,7 +764,7 @@ export function ComponentAlerts({ comp, envs }: { comp: Component; envs: Environ
         <RuleList idPrefix="comp-rule" rules={rules.data} envNames={names} access={access} channels={channels.data} owner={{ kind: "Component", id }} envs={envs} onChanged={refresh} />
       )}
       <ApiEquivalent request={{ method: "GET", path: `/v1/alerts?componentId=${id}&state=firing` }} />
-    </section>
+    </>
   );
 }
 

@@ -3,11 +3,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 
 /** Expand holds detail that isn't needed at first, opened in place. Never put one inside another. */
-export function Expand({ title, open = false, children }: { title: string; open?: boolean; children: ReactNode }) {
+export function Expand({ title, open = false, lazy = false, children }: { title: string; open?: boolean; /** What's inside reads something, so it isn't there until it's opened. */ lazy?: boolean; children: ReactNode }) {
+  const [opened, setOpened] = useState(open);
   return (
-    <details className="expand" open={open}>
+    <details className="expand" open={open} onToggle={(e) => e.currentTarget.open && setOpened(true)}>
       <summary>{title}</summary>
-      <div className="expand-body">{children}</div>
+      <div className="expand-body">{(!lazy || opened) && children}</div>
     </details>
   );
 }

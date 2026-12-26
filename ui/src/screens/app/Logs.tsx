@@ -1,64 +1,93 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, apiFetch, apiStream, isShown, type NetworkError } from "../api/client";
-import type { Application, Component, Deployment, LogLine, RuntimeEvent, RuntimeObject } from "../api/types";
-import { ApiEquivalent } from "../components/ApiEquivalent";
-import { SelectField } from "../components/Field";
-import { LogView } from "../components/LogView";
-import { RequestError } from "../components/RequestError";
-import { EmptyState, LoadingState, Notice } from "../components/States";
-import { StatusText } from "../components/Status";
-import { usePermissions } from "../hooks/usePermissions";
-import { usePoll, useNow } from "../hooks/usePoll";
-import { healthKind } from "../lib/health";
-import { readLogs, readRuntime } from "../lib/permissions";
-import { orderEnvironments, ownerOf } from "../lib/pipeline";
-import { formatAge } from "../lib/time";
-import { useDeployData } from "./app/data";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ApiError, apiFetch, apiStream, isShown, type NetworkError } from "../../api/client";
+import type { LogLine, RuntimeEvent, RuntimeObject } from "../../api/types";
+import { ApiEquivalent } from "../../components/ApiEquivalent";
+import { AvailabilityGate } from "../../components/Availability";
+import { TextField } from "../../components/Field";
+import { LogView } from "../../components/LogView";
+import { RequestError } from "../../components/RequestError";
+import { Expand, say, Segmented } from "../../components/Small";
+import { LoadingState, Notice } from "../../components/States";
+import { StatusText } from "../../components/Status";
+import { useOptional } from "../../hooks/useOptional";
+import { usePermissions } from "../../hooks/usePermissions";
+import { useNow, usePoll } from "../../hooks/usePoll";
+import { availability, healthKind } from "../../lib/health";
+import { readLogs, readRuntime } from "../../lib/permissions";
+import { formatAge } from "../../lib/time";
+import { LogSearch, noLogs, RangeField } from "../Observability";
+import { Observed, type ObservedProps, type Place } from "./Observed";
 
 const enc = encodeURIComponent;
 
+type View = "recent" | "stored";
+
 /**
- * RuntimeTab: what one of the Component's Deployments runs as on the
- * platform (spec 020): its objects and their health, recent events, and
- * logs, read live and followed on request.
+ * LogsPage: what an app writes in one environment. The newest lines, live
+ * on request; the stored ones, searched by text and time; and, closed, what
+ * the platform runs for it and its events.
  */
-export function RuntimeTab({ app, comp, env }: { app: Application; comp: Component; env?: string | undefined }) {
-  const projectId = ownerOf(app.metadata, "Project");
-  const data = useDeployData(projectId, comp.metadata.id);
-  const [chosen, setChosen] = useState<string>();
+export function LogsPage(p: ObservedProps) {
+  const [view, setView] = useState<View>("recent");
+  return (
+    <Observed {...p} title="Logs" section="logs">
+      {(at) => (
+        <>
+          <Segmented
+            label="Which lines"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "recent", label: "Recent" },
+              { value: "stored", label: "Search older" },
+            ]}
+          />
+          <LogsAt key={at.id} at={at} view={view} />
+        </>
+      )}
+    </Observed>
+  );
+}
 
-  if (data.error) return <RequestError error={data.error} what="deployments" />;
-  if (projectId && !data.data) return <LoadingState what="deployments" />;
-  const ordered = data.data ? orderEnvironments(data.data.project.spec.pipeline, data.data.envs) : [];
-  const deployed = ordered.flatMap(({ env }) => {
-    const d = data.data?.deployments.find((x) => ownerOf(x.metadata, "Environment") === env.metadata.id);
-    return d ? [{ env: env.metadata.name, d }] : [];
-  });
-  if (deployed.length === 0) return <EmptyState title="Not deployed anywhere">Deploy it to see what it writes.</EmptyState>;
-  const current = deployed.find((x) => x.d.metadata.id === chosen) ?? deployed.find((x) => ownerOf(x.d.metadata, "Environment") === env) ?? deployed[0]!;
-
+function LogsAt({ at, view }: { at: Place; view: View }) {
+  const canLogs = usePermissions({ kind: "Deployment", id: at.id }).can(readLogs);
+  if (view === "stored") return <Stored id={at.id} allowed={canLogs} />;
   return (
     <>
-      {deployed.length > 1 && (
-        <SelectField
-          id="runtime-env"
-          label="Environment"
-          value={current.d.metadata.id}
-          onChange={(e) => setChosen(e.target.value)}
-          options={deployed.map((x) => ({ value: x.d.metadata.id, label: x.env }))}
-        />
-      )}
-      <DeploymentRuntime key={current.d.metadata.id} d={current.d} envName={current.env} />
+      <Logs bare idPrefix="rt" path={`/v1/deployments/${enc(at.id)}/logs`} allowed={canLogs} intro="The newest 100 lines from each instance." endWords={endWords} />
+      <Expand lazy title="What the platform runs">
+        <Running id={at.id} />
+      </Expand>
     </>
   );
 }
 
-function DeploymentRuntime({ d, envName }: { d: Deployment; envName: string }) {
+function Stored({ id, allowed }: { id: string; allowed: boolean | undefined }) {
+  const opt = useOptional("observability");
+  const [range, setRange] = useState("1h");
+  if (!opt.loaded) return <LoadingState what="package availability" />;
+  if (availability(opt.readiness) !== "ready") return <AvailabilityGate title="Older lines" id="stored-logs" readiness={opt.readiness} packageName={opt.packageName} what="older lines" />;
+  return (
+    <LogSearch
+      bare
+      idPrefix="obs"
+      title="Stored lines"
+      path={`/v1/deployments/${enc(id)}/logs/search`}
+      shownPath={`/v1/deployments/${id}/logs/search`}
+      range={range}
+      allowed={allowed}
+      source={(l) => l.instance}
+    >
+      <RangeField id="obs-range" value={range} onChange={setRange} />
+    </LogSearch>
+  );
+}
+
+/** What one Deployment runs as on the platform (spec 020): its objects, their health and recent events. */
+function Running({ id }: { id: string }) {
   const now = useNow();
-  const id = d.metadata.id;
   const access = usePermissions({ kind: "Deployment", id });
   const canRead = access.can(readRuntime);
-  const canLogs = access.can(readLogs);
   const objects = usePoll(
     (s) => (canRead ? apiFetch<{ objects: RuntimeObject[] }>("GET", `/v1/deployments/${enc(id)}/runtime`, undefined, s) : Promise.resolve(undefined)),
     10_000,
@@ -74,7 +103,7 @@ function DeploymentRuntime({ d, envName }: { d: Deployment; envName: string }) {
     <>
       <section className="section" aria-labelledby="rt-objects">
         <h2 id="rt-objects" className="section-title">
-          Running in {envName}
+          Objects
         </h2>
         {canRead === false ? (
           <p className="state-body">Your roles here don't allow reading what this deployment runs as.</p>
@@ -114,14 +143,6 @@ function DeploymentRuntime({ d, envName }: { d: Deployment; envName: string }) {
         )}
         <ApiEquivalent request={{ method: "GET", path: `/v1/deployments/${id}/runtime` }} />
       </section>
-
-      <Logs
-        idPrefix="rt"
-        path={`/v1/deployments/${enc(id)}/logs`}
-        allowed={canLogs}
-        intro="The newest 100 lines from each instance."
-        endWords={endWords}
-      />
 
       <section className="section" aria-labelledby="rt-events">
         <h2 id="rt-events" className="section-title">
@@ -205,6 +226,7 @@ const endWords: Record<string, string> = {
  */
 export function Logs({
   idPrefix,
+  bare,
   path: base,
   allowed,
   intro,
@@ -214,6 +236,8 @@ export function Logs({
   reloadKey,
 }: {
   idPrefix: string;
+  /** The page says what this is already. */
+  bare?: boolean;
   path: string;
   allowed: boolean | undefined;
   intro: string;
@@ -228,6 +252,7 @@ export function Logs({
   const [error, setError] = useState<ApiError | NetworkError>();
   const [following, setFollowing] = useState(false);
   const [ended, setEnded] = useState<string>();
+  const [find, setFind] = useState("");
   const stream = useRef<AbortController | undefined>(undefined);
   // The recent-lines read in flight, cancelled when following starts so a
   // late answer can't replace the streamed lines.
@@ -267,6 +292,7 @@ export function Logs({
       stream.current?.abort();
       // So the next path's read isn't taken for a running follow.
       stream.current = undefined;
+      follows.current++;
       setFollowing(false);
     };
   }, [base, allowed]);
@@ -284,7 +310,7 @@ export function Logs({
 
   async function follow() {
     followed.current = true;
-    follows.current++;
+    const gen = ++follows.current;
     recent.current?.abort();
     stream.current?.abort();
     const ctrl = new AbortController();
@@ -301,6 +327,16 @@ export function Logs({
     // Set on a reconnect: lines before the last one seen were shown already.
     let resumeAt: LogLine | undefined;
     let path = followPath;
+    // Lines are shown together ten times a second, however fast they come.
+    let waiting: LogLine[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      const add = waiting;
+      waiting = [];
+      if (add.length > 0 && gen === follows.current) setLines((prev) => [...(prev ?? []), ...add].slice(-MAX_LINES));
+    };
     try {
       for (;;) {
         const end = await apiStream<LogLine>(
@@ -311,10 +347,9 @@ export function Logs({
               if (Date.parse(l.time) < Date.parse(r.time) || (l.time === r.time && l.instance === r.instance && l.line === r.line)) return;
             }
             last = l;
-            setLines((prev) => {
-              const next = [...(prev ?? []), l];
-              return next.length > MAX_LINES ? next.slice(next.length - MAX_LINES) : next;
-            });
+            waiting.push(l);
+            if (waiting.length > MAX_LINES) show();
+            else timer ??= setTimeout(show, 100);
           },
           ctrl.signal,
         );
@@ -329,6 +364,7 @@ export function Logs({
     } catch (err) {
       if (!ctrl.signal.aborted && isShown(err)) setError(err);
     } finally {
+      show();
       if (stream.current === ctrl) {
         stream.current = undefined;
         setFollowing(false);
@@ -344,18 +380,19 @@ export function Logs({
   }
 
   const explained = error && explain?.(error);
+  const wanted = find.trim().toLowerCase();
+  const shown = useMemo(() => (wanted ? lines?.filter((l) => l.line.toLowerCase().includes(wanted)) : lines), [lines, wanted]);
   return (
-    <section className="section" aria-labelledby={`${idPrefix}-logs`}>
-      <h2 id={`${idPrefix}-logs`} className="section-title">
-        Logs
-      </h2>
+    <section className="section" aria-label="Logs">
+      {!bare && <h2 className="section-title">Logs</h2>}
       {allowed === false ? (
-        <p className="state-body">Logs can hold sensitive data, so reading them needs its own permission (the Log Reader role), which your roles here don't include.</p>
+        <p className="state-body">{noLogs}</p>
       ) : allowed === undefined ? (
         <LoadingState what="your access" />
       ) : (
         <>
-          <div className="form-actions">
+          <div className="form-row">
+            <TextField id={`${idPrefix}-find`} label="Find in these lines" value={find} onChange={(e) => setFind(e.target.value)} />
             {following ? (
               <button type="button" className="button" onClick={stop}>
                 Stop following
@@ -372,15 +409,35 @@ export function Logs({
                 </button>
               </>
             )}
+            {shown && shown.length > 0 && <CopyLines lines={shown} />}
           </div>
           <p className="field-hint" role="status">
-            {following ? "Following: new lines appear as they're written." : (ended ?? intro)}
+            {following ? "Live: new lines appear as they're written." : (ended ?? intro)}
+            {wanted && lines && shown && ` ${shown.length.toLocaleString()} of ${lines.length.toLocaleString()} match.`}
           </p>
-          {explained ? <p className="state-body">{explained}</p> : error ? <RequestError error={error} what="logs" /> : !lines ? <LoadingState what="logs" /> : <LogView lines={lines} label="Log lines" following={following} />}
+          {explained ? <p className="state-body">{explained}</p> : error ? <RequestError error={error} what="logs" /> : !shown ? <LoadingState what="logs" /> : <LogView lines={shown} label="Log lines" following={following} newestLast />}
           {truncated && <Notice>Only the newest lines are shown.</Notice>}
           <ApiEquivalent request={{ method: "GET", path: following ? followPath : recentPath }} />
         </>
       )}
     </section>
+  );
+}
+
+/** Only the lines in view are in the page, so selecting them all needs a button. */
+function CopyLines({ lines }: { lines: LogLine[] }) {
+  return (
+    <button
+      type="button"
+      className="button"
+      onClick={() =>
+        void navigator.clipboard.writeText(lines.map((l) => `${l.time} ${l.instance} ${l.line}`).join("\n")).then(
+          () => say("Copied"),
+          () => say("The browser didn't allow copying"),
+        )
+      }
+    >
+      Copy
+    </button>
   );
 }

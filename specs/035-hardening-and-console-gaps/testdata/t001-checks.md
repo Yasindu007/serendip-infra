@@ -31,8 +31,8 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 |---|---|---|
 | J3-1 | On a phone | |
 | J3-2 | The component has since been deleted | |
-| J3-3 | No permission for logs | |
-| J3-4 | The logs package isn't installed | |
+| J3-3 | No permission for logs | `platform.test.tsx`, `observability.test.tsx`: logs need the Log Reader role, and aren't read; `app.test.tsx`: the overview neither |
+| J3-4 | The logs package isn't installed | `observability.test.tsx`: the newest lines still show, and "Search older" names the package |
 | J3-5 | The alert resolved while being read | |
 | J3-6 | Many alerts at once | |
 

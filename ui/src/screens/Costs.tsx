@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { apiDocument, apiList } from "../api/client";
 import type { Budget, BudgetSpec, BudgetThreshold, CostAnswer, CostGroup, CostLabel, CostMoney, CostNodesAnswer, CostUsage, Expense, ExpenseSpec, ExpenseType, InsightsSettings, InsightsSettingsSpec, NotificationChannel } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
-import { BudgetMeter, DailyBars } from "../components/CostCharts";
+import { BudgetMeter, DailyBars } from "../components/charts/CostCharts";
 import { KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
 import { SelectField, TextField } from "../components/Field";

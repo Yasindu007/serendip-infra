@@ -242,13 +242,16 @@ describe("runtime tab", () => {
     goTo("/applications/app1/components/c1?tab=runtime");
     mockFetch(runtime);
     render(<App />);
+    const what = await screen.findByText("What the platform runs");
+    expect(calls.some((c) => /\/(runtime|events)$/.test(c.url))).toBe(false); // not read until it's opened
+    fireEvent.click(what);
     expect(await screen.findByText("web-dev-1a2b")).toBeTruthy();
     expect(screen.getByText("Degraded")).toBeTruthy();
     expect(await screen.findByText("BackOff")).toBeTruthy();
     const log = await screen.findByRole("log", { name: "Log lines" });
     expect(within(log).getByText("<script>alert(1)</script>")).toBeTruthy();
     expect(document.querySelector("script")).toBeNull();
-    expect(within(screen.getByRole("main")).getByLabelText("Environment")).toBeTruthy();
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "staging" }).getAttribute("href")).toMatch(/\/logs\?env=e2$/);
   });
 
   it("shows the newest events first, and the rest on request", async () => {
@@ -256,6 +259,7 @@ describe("runtime tab", () => {
     const many = Array.from({ length: 14 }, (_, i) => ({ time: at, type: "Normal", reason: `Reason${i}`, message: "m", objectKind: "Pod", objectName: "p" }));
     mockFetch({ ...runtime, "/v1/deployments/d1/events": { events: many } });
     render(<App />);
+    fireEvent.click(await screen.findByText("What the platform runs"));
     expect(await screen.findByText("Reason9")).toBeTruthy();
     expect(screen.queryByText("Reason10")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show all 14 events" }));
@@ -267,6 +271,7 @@ describe("runtime tab", () => {
     mockFetch(runtime, () => [{ actions: ["*/read"], notActions: ["serendip/components/logs/read"] }]);
     render(<App />);
     expect(await screen.findByText(/the Log Reader role/)).toBeTruthy();
+    fireEvent.click(screen.getByText("What the platform runs"));
     expect(await screen.findByText("web-dev-1a2b")).toBeTruthy();
     expect(calls.some((c) => c.url.includes("/logs"))).toBe(false);
   });
