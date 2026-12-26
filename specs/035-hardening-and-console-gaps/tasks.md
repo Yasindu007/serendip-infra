@@ -47,7 +47,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   `ui/src/lib/lazy.ts`, `App.tsx`.
 - **Verify:** tests: two users of one address make one request, and the last to
   leave stops it; a missing chunk reloads once and never loops; a crash keeps the
-  menu.
+  menu (criterion 29, with T010 and T011).
 
 ### T004: New addresses
 
@@ -55,7 +55,8 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   addresses, areas loaded on demand and fetched early on hover or focus.
 - **Files:** `ui/src/lib/{router,addresses,oldAddresses,menus}.ts*`, `App.tsx`.
 - **Verify:** a test opens every address of `t001-addresses.txt` and checks the
-  page it reaches; an environment the caller can't read answers "not found".
+  page it reaches; an environment the caller can't read answers "not found"
+  (criterion 25).
 
 ### T005: The frame
 
@@ -65,8 +66,8 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
 - **Files:** `ui/src/components/{Shell,Menu,EnvironmentSwitch,QuickMenu}.tsx`,
   `App.tsx`.
 - **Verify:** menu order tests (criterion 22); the environment survives moving
-  around and a shared link; a page the switch doesn't change says so; the console
-  checks.
+  around and a shared link; a page the switch doesn't change says so
+  (criterion 24); the console checks.
 
 ### T006: A Project's overview in one request [P]
 
@@ -122,7 +123,8 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   `ui/src/lib/schemaForm.ts`.
 - **Verify:** J1's checks as tests; a schema naming `__proto__.x` changes nothing;
   on kind, a new Project to a running app timed under 5 minutes (downloads left
-  out); the console checks.
+  out); nothing made in a Project asks for it again (criterion 24); the console
+  checks.
 
 ### T012: Lists with a side panel
 
@@ -142,8 +144,8 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   `ui/src/screens/Costs.tsx`, `ui/src/components/charts/*`.
 - **Verify:** Go tests: the groups' days add up to the total; J9's checks as tests
   (no prices, partial month, no budget, first day, twenty apps); at 1366×768 the
-  total, the verdict and the largest cost show without scrolling; the console
-  checks.
+  total, the verdict and the largest cost show without scrolling
+  (criterion 30); the console checks.
 
 ### T014: Delivery [P]
 
@@ -181,7 +183,8 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   scripted click-through of the Must journeys.
 - **Files:** `ui/scripts/check-copy.mjs`, `ui/copy-exceptions.json`, screens.
 - **Verify:** the check fails on a planted long passage and passes on the console;
-  no feature is unaccounted for; the click-through passes on the dev `serendipd`
+  no feature is unaccounted for (criteria 26 and 27); each place in criterion 23 is
+  three clicks from Home at most; the click-through passes on the dev `serendipd`
   with a real cluster. **Then the user tries it; their changes come before
   T019's console work.**
 
@@ -365,7 +368,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
 
 ### T038: On the L480
 
-- **Do:** upgrade it to this build; criteria 6, 7–9, 14, 28 and 32 there. **The user
+- **Do:** upgrade it to this build; criteria 6, 7–9, 14, 28, 32 and 33 there. **The user
   runs the steps that need root.**
 - **Files:** `testdata/t038-*`.
 - **Verify:** each criterion's evidence; memory and CPU against T001's baseline, with
