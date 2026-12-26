@@ -165,7 +165,7 @@ describe("the Investigation panel", () => {
     expect(card.textContent).toContain('"to": "e1"');
     fireEvent.click(await enabled("Apply", card));
     expect(sent("POST", "/v1/incidents/i1/investigations/inv1/recommendations/rec1/apply")).toBeUndefined();
-    const confirm = within(card).getByRole("group", { name: "Apply Promote the previous release back" });
+    const confirm = within(card).getByRole("dialog", { name: "Apply Promote the previous release back" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/investigations/inv1/recommendations/rec1/apply")).toBeTruthy());
     await within(card).findByText(/answered 200/);
@@ -234,7 +234,7 @@ describe("the Investigation panel", () => {
     await screen.findByText("There wasn't enough data to say.");
     expect(screen.getByRole("list", { name: "Cluster reads it was refused" }).textContent).toContain("Read 3");
     fireEvent.click(await enabled("Continue with cluster access"));
-    const group = screen.getByRole("group", { name: "Continue with cluster access" });
+    const group = screen.getByRole("dialog", { name: "Continue with cluster access" });
     expect(group.textContent).toContain('"level": "cluster"');
     fireEvent.click(within(group).getByRole("button", { name: "Continue with cluster access" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/investigations/inv1/access")?.body).toEqual({ level: "cluster" }));
@@ -243,7 +243,7 @@ describe("the Investigation panel", () => {
     mockFetch(page(incident(), [diagnosis({ state: "running", report: undefined, finishedAt: undefined, validation: [] })]), responder);
     render(<App />);
     fireEvent.click(await enabled("Cancel investigation"));
-    const cancel = screen.getByRole("group", { name: "Cancel the investigation" });
+    const cancel = screen.getByRole("dialog", { name: "Cancel the investigation" });
     fireEvent.click(within(cancel).getByRole("button", { name: "Cancel investigation" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/investigations/inv1/cancel")).toBeTruthy());
   });
@@ -269,7 +269,7 @@ describe("the postmortem draft", () => {
     goTo("/incidents/i1");
     render(<App />);
     fireEvent.click(await enabled("Draft with AI"));
-    const ask = screen.getByRole("group", { name: "Draft the postmortem with AI" });
+    const ask = screen.getByRole("dialog", { name: "Draft the postmortem with AI" });
     fireEvent.click(within(ask).getByRole("button", { name: "Draft with AI" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/postmortem/draft")).toBeTruthy());
 

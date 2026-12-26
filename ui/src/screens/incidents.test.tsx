@@ -371,7 +371,7 @@ describe("an incident's page", () => {
     mockFetch({ ...detail(incident({ spec: { status: "closed", classification: "falsePositive" } })), "DELETE /v1/incidents/i1?cascade=true": new Response(null, { status: 204, headers: { "Serendip-Approval-Id": "ap1" } }), "/v1/approvals/ap1": approval });
     render(<App />);
     fireEvent.click(await enabled("Delete"));
-    const confirm = screen.getByRole("group", { name: "Confirm deleting INC-7" });
+    const confirm = screen.getByRole("dialog", { name: /^Delete [\w ]+ INC-7\?$/ });
     expect(within(confirm).getByText(/Its Alerts stay/)).toBeTruthy();
     fireEvent.click(await enabled("Delete incident", confirm));
     await waitFor(() => expect(sent("DELETE", "/v1/incidents/i1?cascade=true")).toBeTruthy());

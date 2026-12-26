@@ -3,15 +3,21 @@
 // passages of 20 words or more, sideways scroll, errors. Used for T001's
 // baseline and again after the rebuild.
 //   node pages.mjs <outDir> [baseUrl] [--width=1366] [--dark] [--only=/a,/b] [--shots]
+//     [--dist=<built console>] [--part=1/3] [--open=<button>]
+// --dist shows a build that no server embeds yet: the browser gets its files
+// under the real address, with the server's own security policy, and every API
+// call still goes to the server. --part opens every third page, so three runs
+// side by side cover them all. --open presses that button before the
+// screenshot, to see its dialog; give it only buttons that ask first.
 // CDP: the driver file (default ~/.serendip-t018/cdp.mjs), which also knows how
 // to sign in to the dev cluster. It never prints the password.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [outDir, base = "http://localhost:8088"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith("--")).map((a) => a.slice(2).split("=")));
+const opt = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith("--")).map((a) => { const [k, ...v] = a.slice(2).split("="); return [k, v.length ? v.join("=") : "yes"]; }));
 const width = Number(opt.width ?? 1366);
 const { launch, thunderLogin, sleep } = await import(pathToFileURL(process.env.CDP ?? join(homedir(), ".serendip-t018/cdp.mjs")).href);
 mkdirSync(outDir, { recursive: true });
@@ -27,12 +33,29 @@ b.on((m) => {
   if (m.method === "Runtime.exceptionThrown") errors.push(p.exceptionDetails.exception?.description?.split("\n")[0] ?? p.exceptionDetails.text);
   if (m.method === "Runtime.consoleAPICalled" && p.type === "error") errors.push(p.args.map((a) => a.value ?? a.description).join(" ").slice(0, 200));
 });
+if (opt.dist) {
+  const csp = (await fetch(base + "/")).headers.get("content-security-policy");
+  if (!csp) throw new Error("the server sent no Content-Security-Policy to copy");
+  const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml" };
+  b.on((m) => {
+    if (m.method !== "Fetch.requestPaused") return;
+    const { requestId, request } = m.params, u = new URL(request.url);
+    const file = join(opt.dist, u.pathname);
+    const asset = extname(u.pathname) !== "";
+    if (u.origin !== base || /^\/(v1|auth)(\/|$)/.test(u.pathname) || (asset && !existsSync(file))) return void b.send("Fetch.continueRequest", { requestId });
+    const from = asset ? file : join(opt.dist, "index.html");
+    b.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: types[extname(from)] ?? "application/octet-stream" }, { name: "Content-Security-Policy", value: csp }], body: readFileSync(from).toString("base64") });
+  });
+  await b.send("Fetch.enable", { patterns: [{ urlPattern: base + "/*" }] });
+}
 try {
-  if (opt.dark !== undefined) await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: opt.dark === undefined ? "light" : "dark" }] });
   await b.goto(base + "/");
   if (!(await b.eval(`!!document.querySelector("input[type=password]")`))) await b.clickText("Sign in").catch(() => {});
   await thunderLogin(b);
   await b.waitFor(`location.origin === ${JSON.stringify(base)}`, 30000);
+  // A signed-out page would measure as a very light one: be sure first.
+  await b.waitFor(`!!document.querySelector("nav a[href='/projects']")`, 30000);
   await sleep(1500);
   // Real resources to open: the first of each, richest Project first.
   const ids = await b.eval(`(async () => {
@@ -50,7 +73,8 @@ try {
   writeFileSync(join(outDir, "ids.json"), JSON.stringify(ids, null, 1));
   const lines = opt.only ? opt.only.split(",") : (await import("node:fs")).readFileSync(process.env.PAGES ?? new URL("./t001-addresses.txt", import.meta.url), "utf8").split("\n");
   const rows = [];
-  for (const raw of lines.map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))) {
+  const [part, parts] = (opt.part ?? "1/1").split("/").map(Number);
+  for (const raw of lines.map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).filter((_, i) => i % parts === part - 1)) {
     const path = raw.replace(/\{(\w+)\}/g, (_, k) => ids[k] ?? `{${k}}`);
     if (path.includes("{")) { rows.push({ page: raw, skipped: "no such resource on this store" }); continue; }
     reqs.clear(); errors = [];
@@ -64,9 +88,13 @@ try {
       return { title: document.querySelector("h1")?.innerText ?? "", words: words(document.querySelector("main")?.innerText ?? ""), long: ps.filter((e) => words(e.innerText) >= 20).length, height: document.documentElement.scrollHeight, sideways: document.documentElement.scrollWidth > innerWidth }; })()`);
     rows.push({ page: raw, ...seen, requests: keys.length, repeated: keys.length - new Set(keys).size, failed: done.filter((r) => r.status >= 400).length,
       dataMs: done.length ? Math.round((Math.max(...done.map((r) => r.end)) - Math.min(...done.map((r) => r.start))) * 1000) : 0, errors: errors.length ? errors : undefined, t0: undefined });
+    if (opt.open) {
+      await b.eval(`[...document.querySelectorAll("main button")].find((x) => x.innerText.trim() === ${JSON.stringify(opt.open)} && !x.disabled)?.click()`);
+      await sleep(900);
+    }
     if (opt.shots !== undefined) await b.shot(join(outDir, (raw.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "home") + ".png"));
   }
-  writeFileSync(join(outDir, "pages.json"), JSON.stringify(rows, null, 1));
+  writeFileSync(join(outDir, opt.part ? `pages-${part}.json` : "pages.json"), JSON.stringify(rows, null, 1));
   console.table(rows.map(({ page, title, words, long, height, sideways, requests, repeated, failed, dataMs, errors, skipped }) => ({ page, title: (title ?? skipped ?? "").slice(0, 24), words, long, height, sideways, requests, repeated, failed, dataMs, errors: errors?.length })));
 } catch (e) {
   console.log("ERR", e.message, await b.url().catch(() => ""));

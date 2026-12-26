@@ -40,9 +40,9 @@ function mockFetch(routes: Record<string, unknown>, permsAt: (scope: string) => 
 const goTo = (path: string) => window.history.replaceState(null, "", path);
 
 /** The enabled button of that name: Guarded shows a disabled one while permissions load. */
-const enabled = (name: string) =>
+const enabled = (name: string, inside: HTMLElement = document.body) =>
   waitFor(() => {
-    const b = screen.getAllByRole("button", { name }).find((x) => !(x as HTMLButtonElement).disabled);
+    const b = within(inside).getAllByRole("button", { name }).find((x) => !(x as HTMLButtonElement).disabled);
     if (!b) throw new Error(`no enabled ${name} button yet`);
     return b;
   });
@@ -117,7 +117,7 @@ describe("deploy tab", () => {
     mockFetch(base, () => owner, (_url, init) => (init.method === "POST" ? json(200, stgDeploy) : undefined));
     render(<App />);
     fireEvent.click(await enabled("Promote to staging"));
-    const confirm = await screen.findByRole("group", { name: "Promote to staging" });
+    const confirm = await screen.findByRole("dialog", { name: "Promote to staging" });
     expect(within(confirm).getByText(/staging keeps its own overrides/)).toBeTruthy();
     const shown = within(confirm).getByText(/POST \/v1\/deployments\/d1\/promote/).textContent;
     fireEvent.click(within(confirm).getByRole("button", { name: "Promote to staging" }));
@@ -134,7 +134,7 @@ describe("deploy tab", () => {
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Roll back to"), { target: { value: "web-1" } });
     fireEvent.click(await enabled("Roll back"));
-    const confirm = await screen.findByRole("group", { name: "Roll back development" });
+    const confirm = await screen.findByRole("dialog", { name: "Roll back development" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Roll back" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "PUT")).toBe(true));
     const sent = calls.find((c) => c.init.method === "PUT")!;
@@ -150,10 +150,9 @@ describe("deploy tab", () => {
     );
     render(<App />);
     fireEvent.click(await enabled("Undeploy"));
-    const confirm = await screen.findByRole("group", { name: "Confirm deleting web in development" });
+    const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ web in development\?$/ });
     expect(within(confirm).getByText(/The component itself stays/)).toBeTruthy();
-    await within(confirm).findByRole("table");
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete deployment" }));
+    fireEvent.click(await enabled("Delete deployment", confirm));
     await waitFor(() => expect(window.location.pathname).toBe("/approvals/ap1"));
     expect(calls.find((c) => c.init.method === "DELETE")!.url).toBe("/v1/deployments/d1");
   });
@@ -440,7 +439,7 @@ describe("builds tab", () => {
     mockFetch(routes([running]), () => owner, (url, init) => (init.method === "POST" ? json(200, { ...running, spec: { cancel: true } }) : readyBuild(url)));
     render(<App />);
     fireEvent.click(await enabled("Cancel build"));
-    const confirm = await screen.findByRole("group", { name: `Cancel ${running.metadata.name}` });
+    const confirm = await screen.findByRole("dialog", { name: `Cancel ${running.metadata.name}` });
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel build" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST" && c.url === "/v1/builds/b2/cancel")).toBe(true));
   });
@@ -538,7 +537,7 @@ describe("packages page", () => {
     expect(await screen.findByText("Stored logs; heavy on a 16 GB machine")).toBeTruthy();
     expect(screen.getByText("Not available in this version of Serendip yet.")).toBeTruthy();
     fireEvent.click(await enabled("Install package"));
-    const confirm = await screen.findByRole("group", { name: "Install test-pkg" });
+    const confirm = await screen.findByRole("dialog", { name: "Install test-pkg" });
     expect(within(confirm).getByText("Idle: 46 MiB of memory and 0.02 CPU cores.")).toBeTruthy();
     fireEvent.click(within(confirm).getByRole("button", { name: "Install package" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST")).toBe(true));
@@ -574,7 +573,7 @@ describe("packages page", () => {
     mockFetch({ "/v1/session": base["/v1/session"], "/v1/packages": pkgs, "/v1/provider-instances": [inst], "/v1/provider-instances/pi1": inst });
     render(<App />);
     fireEvent.click(await enabled("Remove package"));
-    const confirm = await screen.findByRole("group", { name: "Confirm deleting test-pkg" });
+    const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ test-pkg\?$/ });
     expect(within(confirm).getByText(removal)).toBeTruthy();
     // A package owns its built-in alert rules (spec 024), so it cascades.
     expect(within(confirm).getByText(/DELETE \/v1\/provider-instances\/pi1\?cascade=true/)).toBeTruthy();

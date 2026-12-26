@@ -53,6 +53,21 @@ the same script lists the rebuilt console for T018.
 - **Verify:** component tests for keyboard and focus of each piece; the console
   checks.
 
+**Done as** (2026-12-26): the mockup's look is the design system, and every
+existing screen wears it already.
+- New: `Dialog`, `Actions`/`More`, `WithPanel`/`SidePanel`, `Expand`,
+  `Segmented`, `Initials`, `Toast`; skeleton rows in `LoadingState`; 23 menu
+  icons. `ui/DESIGN.md` is rewritten around them.
+- Confirmations are dialogs now. Four forms that are always on their page
+  keep `inline`: as dialogs, two of them would have covered a key that is
+  shown only once. Tests pin that.
+- A delete says what goes with it by kind and name ("13 builds"), and asks
+  for the name when anything goes with it.
+- `check-contrast.mjs` covers the new pairs and that both dark blocks agree.
+- `testdata/pages.mjs` can show a build no server embeds yet (`--dist`).
+- 520 tests; type check, build, contrast; seen in light, dark and at 390 px.
+- First load 173.9 of 176 KiB: T005 has to move something to on demand.
+
 ### T003: One request per page, and recovery [P]
 
 - **Do:** the shared store under `usePoll` (P2); the error boundary with one

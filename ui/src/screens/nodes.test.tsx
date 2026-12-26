@@ -155,7 +155,7 @@ describe("nodes page", () => {
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/approvals?phase=Pending&targetKind=Node"))).toBe(true));
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/approvals?phase=Pending&targetKind=TopologyPlan"))).toBe(true));
     fireEvent.click(await enabled("Approve as worker", requests));
-    const confirm = await screen.findByRole("group", { name: "Approve as worker" });
+    const confirm = await screen.findByRole("dialog", { name: "Approve as worker" });
     expect(within(confirm).getByText(/join as worker on 192.168.1.30/)).toBeTruthy();
     const shown = within(confirm).getByText(/POST \/v1\/approvals\/a1\/approve/).textContent;
     fireEvent.click(within(confirm).getByRole("button", { name: "Approve as worker" }));
@@ -174,7 +174,7 @@ describe("nodes page", () => {
     const requests = await screen.findByRole("list", { name: "Join requests" });
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/approvals?phase=Pending&targetKind=TopologyPlan"))).toBe(true));
     fireEvent.click(await enabled("Approve as worker", requests));
-    const confirm = await screen.findByRole("group", { name: "Approve as worker" });
+    const confirm = await screen.findByRole("dialog", { name: "Approve as worker" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Approve as worker" }));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(JSON.parse(posts()[0]!.init.body as string)).toEqual({ action: { verb: "join", target: { kind: "Node", id: "n4" }, role: "worker", address: "192.168.1.31" } });
@@ -189,7 +189,7 @@ describe("nodes page", () => {
     const requests = await screen.findByRole("list", { name: "Join requests" });
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/approvals?phase=Pending&targetKind=TopologyPlan"))).toBe(true));
     fireEvent.click(await enabled("Approve the plan", requests));
-    const confirm = await screen.findByRole("group", { name: "Approve the plan" });
+    const confirm = await screen.findByRole("dialog", { name: "Approve the plan" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Approve the plan" }));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(JSON.parse(posts()[0]!.init.body as string)).toEqual({ action: { verb: "apply", target: { kind: "TopologyPlan", id: "pl1" } } });
@@ -219,7 +219,7 @@ describe("nodes page", () => {
     );
     render(<App />);
     fireEvent.click(await enabled("Create invitation"));
-    const form = await screen.findByRole("group", { name: "New invitation" });
+    const form = await screen.findByRole("dialog", { name: "New invitation" });
     fireEvent.change(within(form).getByLabelText("Note"), { target: { value: "for the zenbook" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create invitation" }));
     const shown = await screen.findByRole("group", { name: "The new invitation's command" });
@@ -239,7 +239,7 @@ describe("nodes page", () => {
     mockFetch({ "/v1/session": session, "/v1/nodes": [primary] });
     render(<App />);
     fireEvent.click(await enabled("Create invitation"));
-    const form = await screen.findByRole("group", { name: "New invitation" });
+    const form = await screen.findByRole("dialog", { name: "New invitation" });
     fireEvent.change(within(form).getByLabelText("Valid for, hours"), { target: { value: "48" } });
     expect(within(form).getByText("Whole hours, 1 to 24.")).toBeTruthy();
     expect((within(form).getByRole("button", { name: "Create invitation" }) as HTMLButtonElement).disabled).toBe(true);
@@ -287,7 +287,7 @@ describe("a node's page", () => {
     );
     render(<App />);
     fireEvent.click(await enabled("Remove"));
-    const confirm = await screen.findByRole("group", { name: "Remove" });
+    const confirm = await screen.findByRole("dialog", { name: "Remove" });
     fireEvent.change(within(confirm).getByLabelText("Volumes whose data you accept losing"), { target: { value: "pv-a" } });
     fireEvent.click(within(confirm).getByRole("button", { name: "Request removal" }));
     expect(await within(confirm).findByText(/holds local volumes whose data would be lost \(pv-b\)/)).toBeTruthy();
@@ -309,7 +309,7 @@ describe("a node's page", () => {
     mockFetch({ "/v1/session": session, "/v1/nodes/n2": worker }, () => owner, (_url, init) => (init.method === "POST" ? json(200, { ...worker, spec: { ...worker.spec, schedulable: false } }) : undefined));
     render(<App />);
     fireEvent.click(await enabled("Cordon"));
-    const confirm = await screen.findByRole("group", { name: "Cordon" });
+    const confirm = await screen.findByRole("dialog", { name: "Cordon" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Cordon" }));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]!.url).toBe("/v1/nodes/n2/cordon");
@@ -329,7 +329,7 @@ describe("a plan's page", () => {
     expect(within(steps).getByText("The cluster's API stops for about a minute")).toBeTruthy();
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/approvals?phase=Pending&targetKind=TopologyPlan&targetId=pl1"))).toBe(true));
     fireEvent.click(await enabled("Approve the plan"));
-    const confirm = await screen.findByRole("group", { name: "Approve the plan" });
+    const confirm = await screen.findByRole("dialog", { name: "Approve the plan" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Approve the plan" }));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(JSON.parse(posts()[0]!.init.body as string)).toEqual({ action: { verb: "apply", target: { kind: "TopologyPlan", id: "pl1" } } });

@@ -98,16 +98,22 @@ describe("deleting through an approval", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Delete component" }));
 
-    const confirm = await screen.findByRole("group", { name: "Confirm deleting web" });
+    const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ web\?$/ });
     const table = await within(confirm).findByRole("table");
-    expect(within(table).getByText("web")).toBeTruthy();
     expect(await within(table).findByText("web-dev")).toBeTruthy();
     expect(within(table).queryByText("c2")).toBeNull();
-    expect(within(confirm).getByText(/recorded as an approval/)).toBeTruthy();
+    expect(within(confirm).getByText(/can't be undone/)).toBeTruthy();
     expect(within(confirm).getByText("DELETE /v1/components/c1?cascade=true")).toBeTruthy();
     expect(calls.some((c) => c.init.method === "DELETE")).toBe(false); // nothing until confirmed
 
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete component" }));
+    // Something goes with it, so the name is asked for; anything else won't do.
+    const button = within(confirm).getByRole("button", { name: "Delete component" }) as HTMLButtonElement;
+    const box = within(confirm).getByRole("textbox", { name: "Type web to confirm" });
+    expect(button.disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "we" } });
+    expect(button.disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "web" } });
+    fireEvent.click(button);
     await waitFor(() => expect(window.location.pathname).toBe("/approvals/ap9"));
     const del = calls.filter((c) => c.init.method === "DELETE");
     expect(del.map((c) => c.url)).toEqual(["/v1/components/c1?cascade=true"]);
@@ -131,10 +137,10 @@ describe("deleting through an approval", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Delete application" }));
-    const confirm = await screen.findByRole("group", { name: "Confirm deleting storefront" });
+    const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ storefront\?$/ });
     const table = await within(confirm).findByRole("table");
-    for (const name of ["storefront", "web", "db-password"]) expect(within(table).getByText(name)).toBeTruthy();
-    expect(within(confirm).getByText(/value is erased from the secrets store/)).toBeTruthy();
+    for (const name of ["web", "db-password"]) expect(within(table).getByText(name)).toBeTruthy();
+    expect(within(confirm).getByText(/secret's value is erased too/)).toBeTruthy();
     expect(within(confirm).getByText("DELETE /v1/applications/app1?cascade=true")).toBeTruthy();
   });
 
@@ -174,9 +180,11 @@ describe("secrets", () => {
     );
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Delete secret" }));
-    const confirm = await screen.findByRole("group", { name: "Confirm deleting db-password" });
-    await within(confirm).findByRole("table");
-    expect(within(confirm).getByText(/value is erased/)).toBeTruthy();
+    const confirm = await screen.findByRole("dialog", { name: /^Delete [\w ]+ db-password\?$/ });
+    expect(await within(confirm).findByText(/value is erased/)).toBeTruthy();
+    // Nothing else goes with it: no table and no name to type.
+    expect(within(confirm).queryByRole("table")).toBeNull();
+    expect(within(confirm).queryByRole("textbox")).toBeNull();
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete secret" }));
     await waitFor(() => expect(window.location.pathname).toBe("/approvals/ap7"));
     expect(calls.some((c) => c.url.includes("/value"))).toBe(false);

@@ -358,7 +358,7 @@ describe("the workload audit switch", () => {
     render(<App />);
     expect(await screen.findByText("Can't connect")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Turn it on" }));
-    const confirm = screen.getByRole("group", { name: "Turn the workload audit on" });
+    const confirm = screen.getByRole("dialog", { name: "Turn the workload audit on" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Turn it on" }));
     await waitFor(() => expect(sent("PUT", "/v1/secrets/settings")).toBeDefined());
     expect(sent("PUT", "/v1/secrets/settings")).toEqual({ metadata: { resourceVersion: 8 }, spec: { workloadAudit: true } });

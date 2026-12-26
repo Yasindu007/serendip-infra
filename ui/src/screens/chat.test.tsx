@@ -111,7 +111,7 @@ describe("the chat card", () => {
     expect(acts.textContent).toContain("POST /v1/deployments/d1/promote");
     fireEvent.click(within(acts).getByRole("button", { name: "Apply" }));
     expect(sent("POST", `${M}/a1/actions/1/apply`)).toBeUndefined();
-    fireEvent.click(within(within(acts).getByRole("group", { name: "Apply deployments_promote" })).getByRole("button", { name: "Apply" }));
+    fireEvent.click(within(within(acts).getByRole("dialog", { name: "Apply deployments_promote" })).getByRole("button", { name: "Apply" }));
     await within(acts).findByText(/answered 200/);
     expect(within(c).getByText(/Answered by a watcher/)).toBeTruthy();
   });
@@ -157,7 +157,7 @@ describe("the chat card", () => {
     render(<App />);
     let c = await card();
     fireEvent.click(await within(c).findByRole("button", { name: "Allow cluster reads" }));
-    const confirm = within(c).getByRole("group", { name: "Allow cluster reads" });
+    const confirm = within(c).getByRole("dialog", { name: "Allow cluster reads" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Allow cluster reads" }));
     await waitFor(() => expect(sent("POST", `${C}/c1/access`)?.body).toEqual({ level: "cluster" }));
     cleanup();

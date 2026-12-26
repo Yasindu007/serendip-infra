@@ -1,9 +1,9 @@
 # Serendip Console — design system
 
-The contract every screen follows. Direction: **"Combined"** (spec 016
-plan.md decision 11; canvas: https://claude.ai/artifact/DjRkfV2nLaoBn6sK3UtK57).
-The rule sources and how their conflicts were settled are in
-`design-rules/README.md`.
+The contract every screen follows. Direction: **quiet and quick** (spec 035;
+the accepted mockup is `specs/035-hardening-and-console-gaps/mockup.html`).
+It replaced spec 016's "Combined". The rule sources and how their conflicts
+were settled are in `design-rules/README.md`.
 
 **Consistency rule:** screens use only the tokens in
 `src/styles/tokens.css` and the components in `src/components/`. Screens
@@ -15,28 +15,42 @@ documented below.
 
 - **An operator's tool.** People come to get a job done, so familiar
   controls and scanability come before expression (Impeccable "Operate").
-- **Restrained:** light-first, with a dark theme. One accent colour.
-  Dense tables where there is data, plain sentences where there isn't.
-- **Character comes from three things only:**
-  - a dark navigation rail;
-  - IBM Plex type;
-  - one signature element, the **reconciliation path**: where a resource
-    is on its way from saved to serving, drawn as a line of stages taken
-    from its real Conditions.
+- **The essentials first, the rest on request.** A page answers its one
+  question at the top. Detail waits in `Expand`, `SidePanel` or `More`.
+- **Never hidden:** problems, warnings, costs, what can't be undone, and why
+  something is unavailable.
+- **Quiet:** one accent colour, tone steps instead of boxes, and one side
+  menu that belongs to what's open.
+- **"Wow" is speed and calm:** instant response, full keyboard use, a page
+  that never jumps while it loads. Never an effect for its own sake.
+- **Two signature elements:** IBM Plex type, and the **reconciliation
+  path**: where a resource is on its way from saved to serving, drawn as a
+  line of stages taken from its real Conditions.
+
+## Density
+
+- **One main action** per page, at most two more beside it, the rest under
+  `More`, deleting last (`Actions`).
+- A long list is counted and grouped before it's listed: "13 builds", not
+  13 IDs.
+- **Expand once:** never an `Expand` inside another.
+- A dialog asks; a side panel is a quick look; anything someone works in is
+  a page.
 
 ## Tokens (`src/styles/tokens.css`)
 
 | Group | Tokens | Notes |
 |---|---|---|
-| Type | `--font-sans` (IBM Plex Sans), `--font-mono` (IBM Plex Mono); `--text-xs` 12 · `--text-sm` 13 · `--text-md` 14 (body) · `--text-lg` 15 (section titles) · `--text-xl` 22 (page title) | Five sizes, no more. Fonts are bundled; nothing loads from another origin. |
+| Type | `--font-sans` (IBM Plex Sans), `--font-mono` (IBM Plex Mono); `--text-xs` 13 · `--text-sm` 14 · `--text-md` 15 (body) · `--text-lg` 16 (section titles) · `--text-xl` 26 (page title) | Five sizes, no more, and `--text-figure` 46 for a page's one headline number. Fonts are bundled; nothing loads from another origin. |
 | Space | `--space-1` 4 … `--space-12` 48 | A 4 px grid. More space above a heading than below it. |
-| Radius | `--radius-sm` 4 (controls), `--radius-md` 6 (panels) | Two radii, by hierarchy. |
-| Surfaces | `--surface-page`, `--surface-raised`, `--surface-sunken` | Depth comes from a tone step, never a shadow. |
+| Radius | `--radius-sm` 8 (controls), `--radius-md` 12 (panels) | Two radii, by hierarchy. |
+| Surfaces | `--surface-page`, `--surface-raised`, `--surface-sunken`, `--surface-hover` | Depth comes from a tone step. `--shadow` is only for what floats over the page (a menu, a dialog), `--backdrop` for what's behind a dialog. |
 | Text | `--text`, `--text-muted` | Running text is always `--text`. |
-| Lines | `--border` (dividers), `--border-strong` (inputs, table header rule) | Lines appear in tables and form fields only. |
+| Lines | `--border` (dividers, buttons), `--border-strong` (inputs) | |
 | Accent | `--accent`, `--accent-hover`, `--accent-text`, `--focus`, `--selection` | The primary action, links, and focus. |
-| Rail | `--rail-bg`, `--rail-active`, `--rail-text`, `--rail-text-strong`, `--rail-muted` | |
-| Status | `--ok`, `--ok-mark`, `--progress`, `--warn-text`/`-bg`/`-border`, `--danger`/`-bg`/`-border`, `--unknown` | Each is always paired with an icon and a word. |
+| Menu | `--menu-bg`, `--menu-hover`, `--menu-active`, `--menu-text`, `--menu-text-strong` | |
+| Status | `--ok`, `--ok-mark`, `--progress`, `--warn-text`/`-bg`, `--danger`/`-bg`/`-text`, `--unknown` | Each is always paired with an icon and a word. |
+| Motion | `--quick` | 0.18 s. Only to confirm or orient: a panel sliding in, a message appearing. |
 | Charts | `--chart-series` | The one data hue (spec 023): the dataviz reference palette's slot 1, `#2a78d6` light and `#3987e5` dark, validated against `--surface-raised` in each theme. Never used for text; status colours are never used for data. |
 
 **Dark theme:** the same names, redefined under
@@ -44,7 +58,8 @@ documented below.
 
 **Contrast:** `node scripts/check-contrast.mjs` checks every
 text/surface pair in both themes, at 4.5:1 for text and 3:1 for UI
-boundaries and focus. It must pass before merging any token change.
+boundaries and focus, and that the two dark blocks agree. It must pass
+before merging any token change.
 
 ## Status vocabulary
 
@@ -98,7 +113,7 @@ review; "Start empty" is never preselected there.
 
 | Component | Purpose |
 |---|---|
-| `Shell` | The rail (Overview, Projects, Applications, Secrets, Volumes, Incidents, Approvals with how many wait for a decision, Costs, Platform, Packages, Settings), skip link, signed-in person, sign-out, the top bar with the alerts bell (firing counts by severity in words, linking to the Alerts page; spec 024), and the banner slot. |
+| `Shell` | The side menu (Overview, Projects, Applications, Secrets, Volumes, Incidents, Approvals with how many wait for a decision, Costs, Platform, Packages, Settings), skip link, signed-in person, sign-out, the top bar with the alerts bell (firing counts by severity in words, linking to the Alerts page; spec 024), and the banner slot. |
 | `Tabs` | Sections of one page as links (`?tab=`), the current one marked `aria-current="page"`, so a tab can be bookmarked and opened in a new tab. A tab with its own `to` is a sibling page instead (the settings pages: Notifications, AI). |
 | `PageHeader` | Breadcrumb, title, status, actions, and a meta line ("Updated 12 seconds ago"). |
 | `StatusText`, `ReadyStatus` | The status vocabulary above. |
@@ -111,7 +126,7 @@ review; "Start empty" is never preselected there.
 | `SelectField` | `TextField` for a fixed set of choices. |
 | `TextAreaField` | `TextField` for multi-line text: monospace (a JSON value) by default, or `prose` for what people write (comments, a postmortem). Show that text back in a `.text-block`, which keeps its line breaks; never as HTML. |
 | `SchemaForm` | Fields generated from a platform JSON Schema (spec 020): text, numbers, booleans and enums as fields, nested objects as fieldsets, anything else as JSON. Optional fields say so, and "Not set" leaves the platform's default. The server checks the values again. |
-| `ActionConfirm` | Asks before a change that isn't a delete (deploy, promote, roll back, install): what it does, the exact request, and the failure inline. `send` replaces how it's sent, for an edit that retries past a status change, or a body that mustn't be shown whole (a backup key's characters). |
+| `ActionConfirm` | A `Dialog` that asks before a change that isn't a delete (deploy, promote, roll back, install): what it does, the exact request, and the failure. With `inline` it's part of the page instead: for a form that's there without being asked for, such as "confirm it's saved" beside a key shown once, which a dialog would cover. `send` replaces how it's sent, for an edit that retries past a status change, or a body that mustn't be shown whole (a backup key's characters). |
 | `EnvironmentPipeline` | A Project's Environments in the order releases move through them, each a panel with its state, what runs there and its actions, and where it promotes to in words. |
 | `LogView` | Workload log lines as plain text in a scrolling box (`role="log"`), time and instance muted. While following it keeps the newest line in view unless the person scrolled up. |
 | `MetricChart` | One measured series over a time range (spec 023): a 2 px `--chart-series` line with a 10% wash, hairline grid, gaps in the samples left as gaps, the latest sample dotted. Request and limit are neutral reference lines on the same axis (the request dashed), named at the plot's right end. A line above states the latest, highest, request and limit. A crosshair tooltip follows the pointer, and the arrow keys, Home and End when it has focus; every sample is also in "Show as a table". No samples is said in words, never drawn. Never two y-axes: CPU and memory are two charts. |
@@ -120,12 +135,19 @@ review; "Start empty" is never preselected there.
 | `BudgetMeter` | A month's spend as one bar on a sunken track, against the budget amount as a solid neutral reference line and the forecast as a dashed one, each named at its line (spec 030). The same facts are written beneath it, "at least" when the data is partial. |
 | Trace waterfall | A trace's spans as table rows (spec 025): name indented by depth (classes `waterfall-depth-N`, never inline style), component, duration, and an SVG bar placed by start time in `--chart-series`, a failed span's in `--danger` with an "Error" status word. Choosing a span lists its attributes. |
 | `AvailabilityGate` | A feature that needs an optional package: the feature once ready, otherwise the section greyed out (sunken surface, muted text) with the package's state, why, and the package's name. Nothing is mocked in its place. |
-| `DeleteConfirm` | Asks before a delete (spec 019): what it removes (`BlastRadius`, walked from the graph for a cascade), a note when Secrets' values will be erased, and the DELETE request. The server records the delete as an Approval; the screen then opens it. |
+| `DeleteConfirm` | A `Dialog` that asks before a delete (spec 019): what goes with it, counted by kind and named, with every ID one click away; a note when secrets' values or files are erased; and the DELETE request. When other things or data go too, the name must be typed. The server records the delete as an Approval; the screen then opens it. |
+| `Dialog` | The browser's own modal dialog: focus stays inside, Escape closes it, and focus returns to what opened it. |
+| `Actions`, `More` | A page's action bar and its drop-down. Arrow keys, Home, End and Escape work; an action that can't be used stays listed with its reason; deleting is last and red. |
+| `WithPanel`, `SidePanel` | A quick look at one row beside its list, with previous, next, its full page and close (Escape). On a small screen it takes the list's place. The item is in the address (`?item=`). |
+| `Expand` | Detail that isn't needed at first, opened in place. |
+| `Segmented` | How the same thing is shown (Total, Per day), switched in place. Another page's worth of content is a menu entry, not this. |
+| `Initials` | Beside a name: a person round, an AI agent or Serendip square. Decoration only: the name is always written. |
+| `say`, `Toast` | "Saved", once, for four seconds. Never a problem: that stays on the page. |
 | `BlastRadius` | What an action removes: kind, name and ID, the target first. Used before a delete and on an approval. |
 | `Guarded` | An action the caller may take, or the same action disabled with the reason beneath (spec 017). Disabled while the caller's permissions are still loading, never offered on a guess. |
 | `Banner`, `Notice` | Page-wide and inline notices (warn or danger). |
-| `EmptyState`, `LoadingState`, `ErrorState` | Every screen's non-happy states. `ErrorState` shows the request ID. |
-| `Icon` | Eight Lucide stroke icons, inline SVG, `aria-hidden`. |
+| `EmptyState`, `LoadingState`, `ErrorState` | Every screen's non-happy states. `LoadingState` is still, empty rows that keep the page's place, and says what loads to screen readers. `ErrorState` shows the request ID. |
+| `Icon` | One set of stroke icons (Lucide, and the menus' own on the same grid), inline SVG, `aria-hidden`. |
 | `SetupFrame` | The setup wizard's page (spec 033): no rail, since nobody is signed in yet, the steps as a list with the current one marked `aria-current="step"`, and a title. Used only by the wizard (`/setup`, loaded on demand); Finish setting up is an ordinary page in the `Shell`. |
 
 ## Writing
@@ -164,10 +186,11 @@ review; "Start empty" is never preselected there.
   decides every request.
 - **Monospace for real data only:** image references, IDs, condition
   reasons, API text.
-- **Motion:** only the progress spinner, and none under
-  `prefers-reduced-motion`.
+- **Motion:** the progress spinner, and `--quick` for a panel or a message
+  appearing. None under `prefers-reduced-motion`.
 - **Keyboard:** every action is reachable and visibly focused
   (`:focus-visible`), and a skip link leads to `#main`.
 - **Filters** (spec 023) sit in one row above what they scope (`form-row`): Environment, then time range presets.
-- **Layout:** works from 390 px wide. The rail becomes a top bar under
-  720 px, and wide tables scroll inside their own box.
+- **Layout:** works from 390 px wide. The menu becomes a top bar under
+  720 px, controls are at least 44 px high there, and wide tables scroll
+  inside their own box.

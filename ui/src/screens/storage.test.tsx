@@ -177,7 +177,7 @@ describe("volumes on the Component's pages", () => {
     mockFetch({ ...routes, "/v1/graph/Component/c1/dependents": [{ Kind: "Deployment", ID: "d1" }, { Kind: "Volume", ID: "v1" }] });
     open("/applications/app1/components/c1");
     fireEvent.click(await enabled("Delete component"));
-    const panel = await screen.findByRole("group", { name: "Confirm deleting web" });
+    const panel = await screen.findByRole("dialog", { name: /^Delete [\w ]+ web\?$/ });
     expect(await within(panel).findByText("web-data")).toBeTruthy();
     expect(within(panel).getByText(/The volume's files are erased/)).toBeTruthy();
   });
@@ -226,7 +226,7 @@ describe("one volume", () => {
     expect(await screen.findByText(/It isn't a limit/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Delete volume" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(await enabled("Back up now"));
-    const panel = await screen.findByRole("group", { name: "Back up now" });
+    const panel = await screen.findByRole("dialog", { name: "Back up now" });
     const go = within(panel).getByRole("button", { name: "Back up now" }) as HTMLButtonElement;
     await waitFor(() => expect((within(panel).getByLabelText("Backup vault") as HTMLSelectElement).value).toBe("b1"));
     expect(go.disabled).toBe(true);
@@ -309,7 +309,7 @@ describe("one backup", () => {
     expect(await screen.findByText(/has this volume in development already/)).toBeTruthy();
     choose("Environment", "e2");
     expect(await screen.findByText(/isn't deployed to staging, so the restore waits until it is/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("group", { name: "Restore to a new volume" })).getByRole("button", { name: "Restore to a new volume" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Restore to a new volume" })).getByRole("button", { name: "Restore to a new volume" }));
     await waitFor(() => expect(sent("POST")).toEqual({ url: "/v1/recoverypoints/r1/restore", body: { component: "c1", environment: "e2", name: "data" } }));
     await waitFor(() => expect(window.location.pathname).toBe("/volumes/v3"));
   });
@@ -392,6 +392,8 @@ describe("backup vaults", () => {
     fireEvent.click(await enabled("Create encryption key"));
     fireEvent.click(await screen.findByRole("button", { name: "Show the key" }));
     expect(await screen.findByText(key)).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Confirm the key is saved" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull(); // it would cover the key
     choose("The key's last characters", "FGH-IJKL");
     expect(document.body.textContent!.split("FGH-IJKL")).toHaveLength(2); // only in the key itself
     fireEvent.click(await enabled("Confirm it's saved"));

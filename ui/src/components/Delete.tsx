@@ -2,7 +2,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { apiDelete, apiFetch, ApiError, isShown, type NetworkError } from "../api/client";
 import type { ApprovalRef, GraphRef, Metadata } from "../api/types";
 import { ApiEquivalent } from "./ApiEquivalent";
+import { Dialog } from "./Dialog";
+import { TextField } from "./Field";
 import { versionConflict } from "./RequestError";
+import { Expand } from "./Small";
 import { Notice } from "./States";
 
 // Deleting goes through Approvals (constitution 5, spec 019): every delete
@@ -13,6 +16,7 @@ import { Notice } from "./States";
 /** The API path segment of each kind the console can name. */
 const kindPaths: Record<string, string> = {
   Application: "applications",
+  Environment: "environments",
   Component: "components",
   Secret: "secrets",
   Volume: "volumes",
@@ -56,6 +60,36 @@ export function BlastRadius({ refs, caption }: { refs: ApprovalRef[]; caption: s
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** "BackupPolicy", 2 is "2 backup policies". */
+export function countOf(kind: string, n: number): string {
+  const word = kind.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").toLowerCase();
+  return `${n} ${n === 1 ? word : word.endsWith("y") ? `${word.slice(0, -1)}ies` : `${word}s`}`;
+}
+
+/** What goes, by kind, in the order it was found: "2 environments: dev, prod". The whole list, with IDs, is one click away. */
+function RemovedSummary({ refs, caption }: { refs: ApprovalRef[]; caption: string }) {
+  const kinds = new Map<string, ApprovalRef[]>();
+  for (const r of refs) kinds.set(r.kind, [...(kinds.get(r.kind) ?? []), r]);
+  return (
+    <>
+      <ul className="plain-list" aria-label={caption}>
+        {[...kinds].map(([kind, all]) => {
+          const names = all.flatMap((r) => r.name ?? []);
+          return (
+            <li key={kind}>
+              <strong>{countOf(kind, all.length)}</strong>
+              {names.length > 0 && `: ${names.slice(0, 5).join(", ")}${all.length > 5 || names.length < all.length ? " and more" : ""}`}
+            </li>
+          );
+        })}
+      </ul>
+      <Expand title={`All ${refs.length}, with IDs`}>
+        <BlastRadius refs={refs} caption={`${caption}, with IDs`} />
+      </Expand>
+    </>
   );
 }
 
@@ -136,6 +170,12 @@ export function DeleteConfirm({
   const path = fixedPath ?? resourcePath(target.kind, target.id) + (cascade ? "?cascade=true" : "");
   const secrets = (removed.refs ?? []).filter((r) => r.kind === "Secret").length;
   const volumes = (removed.refs ?? []).filter((r) => r.kind === "Volume").length;
+  // The more it takes with it, the more it asks (spec 035 item 35): the
+  // name, when other things or data go too.
+  const [typed, setTyped] = useState("");
+  const name = target.name ?? target.id;
+  const others = (removed.refs ?? []).filter((r) => r.kind !== target.kind || r.id !== target.id);
+  const mustType = others.length > 0 || volumes > 0;
 
   async function remove() {
     setBusy(true);
@@ -149,12 +189,8 @@ export function DeleteConfirm({
   }
 
   return (
-    <div className="panel" role="group" aria-label={`Confirm deleting ${target.name ?? target.id}`}>
-      <p>
-        Delete {noun} {target.name ?? target.id}?{" "}
-        {cascade ? "It goes, together with everything it owns, listed below." : "This removes it from Serendip."} The delete is recorded as an
-        approval, decided by your roles, and can't be undone.
-      </p>
+    <Dialog title={`Delete ${noun} ${name}?`} onClose={onCancel} busy={busy}>
+      <p>{others.length > 0 ? "This goes with it, and can't be undone:" : "This can't be undone."}</p>
       {removed.error ? (
         <Notice tone="danger">
           <p>What this would remove couldn't be listed: {removed.error.message}</p>
@@ -164,34 +200,32 @@ export function DeleteConfirm({
           Listing what this removes…
         </p>
       ) : (
-        <BlastRadius refs={removed.refs} caption={`What deleting ${target.name ?? target.id} removes`} />
+        others.length > 0 && <RemovedSummary refs={others} caption={`What goes with ${name}`} />
       )}
       {secrets > 0 && (
-        <p className="field-hint">
-          {secrets === 1 ? "The Secret's value is" : `All ${secrets} Secrets' values are`} erased from the secrets store shortly after the delete.
-          The approval shows when that's done.
-        </p>
+        <p className="field-hint">{secrets === 1 ? "The secret's value is" : `All ${secrets} secrets' values are`} erased too, shortly after.</p>
       )}
       {volumes > 0 && (
         <Notice>
           <p>
-            {volumes === 1 ? "The volume's files are" : `The files of all ${volumes} volumes are`} erased from the machine's disk. Backups already in a vault stay there, but
-            {target.kind === "Project" ? " Serendip forgets them with the project." : " files written since the last one are lost."}
+            {volumes === 1 ? "The volume's files are" : `The files of all ${volumes} volumes are`} erased from disk.{" "}
+            {target.kind === "Project" ? "Backups stay in their vault, but Serendip forgets them." : "Backups in a vault stay; anything newer is lost."}
           </p>
         </Notice>
       )}
       {note && <p className="field-hint">{note}</p>}
       {failure && <DeleteFailure error={failure} />}
+      {removed.refs && mustType && <TextField id="confirm-name" label={`Type ${name} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} disabled={busy} />}
+      <ApiEquivalent request={{ method: "DELETE", path }} />
       <div className="form-actions">
-        <button type="button" className="button button--primary" onClick={remove} disabled={busy || !removed.refs}>
-          {busy ? "Deleting…" : `Delete ${noun}`}
-        </button>
         <button type="button" className="button" onClick={onCancel} disabled={busy}>
           Cancel
         </button>
+        <button type="button" className="button button--danger" onClick={remove} disabled={busy || !removed.refs || (mustType && typed.trim() !== name)}>
+          {busy ? "Deleting…" : `Delete ${noun}`}
+        </button>
       </div>
-      <ApiEquivalent request={{ method: "DELETE", path }} />
-    </div>
+    </Dialog>
   );
 }
 

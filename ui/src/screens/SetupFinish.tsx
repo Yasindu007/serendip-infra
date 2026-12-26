@@ -148,6 +148,7 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
             )}
             {!p && editing && (
               <PolicyForm
+                inline
                 policy={undefined}
                 vaults={vaults.data}
                 points={points.data ?? []}

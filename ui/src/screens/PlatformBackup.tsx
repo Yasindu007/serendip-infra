@@ -240,7 +240,7 @@ function OutageNote({ points }: { points: PlatformRecoveryPoint[] }) {
   );
 }
 
-export function PolicyForm({ policy, vaults, points, onDone, onCancel }: { policy: PlatformBackupPolicy | undefined; vaults: BackupVault[] | undefined; points: PlatformRecoveryPoint[]; onDone: () => void; onCancel: () => void }) {
+export function PolicyForm({ policy, vaults, points, inline = false, onDone, onCancel }: { policy: PlatformBackupPolicy | undefined; vaults: BackupVault[] | undefined; points: PlatformRecoveryPoint[]; inline?: boolean; onDone: () => void; onCancel: () => void }) {
   // What the form opened: a scheduled run meanwhile changes only the status.
   const [opened] = useState(policy);
   const was = opened?.spec;
@@ -271,6 +271,7 @@ export function PolicyForm({ policy, vaults, points, onDone, onCancel }: { polic
       label={opened ? "Change the platform backup schedule" : "Set up platform backups"}
       request={{ method: "PUT", path: policyPath, body }}
       confirm="Save schedule"
+      inline={inline}
       busyLabel="Saving…"
       refusals
       disabled={!vault || Boolean(keepError || zoneError || atError)}
@@ -422,6 +423,7 @@ export function KitSection({ policy, state, access, now, onChanged }: { policy: 
         <Guarded allowed={access.can(pba.confirmKit)} label="Confirm it's saved" reason={ownerOnly}>
           <ActionConfirm<PlatformBackupPolicy>
             label="Confirm the kit is saved"
+            inline
             request={{ method: "POST", path: confirmPath, body: { lastCharacters: "(what you typed)" } }}
             send={() => apiFetch<PlatformBackupPolicy>("POST", confirmPath, { lastCharacters: last.trim() })}
             confirm="Confirm it's saved"

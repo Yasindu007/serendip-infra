@@ -164,6 +164,7 @@ export function NewVault() {
       </p>
       <ActionConfirm<BackupVault>
         label="New backup vault"
+        inline
         request={request}
         confirm="Create backup vault"
         busyLabel="Creating…"
@@ -536,6 +537,7 @@ function VaultKey({ vault, canCreate, canConfirm, onChanged }: { vault: BackupVa
         <Guarded allowed={canConfirm} label="Confirm it's saved" reason={who}>
           <ActionConfirm<BackupVault>
             label="Confirm the key is saved"
+            inline
             request={{ method: "POST", path: confirmPath, body: { lastCharacters: "(what you typed)" } }}
             send={() => apiFetch<BackupVault>("POST", confirmPath, { lastCharacters: last.trim() })}
             confirm="Confirm it's saved"

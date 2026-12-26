@@ -148,6 +148,9 @@ describe("Serendip's own backup", () => {
     expect(within(shown).getByText(/check: ABCD-EFGH/)).toBeTruthy();
     // The kit is never in the "same request" box.
     for (const box of document.querySelectorAll(".api-eq")) expect(box.textContent).not.toContain("ABCD-EFGH");
+    // Beside the kit, never a dialog over it: it's shown only once.
+    expect(screen.getByRole("group", { name: "Confirm the kit is saved" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.change(screen.getByLabelText("The kit's last characters"), { target: { value: "ABCD-EFGH" } });
     fireEvent.click(await enabled("Confirm it's saved"));
     await waitFor(() => expect(sent("POST")).toEqual({ url: "/v1/platformbackup/policy/confirmkit", body: { lastCharacters: "ABCD-EFGH" } }));
