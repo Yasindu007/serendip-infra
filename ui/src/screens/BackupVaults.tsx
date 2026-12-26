@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { apiFetch, apiList } from "../api/client";
+import { apiFetch, apiList, isShown, type ApiError, type NetworkError } from "../api/client";
 import type { BackupKeyCreated, BackupVault, BackupVaultSpec, Project, RecoveryPoint, Secret } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
@@ -412,7 +412,7 @@ function VaultContents({ vault, canSearch, onChanged }: { vault: BackupVault; ca
 }
 
 function SearchButtons({ path, allowed, again, canAdd, onAdd, onAsked }: { path: string; allowed: boolean | undefined; again: boolean; canAdd: boolean; onAdd: () => void; onAsked: () => void }) {
-  const [error, setError] = useState<Error>();
+  const [error, setError] = useState<ApiError | NetworkError>();
   const [sending, setSending] = useState(false);
   const label = again ? "Look again" : "Look for backups";
   async function look() {
@@ -422,7 +422,7 @@ function SearchButtons({ path, allowed, again, canAdd, onAdd, onAsked }: { path:
       await apiFetch<BackupVault>("POST", path, {});
       onAsked();
     } catch (e) {
-      setError(e as Error);
+      if (isShown(e)) setError(e);
     } finally {
       setSending(false);
     }

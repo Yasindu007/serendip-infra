@@ -1,7 +1,9 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { apiFetch, apiList, apiPage, isShown, onSessionEnded, signOut, type ApiError, type NetworkError } from "./api/client";
 import type { AlertSummary, Approval, NodeResource, RestoreReview, SessionInfo } from "./api/types";
+import { connectionLost, onConnection } from "./api/connection";
 import type { CertificatesView } from "./api/https";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { RequestError } from "./components/RequestError";
 import { Shell } from "./components/Shell";
 import { Banner, LoadingState } from "./components/States";
@@ -93,9 +95,11 @@ export function App() {
   if (setup === undefined) return <LoadingState what="Serendip" />;
   if (setup && wizardState(setup.state)) {
     return (
-      <Suspense fallback={<LoadingState what="the setup" />}>
-        <SetupWizard initial={setup} />
-      </Suspense>
+      <ErrorBoundary at="setup">
+        <Suspense fallback={<LoadingState what="the setup" />}>
+          <SetupWizard initial={setup} />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -120,9 +124,11 @@ export function App() {
 
   return (
     <SignedIn path={path} actor={session.info.actor} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
-      <Suspense fallback={<LoadingState what="the page" />}>
-        <Routes path={path} query={query} />
-      </Suspense>
+      <ErrorBoundary at={path}>
+        <Suspense fallback={<LoadingState what="the page" />}>
+          <Routes path={path} query={query} />
+        </Suspense>
+      </ErrorBoundary>
     </SignedIn>
   );
 }
@@ -144,8 +150,10 @@ function SignedIn({ path, actor, onSignOut, unfinished, children }: { path: stri
   // it lasts. Anyone who can't read the certificates gets nothing here.
   const certs = usePoll((s) => apiFetch<CertificatesView>("GET", "/v1/platform/certificates", undefined, s).catch(() => null), 60_000, "certificates");
   const trouble = certificateTrouble(certs.data);
+  const lost = useSyncExternalStore(onConnection, connectionLost);
   const banner = (
     <>
+      {lost && <Banner tone="danger">Can't reach Serendip. This is the last known data; trying again.</Banner>}
       {trouble && path !== "/settings/domain" && (
         <Banner tone={trouble.worst === "expiring" ? "warn" : "danger"}>
           {troubleSentence(trouble)} <Link to="/settings/domain">Domain and certificates</Link>

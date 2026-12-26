@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { forgetShared } from "../api/shared";
 import { bellCounts, bellLabel, conditionText, formatValue, ruleStateWords, silenceUntil } from "../lib/alerts";
 import type { AlertRule } from "../api/types";
 
@@ -267,6 +268,7 @@ describe("settings › notifications", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New channel" }));
     expect(await screen.findByText("Allowances (Owners only)")).toBeTruthy();
     cleanup();
+    forgetShared(); // someone else signs in, on a newly loaded page
 
     mockFetch(routes, contributor);
     render(<App />);

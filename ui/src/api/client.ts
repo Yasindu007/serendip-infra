@@ -2,6 +2,8 @@
 // fetches to /v1 with the session cookie and the CSRF header. No token ever
 // passes through here; the browser holds only the HttpOnly cookie. The one
 // exception is spec 033's setup code, before anyone can sign in (setupFetch).
+import { setConnectionLost } from "./connection";
+import { forgetShared, sharedRequest } from "./shared";
 import type { FieldError, Problem } from "./types";
 
 const TIMEOUT_MS = 15_000;
@@ -27,7 +29,14 @@ export class ApiError extends Error {
 }
 
 /** Thrown when the network or the timeout, not the server, failed. */
-export class NetworkError extends Error {}
+export class NetworkError extends Error {
+  /** The request never got through, as opposed to an answer that took too long. */
+  readonly unreachable: boolean;
+  constructor(message: string, unreachable = false) {
+    super(message);
+    this.unreachable = unreachable;
+  }
+}
 
 type SessionEndedListener = () => void;
 const sessionEnded = new Set<SessionEndedListener>();
@@ -69,8 +78,24 @@ export async function setupFetch<T>(method: "GET" | "POST", path: string, code: 
   return (await res.json()) as T;
 }
 
-/** Sends one request; a non-2xx answer becomes an ApiError. */
-async function request(
+/** Sends one request, or shares a poll's (shared.ts); a non-2xx answer becomes an ApiError. */
+async function request(...args: Parameters<typeof send>): Promise<Response> {
+  const [method, path, , signal, stream] = args;
+  if (method === "GET") {
+    const shared = stream ? undefined : sharedRequest(path, signal, (own) => send(method, path, undefined, own, false, args[5], args[6]));
+    return await (shared ?? send(...args));
+  }
+  // Whatever was read before a write may no longer be true, and so may
+  // anything read while it ran.
+  forgetShared();
+  try {
+    return await send(...args);
+  } finally {
+    forgetShared();
+  }
+}
+
+async function send(
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
@@ -103,8 +128,10 @@ async function request(
     clearTimeout(id);
     if (signal?.aborted) throw err; // the caller cancelled: not an error to show
     if (timeout.aborted) throw new NetworkError(`Serendip didn't answer within ${Math.round(timeoutMs / 1000)} seconds.`);
-    throw new NetworkError("Can't reach Serendip.");
+    setConnectionLost(true);
+    throw new NetworkError("Can't reach Serendip.", true);
   }
+  setConnectionLost(false);
   clearTimeout(id);
 
   if (res.ok) return res;
@@ -115,7 +142,10 @@ async function request(
   } catch {
     // Not problem+json: fall back to the status line.
   }
-  if (res.status === 401 && !("Authorization" in extra)) sessionEnded.forEach((fn) => fn());
+  if (res.status === 401 && !("Authorization" in extra)) {
+    forgetShared();
+    sessionEnded.forEach((fn) => fn());
+  }
   const retry = Number(res.headers.get("Retry-After"));
   throw new ApiError(
     res.status,

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../api/client";
+import { share } from "../api/shared";
 import type { DirectoryItem, DirectoryView, GroupsView, KnownPrincipal, PrincipalRef, PrincipalType, RoleAssignment, RoleDefinition, Scope } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { SelectField, TextField } from "../components/Field";
@@ -48,6 +49,7 @@ function useDirectory(type: PrincipalType | undefined, query: string): Directory
       return;
     }
     const ctl = new AbortController();
+    share(ctl.signal, 2_000); // two pickers on one page ask the same
     const timer = setTimeout(() => {
       apiFetch<DirectoryView>("GET", `/v1/authorization/directory?type=${type}&q=${encodeURIComponent(query.trim().slice(0, 100))}`, undefined, ctl.signal)
         .then((v) => setView(Array.isArray(v?.items) ? v : undefined))

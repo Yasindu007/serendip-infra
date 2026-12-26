@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { forgetShared } from "../api/shared";
 
 // Spec 036 T013: a Deployment's identity and secret files on its configure
 // form and stage view, the Component's secret files, the Workload
@@ -332,6 +333,7 @@ describe("the Secret page", () => {
     const { unmount } = render(<App />);
     expect(await screen.findByText("the observability package isn't installed")).toBeTruthy();
     unmount();
+    forgetShared(); // someone else signs in, on a newly loaded page
 
     mockFetch(routes, undefined, { "Secret/s1": [{ actions: ["serendip/secrets/read"] }] });
     render(<App />);

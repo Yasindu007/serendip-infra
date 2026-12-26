@@ -78,6 +78,19 @@ existing screen wears it already.
   leave stops it; a missing chunk reloads once and never loops; a crash keeps the
   menu (criterion 29, with T010 and T011).
 
+**Done as** (2026-12-26): keys named places, not requests (`/v1/nodes` had four),
+so sharing sits below them, in `api/shared.ts`, by path.
+- A poll joins a request already on its way, or takes an answer at most half its
+  interval old; "Updated … ago" gives that answer's real age. Any write, a
+  refresh and coming back to the tab ask the server again. Forms never share.
+- Over all 59 pages on the dev server: 274 requests became 216 or fewer, and 25
+  repeats none.
+- `ErrorBoundary` keeps the menu. A missing part reloads only when the server
+  has another build, once for each build; offline it says so and keeps the page.
+- Connection lost: one banner, the last known data stays, and every poll catches
+  up as soon as one gets through.
+- 14 new tests, 534 in all. First load 174.9 of 176 KiB.
+
 ### T004: New addresses, with the old ones kept
 
 - **Do:** plan decision 1: the address table, the environment kept by links, old
