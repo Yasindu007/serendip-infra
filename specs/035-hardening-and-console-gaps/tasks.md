@@ -110,7 +110,7 @@ chain in `App.tsx`; `lib/menus.ts` comes with the frame in T005.
   another Project's application or another application's component.
 - Every link keeps `?env=` inside its Project, in the address itself.
 - `/applications` and `/platform` stay until T011 and T016 replace them.
-- A test opens all 61 addresses of T001's list; on the dev server each opens the
+- A test opens all 65 addresses of T001's list; on the dev server each opens the
   page it did before, by title.
 - Areas load on demand and early on hover or focus: the first load fell from
   174.9 to 91.9 KiB.
@@ -125,6 +125,22 @@ chain in `App.tsx`; `lib/menus.ts` comes with the frame in T005.
 - **Verify:** menu order tests (criterion 22); the environment survives moving
   around and a shared link; a page the switch doesn't change says so
   (criterion 24); the console checks.
+
+**Done as** (2026-12-26): the menus are data in `lib/menus.ts`, and the frame
+shows an entry only once its page exists, so Activity, Terminal and the rest
+appear with their tasks.
+- The environment is part of the address. A page that doesn't follow it says
+  "This page covers all environments" under its name; each area's task marks its
+  entries as following it (`follows`) when it does.
+- Moving to another Project keeps the page and drops the environment.
+- Ctrl+K lists only what the caller can read, and never opens over a question.
+- Lists across all Projects (applications, secrets, volumes) left the menu and
+  are reached with Ctrl+K until their tasks replace them.
+- The single-node warning shows on Home only; Nodes says it in full.
+- On a phone the menu takes the focus, and Escape or a tap beside it closes it.
+- On the dev server all 65 addresses open without page errors or sideways
+  scrolling. One request is repeated on purpose: the configure form reads the
+  Application fresh before editing. First load 94.4 KiB.
 
 ### T006: A Project's overview in one request [P]
 

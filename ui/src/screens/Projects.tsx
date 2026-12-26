@@ -11,7 +11,6 @@ import { EmptyState, LoadingState } from "../components/States";
 import { ReadyStatus } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
 import { useNow, usePoll, type Poll } from "../hooks/usePoll";
-import { Tabs } from "../components/Tabs";
 import { accessPath, action } from "../lib/permissions";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
@@ -210,16 +209,6 @@ export function ProjectDetail({ id, tab = "overview" }: { id: string; tab?: stri
         />
       )}
 
-      <Tabs
-        label="Project sections"
-        base={`/projects/${encodeURIComponent(id)}`}
-        current={tab === "costs" || tab === "insights" ? tab : "overview"}
-        tabs={[
-          { id: "overview", label: "Overview" },
-          { id: "costs", label: "Costs" },
-          { id: "insights", label: "Insights" },
-        ]}
-      />
       {tab === "costs" ? (
         <Suspense fallback={<LoadingState what="costs" />}>
           <ProjectCosts id={id} />

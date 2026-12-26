@@ -1,0 +1,89 @@
+// One menu per kind of resource (spec 035 items 29 and 30), as data: the
+// same order everywhere, Overview, Activity and Access control first, then
+// what belongs to it, then what watches it, then settings. The frame draws
+// it, and shows an entry once its page exists.
+import type { IconName } from "../components/Icon";
+import { applicationPath, componentPath, projectPath, type Place } from "./addresses";
+
+export type MenuKind = "platform" | "project" | "application" | "component" | "node" | "secret";
+
+export interface Entry {
+  label: string;
+  icon: IconName;
+  /** An address for the platform's menu; for a resource, what comes after its own. */
+  to: string;
+  /** The page shows only the environment chosen in the switch. Without it the page covers all of them, and says so. */
+  follows?: true;
+}
+
+const start: Entry[] = [
+  { label: "Overview", icon: "overview", to: "" },
+  { label: "Activity", icon: "activity", to: "activity" },
+  { label: "Access control", icon: "person", to: "access" },
+];
+const secrets: Entry = { label: "Secrets", icon: "secret", to: "secrets" };
+const volumes: Entry = { label: "Volumes", icon: "disk", to: "volumes" };
+const alerts: Entry = { label: "Alerts", icon: "bell", to: "alerts" };
+const incidents: Entry = { label: "Incidents", icon: "alert", to: "incidents" };
+const delivery: Entry = { label: "Delivery", icon: "delivery", to: "delivery" };
+const costs: Entry = { label: "Costs", icon: "cost", to: "costs" };
+const settings: Entry = { label: "Settings", icon: "settings", to: "settings" };
+
+export const menus: Record<MenuKind, Entry[][]> = {
+  platform: [
+    [
+      { label: "Home", icon: "home", to: "/" },
+      { label: "Projects", icon: "overview", to: "/projects" },
+    ],
+    [
+      { label: "Alerts", icon: "bell", to: "/alerts" },
+      { label: "Incidents", icon: "alert", to: "/incidents" },
+      { label: "Approvals", icon: "approve", to: "/approvals" },
+      { label: "Activity", icon: "activity", to: "/activity" },
+    ],
+    [
+      { label: "Nodes", icon: "node", to: "/nodes" },
+      { label: "Packages", icon: "app", to: "/packages" },
+      { label: "Backup", icon: "disk", to: "/backup" },
+      { label: "Costs", icon: "cost", to: "/costs" },
+      { label: "Templates", icon: "template", to: "/templates" },
+    ],
+    [{ label: "Settings", icon: "settings", to: "/settings/notifications" }],
+  ],
+  project: [
+    [start[0]!, start[1]!, { ...start[2]!, follows: true }],
+    [{ label: "Applications", icon: "app", to: "applications" }, secrets, volumes],
+    [alerts, incidents, delivery, costs],
+    [settings],
+  ],
+  application: [start, [{ label: "Topology", icon: "network", to: "topology" }, secrets], [alerts, incidents, delivery, costs], [settings]],
+  component: [
+    start,
+    [
+      { label: "Deployments", icon: "delivery", to: "deployments" },
+      { label: "Builds", icon: "build", to: "builds" },
+      { label: "Configuration", icon: "list", to: "configuration" },
+      secrets,
+      volumes,
+    ],
+    [{ label: "Logs", icon: "list", to: "logs" }, { label: "Metrics", icon: "chart", to: "metrics" }, { label: "Traces", icon: "activity", to: "traces" }, { label: "Network", icon: "network", to: "network" }, alerts, costs],
+    [{ label: "Terminal", icon: "terminal", to: "terminal" }, settings],
+  ],
+  node: [start.slice(0, 2), [volumes], [alerts], [settings]],
+  secret: [start, [{ label: "Used by", icon: "app", to: "uses" }], [{ label: "Reads", icon: "list", to: "reads" }], [settings]],
+};
+
+export const kindOf = (p: Place): "project" | "application" | "component" => (p.component ? "component" : p.application ? "application" : "project");
+
+/** An entry's address. */
+export function entryPath(e: Entry, p: Place | undefined): string {
+  if (!p) return e.to;
+  if (p.component) return componentPath(p.project, p.application!, p.component, e.to);
+  return p.application ? applicationPath(p.project, p.application, e.to) : projectPath(p.project, e.to);
+}
+
+/** Whether path is entry's page, or one below it. */
+export function isCurrent(e: Entry, path: string, p: Place | undefined): boolean {
+  if (p) return (p.section.split("/")[0] ?? "") === e.to;
+  return e.to === "/" ? path === "/" : path.split("/")[1] === e.to.split("/")[1];
+}

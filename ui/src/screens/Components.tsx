@@ -32,6 +32,7 @@ import { defaultSecretFilesPath } from "../lib/secretFiles";
 import { Link, navigate } from "../lib/router";
 import { componentStages, exposedPorts } from "../lib/stages";
 import { FormFailure } from "../components/RequestError";
+import { placeOf } from "../lib/addresses";
 import { UpdatedLine } from "./common";
 
 const appPath = (id: string) => `/applications/${encodeURIComponent(id)}`;
@@ -113,7 +114,8 @@ export function ComponentDetail({ appId, id, tab = "overview" }: { appId: string
         />
       )}
 
-      <Tabs label="Component sections" base={compPath(appId, id)} current={tabs.some((t) => t.id === tab) ? tab : "overview"} tabs={tabs} />
+      {/* Inside a Project the menu has these. */}
+      {!placeOf(window.location.pathname) && <Tabs label="Component sections" base={compPath(appId, id)} current={tabs.some((t) => t.id === tab) ? tab : "overview"} tabs={tabs} />}
 
       {tab === "deploy" && app.data && <DeployTab app={app.data} comp={c} />}
       {tab === "runtime" && app.data && <RuntimeTab app={app.data} comp={c} />}

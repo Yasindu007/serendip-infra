@@ -221,14 +221,14 @@ describe("Paused after a restore", () => {
     mockFetch({ "/v1/platform/restore": review() });
     open("/projects");
     const link = await screen.findByRole("link", { name: "Review the restore" });
-    expect(link.closest(".banner")?.textContent).toContain("is paused");
+    expect(link.closest(".banner")?.textContent).toContain("Paused after a restore");
   });
 
   it("shows no banner on an install that wasn't restored", async () => {
     mockFetch({});
     open("/projects");
     await waitFor(() => expect(calls.some((c) => c.url === "/v1/platform/restore")).toBe(true));
-    expect(screen.queryByText(/is paused/)).toBeNull();
+    expect(screen.queryByText(/Paused after a restore/)).toBeNull();
   });
 
   it("asks a choice for a volume without a backup, cancels an approval, and resumes on the review's version", async () => {

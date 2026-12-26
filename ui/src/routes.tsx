@@ -194,6 +194,9 @@ export function find(list: Route[], path: string): { route: Route; params: Param
 
 onPrefetch((path) => (find(routes, path) ?? find(withoutProject, path))?.route.area?.prefetch());
 
+/** Whether an address has a page: the menus show only what does. */
+export const opens = (to: string) => find(routes, to.split(/[?#]/, 1)[0]!) !== undefined;
+
 export function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   const here = withQuery(path, query);
   const now = modern(here, path);

@@ -197,7 +197,7 @@ describe("application log search", () => {
     expect(log.textContent).toContain("web web-7d9-abc");
     expect(screen.getByText(/2 components' logs aren't searched/)).toBeTruthy();
     expect(calls.find((u) => u.startsWith("/v1/applications/app1/logs/search?"))).toContain("environment=e1");
-    fireEvent.change(screen.getByLabelText("Environment"), { target: { value: "e2" } });
+    fireEvent.change(within(screen.getByRole("main")).getByLabelText("Environment"), { target: { value: "e2" } });
     expect(await screen.findByText("No log lines in this range.")).toBeTruthy();
     expect(screen.queryByText(/aren't searched/)).toBeNull();
   });

@@ -1,13 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
-/**
- * Dialog asks something before a change. It's the browser's own modal
- * dialog: focus stays inside, Escape closes it (unless busy), and focus
- * returns to what opened it.
- */
-export function Dialog({ title, onClose, busy = false, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const id = useId();
+/** Opens a dialog element over the page while it's mounted, and gives focus back after. */
+export function useModal(ref: RefObject<HTMLDialogElement | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el || el.open) return;
@@ -18,7 +12,18 @@ export function Dialog({ title, onClose, busy = false, children }: { title: stri
       if (typeof el.close === "function" && el.open) el.close();
       if (from instanceof HTMLElement && from.isConnected) from.focus();
     };
-  }, []);
+  }, [ref]);
+}
+
+/**
+ * Dialog asks something before a change. It's the browser's own modal
+ * dialog: focus stays inside, Escape closes it (unless busy), and focus
+ * returns to what opened it.
+ */
+export function Dialog({ title, onClose, busy = false, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useModal(ref);
   return (
     <dialog
       ref={ref}

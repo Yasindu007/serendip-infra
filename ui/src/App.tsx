@@ -13,7 +13,7 @@ import { platformRestorePath, resumedEvent } from "./lib/platformbackup";
 import { certificateTrouble, troubleSentence } from "./lib/certificateBanner";
 import { isMember } from "./lib/nodes";
 import { isSingleNode, topologySentence } from "./lib/topology";
-import { Routes } from "./routes";
+import { opens, Routes } from "./routes";
 import { SignIn } from "./screens/SignIn";
 import { lazyNamed } from "./lib/lazy";
 import type { SetupStateView } from "./api/setup";
@@ -92,7 +92,7 @@ export function App() {
   }
 
   return (
-    <SignedIn path={path} actor={session.info.actor} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
+    <SignedIn path={path} query={query} actor={session.info.actor} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
       <ErrorBoundary at={path}>
         <Suspense fallback={<LoadingState what="the page" />}>
           <Routes path={path} query={query} />
@@ -102,7 +102,7 @@ export function App() {
   );
 }
 
-function SignedIn({ path, actor, onSignOut, unfinished, children }: { path: string; actor: string; onSignOut: () => void; unfinished: boolean; children: React.ReactNode }) {
+function SignedIn({ path, query, actor, onSignOut, unfinished, children }: { path: string; query: URLSearchParams; actor: string; onSignOut: () => void; unfinished: boolean; children: React.ReactNode }) {
   const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 60_000, "topology");
   const members = Array.isArray(nodes.data) ? nodes.data.filter(isMember).length : undefined;
   // Paused after a restore (spec 038): said on every page until someone
@@ -130,16 +130,16 @@ function SignedIn({ path, actor, onSignOut, unfinished, children }: { path: stri
       )}
       {unfinished && path !== "/setup/finish" && (
         <Banner>
-          Serendip is installed, and setup isn't finished: the currency and Serendip's own backup are left. <Link to="/setup/finish">Finish setting up</Link>
+          Setup isn't finished: the currency and Serendip's own backup are left. <Link to="/setup/finish">Finish setting up</Link>
         </Banner>
       )}
       {paused && (
         <Banner>
-          Serendip was restored from a backup taken {new Date(paused.restore.backupAt).toLocaleString()} and is paused: it answers reads and changes nothing until an Owner of the platform reviews the
-          restore and resumes. <Link to={platformRestorePath}>Review the restore</Link>
+          Paused after a restore from {new Date(paused.restore.backupAt).toLocaleString()}. Nothing changes until an Owner resumes it.{" "}
+          <Link to={platformRestorePath}>Review the restore</Link>
         </Banner>
       )}
-      {members !== undefined && isSingleNode(members) && <Banner>{topologySentence(members)}</Banner>}
+      {path === "/" && members !== undefined && isSingleNode(members) && <Banner>{topologySentence(members)}</Banner>}
     </>
   );
   // Pending approvals the person can see, for the rail. A full page (100)
@@ -149,7 +149,7 @@ function SignedIn({ path, actor, onSignOut, unfinished, children }: { path: stri
   // The bell's firing counts, by severity (spec 024).
   const alerts = usePoll((s) => apiFetch<AlertSummary>("GET", "/v1/alerts/summary", undefined, s), 30_000, "bell");
   return (
-    <Shell path={path} actor={actor} onSignOut={onSignOut} banner={banner} waiting={waiting === "0" ? undefined : waiting} alerts={alerts.data}>
+    <Shell path={path} query={query} opens={opens} actor={actor} onSignOut={onSignOut} banner={banner} waiting={waiting === "0" ? undefined : waiting} alerts={alerts.data}>
       {children}
     </Shell>
   );

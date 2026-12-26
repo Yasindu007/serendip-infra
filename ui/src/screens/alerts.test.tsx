@@ -107,20 +107,27 @@ const channel = {
   secretSet: { botTokenSecretId: true },
 };
 
-describe("the bell", () => {
-  it("shows firing counts by severity in words and links to the Alerts page", async () => {
+describe("firing alerts in the frame", () => {
+  it("shows how many fire beside Alerts in the menu", async () => {
+    mockFetch({ ...base, "/v1/alerts/summary": { firing: { critical: 2, warning: 1 }, total: 3, unacknowledged: 3 } });
+    render(<App />);
+    const entry = await screen.findByRole("link", { name: "Alerts, 3 firing" });
+    expect(entry.textContent).toBe("Alerts3");
+    expect(entry.getAttribute("href")).toBe("/alerts");
+  });
+
+  it("shows them inside a Project too, by severity, where the menu is the Project's", async () => {
+    goTo("/projects/p1");
     mockFetch({ ...base, "/v1/alerts/summary": { firing: { critical: 2, warning: 1 }, total: 3, unacknowledged: 3 } });
     render(<App />);
     const bell = await screen.findByRole("link", { name: "Alerts: 2 critical, 1 warning firing" });
-    expect(bell.textContent).toBe("2 critical · 1 warning");
     expect(bell.getAttribute("href")).toBe("/alerts?state=firing");
   });
 
   it("says nothing is firing, never a zero count", async () => {
     mockFetch({ ...base, "/v1/alerts/summary": { firing: {}, total: 0, unacknowledged: 0 } });
     render(<App />);
-    const bell = await screen.findByRole("link", { name: "Alerts: No alerts firing" });
-    expect(bell.textContent).toBe("No alerts firing");
+    expect((await screen.findByRole("link", { name: "Alerts" })).textContent).toBe("Alerts");
   });
 });
 

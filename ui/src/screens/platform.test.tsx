@@ -109,7 +109,7 @@ describe("deploy tab", () => {
     expect(within(pipeline).getByText("1 variable")).toBeTruthy();
     // Production takes releases only by promotion; new ones enter at development.
     expect(within(pipeline).getByText("Nothing runs here yet. Promote a release from staging.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Deploy", current: "page" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Deployments", current: "page" })).toBeTruthy();
   });
 
   it("promotes with exactly the request it shows", async () => {
@@ -233,7 +233,7 @@ describe("runtime tab", () => {
     const log = await screen.findByRole("log", { name: "Log lines" });
     expect(within(log).getByText("<script>alert(1)</script>")).toBeTruthy();
     expect(document.querySelector("script")).toBeNull();
-    expect(screen.getByLabelText("Environment")).toBeTruthy();
+    expect(within(screen.getByRole("main")).getByLabelText("Environment")).toBeTruthy();
   });
 
   it("shows the newest events first, and the rest on request", async () => {
@@ -600,7 +600,6 @@ describe("platform and topology", () => {
     const rows = (await screen.findAllByRole("row")).map((r) => r.textContent);
     expect(rows).toContain("developmentstagingNot reported");
     expect(rows).toContain("productionNothing (last)Single instance");
-    expect(screen.getByRole("link", { name: "Platform", current: "page" })).toBeTruthy();
   });
 
   it("draws an Application's declared calls, with the same facts in a table", async () => {

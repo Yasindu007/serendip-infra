@@ -198,16 +198,13 @@ describe("volumes on the Component's pages", () => {
 });
 
 describe("the Volumes page", () => {
-  it("is in the rail, and keeps unattached volumes apart", async () => {
+  it("keeps unattached volumes apart", async () => {
     mockFetch(routes);
     open("/volumes");
     const used = await screen.findByRole("table", { name: "Volumes in use" });
     expect(within(used).getByRole("link", { name: "data" })).toBeTruthy();
     const un = screen.getByRole("table", { name: "Unattached volumes" });
     expect(within(un).getByRole("link", { name: "old" }).getAttribute("href")).toBe("/volumes/v2");
-    const rail = screen.getByRole("navigation", { name: "Primary" });
-    expect(within(rail).getByRole("link", { name: "Volumes" }).getAttribute("aria-current")).toBe("page");
-    expect(within(rail).queryByText(/not available yet/)).toBeNull();
   });
 
   it("lists backups, also of a volume that's gone", async () => {

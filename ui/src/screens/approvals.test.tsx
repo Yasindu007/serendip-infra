@@ -203,7 +203,7 @@ describe("approvals", () => {
     expect(waiting).toBeTruthy();
     expect(await screen.findByRole("link", { name: "Delete component web" })).toBeTruthy();
     expect(screen.getByText("retired")).toBeTruthy();
-    expect(await screen.findByRole("link", { name: "Approvals (1 waiting)" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Approvals, 1 waiting" })).toBeTruthy();
   });
 
   it("lets a person allowed the delete approve, with a comment, sending what it shows", async () => {

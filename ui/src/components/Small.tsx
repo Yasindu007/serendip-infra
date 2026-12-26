@@ -59,7 +59,7 @@ export function Toast() {
     return () => clearTimeout(id);
   }, [shown]);
   return (
-    <div role="status">
+    <div aria-live="polite" className="toasts">
       {shown && (
         <div className="toast" key={shown.n}>
           <Icon name="check" size={16} />

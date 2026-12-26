@@ -85,11 +85,11 @@ try {
     const done = [...reqs.values()].filter((r) => r.end), keys = [...reqs.values()].map((r) => r.key);
     const seen = await b.eval(`(() => { const vis = (e) => e.offsetParent !== null; const words = (s) => s.split(/\\s+/).filter((w) => /[A-Za-z]/.test(w)).length;
       const ps = [...document.querySelectorAll("main p, main li, main dd, main td, main figcaption, .banner")].filter((e) => vis(e) && !e.querySelector("p,li,table"));
-      return { title: document.querySelector("h1")?.innerText ?? "", words: words(document.querySelector("main")?.innerText ?? ""), long: ps.filter((e) => words(e.innerText) >= 20).length, height: document.documentElement.scrollHeight, sideways: document.documentElement.scrollWidth > innerWidth }; })()`);
+      return { title: document.querySelector("h1")?.innerText ?? "", words: words(document.querySelector("main")?.innerText ?? ""), long: ps.filter((e) => words(e.innerText) >= 20).length, height: Math.max(document.documentElement.scrollHeight, document.querySelector("main")?.scrollHeight ?? 0), sideways: document.documentElement.scrollWidth > innerWidth || (document.querySelector("main")?.scrollWidth ?? 0) > (document.querySelector("main")?.clientWidth ?? 0) }; })()`);
     rows.push({ page: raw, ...seen, requests: keys.length, repeated: keys.length - new Set(keys).size, repeats: keys.length > new Set(keys).size ? keys.filter((k, i) => keys.indexOf(k) !== i) : undefined, failures: done.some((r) => r.status >= 400) ? done.filter((r) => r.status >= 400).map((r) => `${r.status} ${r.key}`) : undefined, failed: done.filter((r) => r.status >= 400).length,
       dataMs: done.length ? Math.round((Math.max(...done.map((r) => r.end)) - Math.min(...done.map((r) => r.start))) * 1000) : 0, errors: errors.length ? errors : undefined, t0: undefined });
     if (opt.open) {
-      await b.eval(`[...document.querySelectorAll("main button")].find((x) => x.innerText.trim() === ${JSON.stringify(opt.open)} && !x.disabled)?.click()`);
+      await b.eval(`[...document.querySelectorAll("main button, .top button")].find((x) => (x.innerText.trim().replace(/\\s+/g, " ") || x.getAttribute("aria-label")) === ${JSON.stringify(opt.open)} && !x.disabled)?.click()`);
       await sleep(900);
     }
     if (opt.shots !== undefined) await b.shot(join(outDir, (raw.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "home") + ".png"));

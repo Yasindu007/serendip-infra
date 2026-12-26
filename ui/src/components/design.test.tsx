@@ -209,10 +209,10 @@ describe("small pieces", () => {
 
   it("says a thing once, then goes", () => {
     vi.useFakeTimers();
-    render(<Toast />);
+    const { container } = render(<Toast />);
     act(() => say("Saved"));
-    expect(screen.getByRole("status").textContent).toBe("Saved");
+    expect(container.textContent).toBe("Saved");
     act(() => vi.advanceTimersByTime(4_100));
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(container.textContent).toBe("");
   });
 });

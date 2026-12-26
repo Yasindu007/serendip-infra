@@ -37,10 +37,13 @@ export function href(to: string): string {
 export function navigate(to: string, { replace = false } = {}) {
   if (!to.startsWith("/") || to.startsWith("//")) return;
   to = href(to);
+  const from = window.location.pathname;
   if (replace) window.history.replaceState(null, "", to);
   else window.history.pushState(null, "", to);
   listeners.forEach((fn) => fn());
-  window.scrollTo(0, 0);
+  // A new page starts at its top; the same page, looked at differently, stays put.
+  const main = document.getElementById("main");
+  if (main && window.location.pathname !== from) main.scrollTop = 0;
 }
 
 type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { to: string };

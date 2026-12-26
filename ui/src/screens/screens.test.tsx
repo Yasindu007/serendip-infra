@@ -77,7 +77,7 @@ describe("session gate", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Overview" });
     ended = true;
-    fireEvent.click(screen.getByRole("link", { name: "Applications" }));
+    fireEvent.click(screen.getByRole("link", { name: "Projects" }));
     expect(await screen.findByText("Your session ended. Sign in again to continue.")).toBeTruthy();
   });
 });
