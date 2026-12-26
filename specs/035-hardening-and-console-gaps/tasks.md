@@ -1,6 +1,6 @@
 # Tasks: Spec 035, Hardening and console gaps
 
-Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
+Status: Approved, 2026-12-26, with `plan.md`.
 
 - **[P]** means the task can run in parallel with the task before it.
 - **[A]** means a subagent can do it.
@@ -49,7 +49,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   leave stops it; a missing chunk reloads once and never loops; a crash keeps the
   menu (criterion 29, with T010 and T011).
 
-### T004: New addresses
+### T004: New addresses, with the old ones kept
 
 - **Do:** plan decision 1: the address table, the environment kept by links, old
   addresses, areas loaded on demand and fetched early on hover or focus.
@@ -58,7 +58,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   page it reaches; an environment the caller can't read answers "not found"
   (criterion 25).
 
-### T005: The frame
+### T005: The console's frame and menus
 
 - **Do:** the switching menu, project and environment switches, path, phone menu,
   Ctrl+K, account and sign-out, banners made short. Every existing screen works
@@ -190,7 +190,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
 
 ## Part A: Activity
 
-### T019: What each audit row records
+### T019: Activity: what each audit row records
 
 - **Do:** migration 0021 and `writeAudit` (plan decisions 6 and 7); the background
   fill of old rows.
@@ -199,7 +199,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   store migrates, fills and gives the same counts; stopping the fill halfway and
   starting again loses nothing.
 
-### T020: Reading it
+### T020: Activity: the reading API, CLI and MCP
 
 - **Do:** the reader on its own connection, the allow-list, who may see what, the
   API, CLI and MCP (plan decisions 8 and 9).
@@ -210,7 +210,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   hash) appear in no answer; the dev store's whole activity is searched for its
   known secrets (criterion 5).
 
-### T021: A million entries [P]
+### T021: Activity: a million entries [P]
 
 - **Do:** a benchmark that fills a store and times every filter's first page while
   writes run; the index choice of plan decision 7.
@@ -236,7 +236,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
 
 ## Part B: only Serendip writes
 
-### T024: Spike: who writes what
+### T024: Spike: who writes the platform's objects
 
 - **Do:** on `serendip-t035`: the policies by hand in "warn and record"; the
   platform's whole life (criterion 8's list) with the API server's audit log on;
@@ -257,7 +257,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   failed request; every write on kind carries `serendip` in `managedFields`; the
   file is 0600 and never holds the admin credential.
 
-### T026: Install, upgrade, restore and dev use it
+### T026: Install, upgrade, restore and dev use Serendip's identity
 
 - **Do:** the service unit, install script, `dev-up.ps1`, restore; the check before
   going back to an older version.
@@ -304,7 +304,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   CSP report, in Chrome and Firefox; testdata shows which processes survive. If
   neither way works, stop and ask.
 
-### T031: Sessions
+### T031: Terminal sessions
 
 - **Do:** plan decisions 14 and 15 without the API: the cluster side, limits,
   repeated checks, entries, the Environment's field, the action and the role.
@@ -314,7 +314,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   agents, API keys, Reader and Contributor refused (criterion 15); a planted
   secret, typed and shown, is in no log or store (criterion 16).
 
-### T032: Its API and CLI
+### T032: The terminal's API and CLI
 
 - **Do:** the routes and `serendip deployments terminal`; the exclusion from MCP.
 - **Files:** `api/terminal_handler.go`, `api/catalog/`, `cmd/serendip/`.
@@ -323,7 +323,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
   (criterion 18); from the CLI on kind: `vi`, resizing, Ctrl+C, a lost connection;
   `/security-review`.
 
-### T033: Its page, and ADR 0036
+### T033: The terminal's page, and ADR 0036
 
 - **Do:** the page with its sentence before connecting, the choice of instance and
   container, the reasons when it's off; the switch in the Environment's settings.
@@ -351,7 +351,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
 - **Verify:** each done as someone with the permission, and unavailable with its
   reason to someone without (criterion 19); the console checks.
 
-### T036: The coverage check [P] [A]
+### T036: The console coverage check [P] [A]
 
 - **Do:** plan decision 18.
 - **Files:** `api/console_coverage_test.go`, `ui/console-omissions.json`.
@@ -366,7 +366,7 @@ Status: Draft, 2026-12-26. Waiting for approval with `plan.md`.
 - **Verify:** no note says internet exposure waits for spec 035; each risk in the
   plan has an entry or is closed; every command in the docs was run.
 
-### T038: On the L480
+### T038: Live check on the L480
 
 - **Do:** upgrade it to this build; criteria 6, 7–9, 14, 28, 32 and 33 there. **The user
   runs the steps that need root.**

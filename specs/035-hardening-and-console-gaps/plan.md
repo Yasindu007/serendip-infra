@@ -1,6 +1,6 @@
 # Plan: spec 035, Hardening and console gaps
 
-Status: Draft, 2026-12-26. Waiting for the user's approval.
+Status: Approved, 2026-12-26.
 
 Spec: `spec.md` (approved 2026-12-26), `user-journeys.md`, `mockup.html` (the
 accepted design). Read with `docs/constitution.md`, `authorization.md`,
