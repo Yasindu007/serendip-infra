@@ -23,7 +23,7 @@ issues closed). 39 of 39 criteria PASS, the ten journeys accepted by the user. D
 and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027. Cleaned up: its copies in `~/.serendip-t018` are deleted.
 - **Spec 040, People and sign-in, merged** (PR #741, `59f09580`, 2026-12-30, by `serendipinfra` with a merge commit; epic #704 and its 19 tasks closed): 22 of 22 criteria PASS, the pages accepted, the security review with nothing to fix (`verification.md`). ADR 0037; RP-368 to RP-386;
   migrations 0028 to 0031.
-- **NEXT:** spec 041's T001, the trials, on branch `spec-041` (made from `main` after the merge, nothing done yet); beside it spec 042's `plan.md` and `tasks.md`, for the user's approval. Then platform updates (no spec yet, before GA), the code clean-up,
+- **NEXT:** spec 041's T001, the trials, on branch `spec-041` (made from `main` after the merge, nothing done yet); beside it spec 042, whose plan waits for the user's approval. Then platform updates (no spec yet, before GA), the code clean-up,
   and spec 039. The order of the last ones is a suggestion the user has seen.
 - **Small, not started:** the GitHub job "Label external contributions" fails to start on every pull request, since spec 035 at least.
 - **Staging** (2026-12-30): `https://stage.serendipinfra.com`, guide in `docs/guides/staging.md`; local files (SSH config, `admin`'s password) in `D:\t040\stage`. **Delete it by 2027-03-05**
@@ -34,7 +34,8 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
 - **Staging has seven machines** and scales by use: `scripts/staging.sh scale 7`, and `docs/guides/staging.md`. The stop of the workers after an hour and the
   19:00 stop were seen working; stage-1's stop after four hours wasn't. $293.09 of the trial's $300 was left on 2026-12-30; it ends about 2027-03-07.
 - **Staging has buttons** (start, start all seven, stop, status) in the private repository `Yasindu007/serendip-stage-button`; the 09:00 start is gone.
-- **Spec 042, what cloud machines cost:** `spec.md` approved by the user 2026-12-30, to be built beside 041. Next: its `plan.md` and `tasks.md`, for approval.
+- **Spec 042, what cloud machines cost:** `spec.md` approved by the user 2026-12-30, to be built beside 041. Its `plan.md` and `tasks.md` (14 tasks) are
+  drafted on branch `spec-042` and wait for the user's approval; then its epic, and T001.
 - **Accepted by the user, 2026-12-30:** People, Groups and Your account.
 - **After 035, before 039** (the user, 2026-12-28): a new spec "People and sign-in": Google and GitHub for people already added, People and
   Groups pages, passkeys (RP-362, RP-367), private access to ThunderID's console, privacy and terms links, S12; tried on a private staging cluster in
