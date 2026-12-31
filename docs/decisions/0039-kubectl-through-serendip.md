@@ -1,6 +1,6 @@
 # ADR 0039: `kubectl` goes through Serendip, for people only, and Serendip checks each request
 
-Status: Accepted. The two gaps against constitution 5 below are put to the user before T010 builds this.
+Status: Accepted. Of the two gaps against constitution 5 below, the user accepted the shell and not the credentials (2026-12-31): T010 waits for an investigation and the rules it proposes.
 Date: 2026-12-31 (spec 041 T001, T002)
 
 ## Context
@@ -24,7 +24,7 @@ Approval for every destructive operation, even a person's.
 - **Constitution 5's Approvals can't be gone around by a request.** Refused for everyone, an Owner included: deleting anything but a pod that its controller replaces, scaling to zero by any verb, evicting,
   draining (by a taint too), and acting as somebody else. The refusal says where Serendip does it, with its Approval.
 - **Two gaps against constitution 5 remain, and are named:** a shell in an app can delete that app's files, and a credential or a workload somebody makes can do at the API server what the proxy
-  refuses (RP-387).
+  refuses (RP-387). **The user, 2026-12-31:** the first is accepted, inside that app's container only, with the checks, the entry in Activity and the end of the session kept. The second isn't: what existing means can close is closed in spec 041, and the rest blocks GA.
 - **People only.** Not an assistant's session, an API key or a workload identity, whoever they act for. A program on the person's own PC that runs `kubectl` as them can't be told apart from
   them, an assistant included: the guide says so, and what's refused stays refused for it.
 - **Written down first.** The entry in Activity is made before the change is passed on. No entry, no change.

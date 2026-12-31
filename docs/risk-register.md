@@ -423,7 +423,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-384 | Two apps' names can join up to the same address | Correctness, security (low) | Accepted | Spec 040 T019 review, 2026-12-30 |
 | RP-385 | The sign-in service still tells an unknown person from a wrong password, to a program | Security (low) | Accepted | Spec 040 T019, 2026-12-30 |
 | RP-386 | A custom role with a wildcard gains the rights over people and groups when Serendip is updated | Security (low) | Accepted | Spec 040 security review, 2026-12-30 |
-| RP-387 | A Kubernetes credential an Owner makes outlives their role: blocking them ends access through Serendip only | Security | Open, for spec 039 (S14) | Spec 041 ADR 0039, 2026-12-31 |
+| RP-387 | A Kubernetes credential an Owner makes outlives their role: blocking them ends access through Serendip only | Security | Open, **blocks GA**: 041's T010, the rest 039 (S14) | Spec 041 ADR 0039, 2026-12-31 |
 | RP-388 | Borrowing, Serendip and the gateway need machine 1 | Availability | Accepted for spec 041 only | Spec 041 plan decision 16, 2026-12-31 |
 | RP-389 | A few requests between apps fail when the called one is replaced | Availability (low) | Accepted | Spec 041 T001, 2026-12-31 |
 
@@ -8955,11 +8955,11 @@ The text below is the T013 record.
 
 ## RP-387 — A Kubernetes credential an Owner makes outlives their role
 
-- **Kind:** security. **Status:** Open, 2026-12-31 (spec 041, ADR 0039). To be closed in spec 039: S14 in `docs/hardening-backlog.md`.
+- **Kind:** security. **Status:** Open, 2026-12-31 (spec 041, ADR 0039). **Not accepted by the user: a release blocker for GA.** An investigation before spec 041's T010 decides what that task closes; the rest is spec 039's (S14 in `docs/hardening-backlog.md`).
 - **What:** spec 041 lets an Owner change things with `kubectl` through Serendip. With that they can make a service account's token, a certificate or a role binding, which the API server takes without asking Serendip. Blocking the person, signing them out everywhere or taking the role away ends their access **through Serendip**, within 30 seconds. It doesn't end that credential. Such a credential, or a workload made to hold one, can also delete at the API server without an Approval (constitution 5).
 - **What limits it:** only an Owner at `/` can do it, each change is in Activity with their name, and the API server is on the private network only.
 - **Until it's closed:** no page, command, alert or document may say that blocking somebody ends their access to the cluster. After blocking an Owner, look in Activity for the tokens, certificates and role bindings they made, and delete those.
-- **Revisit when:** spec 039 starts.
+- **Revisit when:** before spec 041's T010, and when spec 039 starts.
 
 ## RP-388 — Borrowing, Serendip and the gateway need machine 1
 

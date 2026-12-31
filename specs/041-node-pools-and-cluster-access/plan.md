@@ -86,6 +86,10 @@ address; Serendip checks the person on each request and passes it on under their
 16. **Machine 1 is a limit accepted for this spec, not a design to keep** *(the user, 2026-12-31)*: Serendip, the gateway and so borrowing need it. Nothing built here may assume it for good: which
     machine has them is read from the Node's `primary` mark, never from a name or a number.
 
+17. **No second identity for a person** *(the user, 2026-12-31)*. Four kinds of identity are kept apart: people (signed in through the Identity capability), workload identities Serendip manages, the platform's own, and Kubernetes' service accounts.
+    Workloads keep what they're rightly given, whoever made them; a person can't make or borrow a stronger identity to go around a check, an Approval or a block. How is open: the investigation (`tasks.md`, T010) brings the rules to the user
+    **before T010 is built**. It looks at existing means first: Kubernetes' roles, admission policies, ADR 0035's protection and Serendip's authorization. A shell's destructive use inside its own app is accepted.
+
 ## Interfaces and types
 
 - `core/resource/nodepool.go`: `NodePool` (`role`, `borrows`), and `NodeSpec.Pool`.
@@ -105,7 +109,7 @@ address; Serendip checks the person on each request and passes it on under their
 - **OpenChoreo owns the Deployments.** Readiness, spreading and restarts must go through what it renders, or it puts them back. T001 tries this first.
   Seen on staging, 2026-12-30: a restart by `kubectl` isn't refused or undone, and one request in 40 failed (503) while it ran, with no readiness check.
 - **Two members for some minutes** during promotion: losing either then stops Kubernetes. Said before the Approval.
-- **An Owner can make a Kubernetes credential** that outlives their role (a service account's token, a role binding). RP-387, and S14 for spec 039. Until then, blocking somebody ends
+- **An Owner can make a Kubernetes credential** that outlives their role (a service account's token, a role binding). Not accepted by the user as it is (2026-12-31): decision 17. What T010 can't close is RP-387 and S14, which block GA. Until then, blocking somebody ends
   their access *through Serendip*, and every text says it that way, never "access to the cluster is revoked".
 - **Long watches** through Serendip cost memory for each open `kubectl`. Measured in T001: 280 KiB each. At most 50 open streams, 10 a person.
 - **One processor and 4 GB** on staging's machines 6 and 7: fine for test apps.

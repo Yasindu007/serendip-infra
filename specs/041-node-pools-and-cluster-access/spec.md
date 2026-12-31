@@ -184,3 +184,15 @@ replaced (2 or 3 of 560 in T001); long-lived connections (WebSockets, streams) e
 6. **Deleting with `kubectl`:** an Owner can't delete volumes, namespaces or machines with it.
    The plan's check found that the constitution asks more: no deleting at all but of pods that come back by themselves, and no scaling to zero.
 7. **Staging:** seven machines, scaled down when nobody uses them.
+
+## Decided by the user, 2026-12-31
+
+1. **Narrower `kubectl` rights for Owners (item 12): approved.** They manage apps' objects and their own. They can't change protected platform resources or get unrestricted administration of the cluster.
+2. **Reading a named pool is needed to ask for it: approved.**
+3. **A shell in an app: accepted.** Somebody allowed to open one may destroy things inside that app's container without an Approval. The role check, the password from the last minutes, the entry in Activity and the end of
+   the session when access is taken away all stay, and a shell must not lead to the machine, the platform's services or another app.
+4. **Credentials and workloads that go around Serendip: not accepted as they are.** A person's access to the cluster stays tied to their Serendip identity, roles and account. Workloads keep their own rightful permissions, whoever made them, but a
+   person must not be able to make another privileged identity to go around Serendip's checks, Approvals or a block. Before T010, the ways to do it are investigated with evidence, and the user gets the findings, the rules and tests proposed, and what
+   each costs rightful use. What can be closed simply is closed in this spec. What remains is for spec 039 and **blocks the GA release** (RP-387, S14).
+5. **The experience follows Azure's:** `az login` is `serendip login`, `az aks get-credentials` is `serendip kubeconfig`, Entra ID is the Identity capability, Azure RBAC is Serendip's authorization.
+6. **Order:** 041, 042, 039.

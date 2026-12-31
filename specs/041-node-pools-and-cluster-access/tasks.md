@@ -23,7 +23,7 @@ the user approved them the same day, with ten requirements that are now in `plan
 - **Verify:** `contract-guardian` finds no conflict with the constitution.
 
 **Done as** (2026-12-31): both written, with the user's ten requirements. The third review passed; the first two found that `kubectl` could still have changed the platform's own objects (now refused), that only the
-platform pool should ever lend, and two gaps against constitution 5 that the user must accept before T010.
+platform pool should ever lend, and two gaps against constitution 5 for the user to decide on before T010 (decided the same day, `spec.md`).
 
 ## Pools
 
@@ -76,7 +76,10 @@ Reading a pool is needed to ask for it, so a person with a role on one Project o
 ## Cluster access
 
 ### T010: The proxy
-- **Before it starts:** the user accepts the two gaps against constitution 5 that ADR 0039 names.
+- **Before it starts:** the investigation below is with the user, and they have approved its rules. (Of ADR 0039's two gaps, the shell is accepted and the credentials aren't: `spec.md`, "Decided by the user, 2026-12-31".)
+- **The investigation:** what an Owner's rights allow, tried on a throwaway cluster, not assumed: making and changing service accounts; their tokens; roles, cluster roles and bindings; certificates; privileged containers, `hostPath`, the host's network and
+  namespaces; a workload that uses a privileged service account already there; the API from inside a workload; any other way to more rights or lasting access. Reported: a comparison with AKS; each way, with evidence; which are prevented already; which this spec can
+  close simply; which need spec 039; the rules and acceptance tests proposed; what it costs administration and workload identities; decisions for the user.
 - **Do:** decisions 10 and 11, with the entries in Activity.
 - **Files:** `api/cluster_access.go`, `core/reconcile/`, `providers/compute/kubernetes/`, `core/policy/`.
 - **Verify:** criteria 12 to 16 and 30, on kind; a test for each refusal, with scaling to zero tried by scale, patch, apply and edit, and writes to each kind without a namespace (a `NoExecute` taint too) and to the platform's namespaces; no write when the record can't be made; reading only while protection is on `report`; a blocked person's open watch ends in the time written down.
