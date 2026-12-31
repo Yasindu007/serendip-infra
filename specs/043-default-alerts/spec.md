@@ -23,6 +23,9 @@ A built-in rule exists today only for an optional package, and goes with it (spe
 8. **Borrowing isn't a fault.** A machine lent for a time must not at once be a critical incident; work in the wrong place is something else.
 9. **Severities, thresholds, recovery messages, deduplication and suppression** are reviewed for all three. Anything that changes behaviour much goes to the user before it's built.
 10. **Its own criteria and tests,** apart from spec 041.
+11. **Recovery that's blocked** (added by the user, 2026-12-31; RP-393): the cluster moves no app because most machines are off, and an app that can't start again after its machine failed. Said, never worked around: Kubernetes' own protection stays as it is.
+
+The three of requirement 1 stay as approved: placement, backups and certificates, owned by the platform.
 
 ## What to settle before the plan
 

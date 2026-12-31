@@ -75,7 +75,7 @@ The contract review found eight bugs of medium weight or more (a moved lender ev
 a new copy that never gets ready leaves the old one serving; a machine that failed three times isn't used for an hour; a new version of Serendip restarts nothing.
 **On staging** with Cilium: 33 returns, the last 27 in a row with 0 failed, and one machine powered off for real. Two returns lost one request each; staging loses about one in 20,000 without a move too (RP-394).
 The contract review found two serious bugs: an app without a check was replaced as if it had one, and a copy that never got ready stayed when somebody had changed the number of copies meanwhile. Both fixed with the rest of its findings, and its second pass is clear.
-The study is `testdata/t005-sudden-failure.md`; its question is with the user. Naming a health path has no field in the console yet: T013.
+The study is `testdata/t005-sudden-failure.md`; the user answered its question the same day (`spec.md`, decision 7): T006. Naming a health path has no field in the console yet: T013.
 
 ### T006: Two copies, and saying what a failure does
 - **Do:** decisions 6, 7 and 12, in the API, Home's list and the alert.
@@ -83,6 +83,7 @@ The study is `testdata/t005-sudden-failure.md`; its question is with the user. N
 - **Verify:** table tests for the default and for the text; on kind, either machine is drained and no request to a two-copy app fails; a sudden loss is measured.
   Criterion 26: a rolling deploy, one whose copies never become ready, one without room, and two overlapping. Criterion 27: an app that writes down each request's number, killed at each point, every method.
   Also RP-395: a machine that refuses apps by a mark Serendip didn't set isn't room for them.
+  **60 seconds on a dead machine** instead of 300, for eligible apps without files (`spec.md`, decision 7): on staging, a machine cut off from the network, how long two copies run at once, and the real recovery times.
   An app that answers 500 by itself isn't left out. The gateway's own configuration is read back: no other retry condition, from us or by default.
 
 ### T007: CLI and MCP [P]
@@ -126,7 +127,7 @@ The study is `testdata/t005-sudden-failure.md`; its question is with the user. N
 - **Verify:** the user accepts it. T013 waits for that.
 
 ### T013: The pages
-- **Do:** what the mockup shows, and *Connect with kubectl*.
+- **Do:** what the mockup shows, and *Connect with kubectl*. Also a field for an app's health path, which only the API has (T005): without a path or an open port an app can't go back by itself.
 - **Files:** `ui/src/screens/`.
 - **Verify:** the console's checks, and the pages in a browser against a real cluster.
 

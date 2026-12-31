@@ -68,6 +68,8 @@ A machine that was only cut off keeps running its copies, and Kubernetes can't s
 
 ## For the user to decide
 
+**Decided, 2026-12-31: B,** for eligible apps only, and turned on by the app's owner where Serendip can't establish that it's safe (`spec.md`, decision 7). Built in T006.
+
 - **A. Leave it.** One copy: about 6 minutes on real machines. Two copies are the answer for an app that matters (T006).
 - **B. 60 seconds for apps without files (suggested).** About 2 minutes instead of 6. Lending is ready by then, short network faults and quick restarts still move nothing, and an app can ask for the old 300 s when two copies at once would hurt. A running app gets it when it next starts, never by a restart of ours.
 - **C. 30 seconds.** About 1 min 20 s, but lending then is the slowest step, so little is won when there's one apps machine, and more short faults move apps.

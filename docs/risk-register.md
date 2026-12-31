@@ -9038,6 +9038,7 @@ The text below is the T013 record.
 - **Who meets it:** anyone who leaves joined machines switched off. Each one counts, however long it's been off.
 - **What helps now:** switch machines back on, or remove from Serendip those that stay off.
 - **Not built:** nothing in Serendip says that this state is on. Saying it on the Nodes page and in an alert (spec 043) is the likely answer; changing Kubernetes' limit isn't, since it protects against a cut-off control plane.
+- **Decided (the user, 2026-12-31):** in spec 043's default alerts. Kubernetes' limit isn't overridden.
 - **Revisit when:** spec 043 is planned.
 
 ## RP-394 — On staging, about one connection in 20,000 to the gateway hangs, with or without a move

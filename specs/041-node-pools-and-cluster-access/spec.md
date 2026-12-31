@@ -196,3 +196,13 @@ replaced (2 or 3 of 560 in T001); long-lived connections (WebSockets, streams) e
    each costs rightful use. What can be closed simply is closed in this spec. What remains is for spec 039 and **blocks the GA release** (RP-387, S14).
 5. **The experience follows Azure's:** `az login` is `serendip login`, `az aks get-credentials` is `serendip kubeconfig`, Entra ID is the Identity capability, Azure RBAC is Serendip's authorization.
 6. **Order:** 041, 042, 039.
+
+**After T005,** the same day:
+
+7. **A shorter wait on a dead machine: 60 seconds instead of 300, for eligible apps without files only.** Set on the app's own pods, never for the whole cluster; apps with files stay as they are. Cut-off networks, two copies running at once and real recovery times are
+   tested on staging. Where Serendip can't establish that it's safe, the app's owner turns it on.
+8. **Most machines off, so nothing moves (RP-393):** in spec 043's default alerts, with apps whose recovery is blocked. Kubernetes' own protection isn't changed.
+9. **A machine that refuses apps isn't room for them (RP-395):** with T006.
+10. **The gateway's hangs (RP-394) stay with T015** and stay unexplained until then.
+11. **Naming an app's health path in the console:** T013 must do it.
+12. **The staging administrator's password** is changed before any more signed-in tests, and no secret value goes to a session's log.
