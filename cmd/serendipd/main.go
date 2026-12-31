@@ -324,8 +324,8 @@ func run() error {
 	if kube != nil {
 		copies = kube.copies
 	}
-	volumes := localVolumes(nodeStores.Nodes, compute, copies)
-	approvals := registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes)
+	volumes, heldVolumes := localVolumes(nodeStores.Nodes, compute, copies, false), localVolumes(nodeStores.Nodes, compute, copies, true)
+	approvals := registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes, heldVolumes)
 	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, copies, volumes, heartbeats, channel); err != nil {
 		return err
 	}
@@ -400,7 +400,7 @@ func run() error {
 	// (T023). Without a cluster those are named unknown.
 	// Spec 038: how the platform's own backups are doing.
 	serverOpts = append(serverOpts, api.WithPlatformBackupHealth(platformBackupHealth(db)))
-	serverOpts = append(serverOpts, api.WithNodeCluster(nodeClusterView(nodeStores.Nodes, compute, volumes)))
+	serverOpts = append(serverOpts, api.WithNodeCluster(nodeClusterView(nodeStores.Nodes, compute, volumes, heldVolumes)))
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
@@ -807,8 +807,8 @@ type (
 
 // nodeClusterView is what the node and availability routes read from the
 // cluster: nil fields without one.
-func nodeClusterView(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster, volumes reconcile.LocalVolumesFunc) api.NodeCluster {
-	v := api.NodeCluster{LocalVolumes: volumes}
+func nodeClusterView(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster, volumes, held reconcile.LocalVolumesFunc) api.NodeCluster {
+	v := api.NodeCluster{LocalVolumes: volumes, HeldVolumes: held}
 	if compute == nil {
 		return v
 	}
@@ -839,9 +839,10 @@ func nodeClusterView(nodes store.Store[resource.NodeSpec, resource.NodeStatus], 
 
 // localVolumes answers the bound volumes whose only copy is on a Node, by
 // the cluster's name for the machine: those on its own disk, and the
-// replicated ones with no other usable copy now (copies may be nil). A Node the cluster has no name for
+// replicated ones with no other usable copy now (copies may be nil). With
+// every, it answers each replicated one with any copy there. A Node the cluster has no name for
 // holds none there. Nil without a cluster: every remove is then refused.
-func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster, copies reconcile.VolumeCopies) reconcile.LocalVolumesFunc {
+func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster, copies reconcile.VolumeCopies, every bool) reconcile.LocalVolumesFunc {
 	if compute == nil {
 		return nil
 	}
@@ -859,7 +860,11 @@ func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], com
 		if err != nil || copies == nil {
 			return local, err
 		}
-		last, err := copies.LastCopies(ctx, n.Status.ClusterName)
+		read := copies.LastCopies
+		if every {
+			read = copies.CopiesOn
+		}
+		last, err := read(ctx, n.Status.ClusterName)
 		if err != nil {
 			return nil, err
 		}

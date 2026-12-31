@@ -114,7 +114,7 @@ func (r *PlacementReconciler) Reconcile(ctx context.Context, _ graph.ResourceRef
 	if apps == nil {
 		return nil // a store from before pools
 	}
-	pass.place = topology.Place(pass.poolViews(), pass.machineViews(nil))
+	pass.place = topology.Place(pass.poolViews(), pass.machineViews(PlacementInCluster{}))
 	wrote := apps.Status.PlacedSince != nil || apps.Status.Rules != ""
 	if r.placer == nil || !pass.place.Split && len(pass.place.Lenders) == 0 && !wrote {
 		return errors.Join(r.setNodes(ctx, pass), r.setPools(ctx, pass, false))
@@ -128,7 +128,7 @@ func (r *PlacementReconciler) Reconcile(ctx context.Context, _ graph.ResourceRef
 		return fmt.Errorf("placement: %w", err)
 	}
 	pass.work = in.Work
-	pass.place = topology.Place(pass.poolViews(), pass.machineViews(in.Volumes))
+	pass.place = topology.Place(pass.poolViews(), pass.machineViews(in))
 	pass.strict = pass.place.Strict
 	applyErr := r.apply(ctx, pass, in)
 	moving, moveErr := r.move(ctx, pass)
@@ -158,11 +158,11 @@ func (p *placementPass) poolViews() []topology.PoolView {
 	return out
 }
 
-func (p *placementPass) machineViews(volumes map[string][]string) []topology.MachineView {
+func (p *placementPass) machineViews(in PlacementInCluster) []topology.MachineView {
 	out := make([]topology.MachineView, 0, len(p.nodes))
 	for _, n := range p.nodes {
 		out = append(out, topology.MachineView{Name: n.Status.ClusterName, Pool: n.Spec.PoolID(), Primary: n.Status.Primary,
-			On: nodeOn(n), Keeps: volumes[n.Status.ClusterName]})
+			On: nodeOn(n), Keeps: in.Volumes[n.Status.ClusterName], Storage: in.Unpinned})
 	}
 	return out
 }

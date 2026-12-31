@@ -94,6 +94,10 @@ func TestMoveCopies(t *testing.T) {
 			if strings.Join(names, " ") != tc.last {
 				t.Errorf("last copies %v, want %q", names, tc.last)
 			}
+			// Every case but one has a copy here, however good.
+			if on, err := p.CopiesOn(t.Context(), "n1"); err != nil || tc.name == "moved" && len(on) != 0 || tc.name != "moved" && (len(on) != 1 || on[0].Volume != "v" || !on[0].Replicated) {
+				t.Errorf("copies on n1: %+v, %v", on, err)
+			}
 			got, err := p.MoveCopies(t.Context(), "n1")
 			if err != nil {
 				t.Fatal(err)

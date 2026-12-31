@@ -21,6 +21,10 @@ const (
 	relayName = "serendip-registry-relay"
 	// relayStorage bounds what it keeps; a relay over it starts empty again.
 	relayStorage = "5Gi"
+	// relayCommand waits for the registry before it starts: the relay ends at
+	// once when it can't be reached, and the cluster would then try again only
+	// after ever longer waits, up to five minutes.
+	relayCommand = `until wget -q -T 3 -O /dev/null "$REGISTRY_PROXY_REMOTEURL/v2/"; do sleep 2; done; exec registry serve /etc/docker/registry/config.yml`
 	// relayApplied is the annotation with what was applied.
 	relayApplied = "serendip.dev/applied"
 )
@@ -48,9 +52,10 @@ func relayObject(registryNode string) kubernetes.Object {
 					}}},
 				}}},
 				"containers": []any{map[string]any{
-					"name":  "relay",
-					"image": registryImage,
-					"ports": []any{map[string]any{"name": "http", "containerPort": registryPort}},
+					"name":    "relay",
+					"image":   registryImage,
+					"command": []string{"sh", "-c", relayCommand},
+					"ports":   []any{map[string]any{"name": "http", "containerPort": registryPort}},
 					"env": []any{
 						map[string]any{"name": "REGISTRY_HTTP_ADDR", "value": fmt.Sprintf("127.0.0.1:%d", registryPort)},
 						map[string]any{"name": "REGISTRY_PROXY_REMOTEURL", "value": "http://" + pushRegistry},
@@ -58,7 +63,9 @@ func relayObject(registryNode string) kubernetes.Object {
 					"readinessProbe": map[string]any{
 						"httpGet": map[string]any{"host": "127.0.0.1", "path": "/v2/", "port": registryPort},
 					},
-					"securityContext": map[string]any{"allowPrivilegeEscalation": false},
+					"securityContext": map[string]any{"allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
+						"runAsNonRoot": true, "runAsUser": 65534, "capabilities": map[string]any{"drop": []string{"ALL"}},
+						"seccompProfile": map[string]string{"type": "RuntimeDefault"}},
 					"resources": map[string]any{
 						"requests": map[string]string{"memory": "32Mi", "cpu": "10m"},
 						"limits":   map[string]string{"memory": "256Mi"},

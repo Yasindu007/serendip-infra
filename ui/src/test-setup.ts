@@ -7,8 +7,9 @@ import { forgetShared } from "./api/shared";
 import { forgetProjects } from "./lib/oldAddresses";
 
 // Pages load on demand: the first to open one waits for its code, which on
-// a busy machine takes longer than the usual second.
-configure({ asyncUtilTimeout: 5_000 });
+// a busy machine takes longer than the usual second: 9.5 s was measured with
+// every Go test running beside. A page that never shows still fails.
+configure({ asyncUtilTimeout: 30_000 });
 
 beforeEach(() => {
   forgetShared();

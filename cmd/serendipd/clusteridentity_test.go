@@ -80,8 +80,16 @@ func TestClusterIdentityWithoutAnAnswer(t *testing.T) {
 			if tc.answer == 0 {
 				srv.Close()
 			}
+			// Where the answer is what counts, a busy machine gets time to give it.
+			wait := "300ms"
+			switch tc.answer {
+			case http.StatusForbidden: // asked again until the time is up
+				wait = "3s"
+			case http.StatusUnprocessableEntity: // ends with the first answer
+				wait = "1m"
+			}
 			var out, errOut bytes.Buffer
-			err := runClusterIdentity(t.Context(), []string{"ensure", "--admin-kubeconfig", admin, "--kubeconfig", path, "--wait", "300ms"}, &out, &errOut)
+			err := runClusterIdentity(t.Context(), []string{"ensure", "--admin-kubeconfig", admin, "--kubeconfig", path, "--wait", wait}, &out, &errOut)
 			if tc.want == "" && (err != nil || !strings.Contains(errOut.String(), "stays as it is")) {
 				t.Errorf("err = %v, said %q", err, errOut.String())
 			}

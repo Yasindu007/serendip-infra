@@ -29,6 +29,10 @@ type MachineView struct {
 	// Keeps are the names of the pools whose work has a volume on this
 	// machine's disk.
 	Keeps []string
+	// Storage: volumes that aren't tied to one machine are in use, and
+	// whether their storage runs behind the control plane's taint hasn't
+	// been verified (RP-390).
+	Storage bool
 }
 
 // MachineTaint is what keeps other work off a machine, whatever happens to
@@ -119,7 +123,7 @@ func Place(pools []PoolView, machines []MachineView) Placement {
 		case !hasPlatform:
 			platform := byID[resource.PoolPlatform].Name
 			s.Serves, s.Keeps = append(s.Serves, platform), append(s.Keeps, platform)
-		case len(m.Keeps) == 0:
+		case len(m.Keeps) == 0 && !m.Storage:
 			// Work with a volume here couldn't start again behind a taint:
 			// it goes on once nothing here has one (plan decision 9).
 			s.Taint = TaintControlPlane

@@ -426,8 +426,8 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-387 | A Kubernetes credential an Owner makes outlives their role: blocking them ends access through Serendip only | Security | Open, **blocks GA**: 041's T010, the rest 039 (S14) | Spec 041 ADR 0039, 2026-12-31 |
 | RP-388 | Borrowing, Serendip and the gateway need machine 1 | Availability | Accepted for spec 041 only | Spec 041 plan decision 16, 2026-12-31 |
 | RP-389 | A few requests between apps fail when the called one is replaced | Availability (low) | Accepted | Spec 041 T001, 2026-12-31 |
-| RP-390 | Replicated storage doesn't run on a named pool's machines | Correctness (low) | Open | Spec 041 T004, 2026-12-31 |
-| RP-391 | Each machine after the first runs a small relay to the image registry | Performance (low) | Accepted | Spec 041 T004, 2026-12-31 |
+| RP-390 | Replicated storage isn't supported in a named pool yet | Correctness (low) | Open | Spec 041 T004, 2026-12-31 |
+| RP-391 | Each machine after the first runs a small relay to the image registry | Performance, availability, security (low) | Accepted | Spec 041 T004, 2026-12-31 |
 
 ---
 
@@ -1317,6 +1317,9 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
   - **Until then:** a host firewall closing port 5000 to the LAN; nothing
     yet stops an in-cluster pod. A single-team laptop (the target) is the
     case where that's tolerable.
+  - **With several machines** (spec 041 T004, 2026-12-31): the others' relays (RP-391) read the registry on
+    port 5000 of its machine, so the firewall must let the cluster's own machines in, and images cross the
+    network between them unencrypted. Checked on kind: another machine pushed without credentials.
 
 ## RP-042 — A followed build log polls the cluster while it waits for a step
 
@@ -8977,16 +8980,31 @@ The text below is the T013 record.
 - **Why accepted:** only the called app can finish what it has when it's told to stop, or the caller try again. Sending every call through the gateway would slow all of them.
 - **Revisit when:** a service mesh or the network's own proxy is considered for another reason.
 
-## RP-390 — Replicated storage doesn't run on a named pool's machines
+## RP-390 — Replicated storage isn't supported in a named pool yet
 
 - **Kind:** correctness (low). **Status:** Open, 2026-12-31 (spec 041 T004).
 - **What:** Longhorn's own pods don't tolerate a named pool's taint, nor were they tried behind the control plane's. An app with a replicated volume may not start in a named pool.
-- **Why not fixed here:** Longhorn changes its tolerations only while every volume is detached, so it's an interruption the user must agree to. T009 moves volumes and is the place for it.
+- **What Serendip does meanwhile, so nothing claims it works:**
+  - an app with a replicated volume isn't deployed to a named pool: its page says it isn't supported there yet (`VolumesUnsupported`), and what runs is left as it is;
+  - a machine with any copy of a replicated volume isn't moved into a named pool, though another machine has a whole copy;
+  - while a volume in use isn't tied to one machine (replicated, or on a network share), the control plane's machine doesn't get its taint. Apps are still kept off it by the refusing policy; what's lost is the second guard, for work Serendip doesn't place. It isn't shown anywhere but here.
+- **Why not fixed here:** Longhorn changes its tolerations only while every volume is detached, so it's an interruption the user must agree to. T009 moves volumes and is the place for it. None of the three was seen on a cluster with Longhorn, only in unit tests.
 - **Revisit when:** T009 starts, or a named pool is wanted beside replicated storage.
 
 ## RP-391 — Each machine after the first runs a small relay to the image registry
 
-- **Kind:** performance (low). **Status:** Accepted, 2026-12-31 (spec 041 T004).
-- **What:** workloads pull built images from `localhost:5000`, which only the registry's machine answered. On the others a relay does: it asks for 32 MiB and 10 m, may use 256 MiB, and keeps up to 5 GiB of images for a while. While the registry's machine is off, only images it still keeps can be pulled.
+- **Kind:** performance, availability, security (all low). **Status:** Accepted, 2026-12-31 (spec 041 T004).
+- **What:** workloads pull built images from `localhost:5000`, which only the registry's machine answered. On the others a relay does: the registry's own image, passing on what's asked for and keeping it for a while.
+- **Who can use it** (kind, four machines, 2026-12-31):
+  - It has no sign-in, like the registry behind it (RP-041). It listens on the machine's own address only: another machine got no answer, a program on the machine itself did. So pods with their own network can't reach it, and pods on the machine's network can.
+  - It's read-only: a push was refused (405). The registry took the same push over the network (202): that's RP-041, not something the relay adds.
+  - It runs without root, with no capabilities, a read-only disk and no Kubernetes token.
+- **What it costs, each machine:** 7 to 14 MiB of memory and at most 2 thousandths of a core seen, on small images. It asks for 32 MiB and 10 m, may use 256 MiB, and keeps up to 5 GiB of images. Large images weren't measured.
+- **When the registry's machine is off:** a relay goes on giving the images it has. One it hasn't can't be pulled, so an app that never ran on that machine doesn't start there. Builds can't store images either way.
+- **When a relay stops:** only its own machine is affected, and only new pulls: what runs goes on, and an image the machine has isn't pulled again. A new relay starts empty. If it starts while the registry is off, it waits, giving nothing, not even what a restarted one still holds.
+  At first it crashed instead, and the cluster waited ever longer to try again. Now it was ready 7 s after the registry was back, without a restart.
+- **Single points of failure:** none added. The registry is one already, and stays it.
+- **With more machines and control-plane members:** each new machine gets its own relay. When the registry moves, the relays are written again for its new machine at the next check. While a machine is off, changing the relays' settings on the others can wait for it. Two registries need shared storage or copying, which isn't built.
+- **Between machines, images travel unencrypted** (RP-041).
 - **Why accepted:** without it no built app starts on an apps machine. The other ways change each machine's container settings, or serve the registry on the network.
-- **Revisit when:** the registry moves (T009) or gets TLS.
+- **Revisit when:** the registry moves (T009), or gets sign-in or TLS: the relay then needs both.

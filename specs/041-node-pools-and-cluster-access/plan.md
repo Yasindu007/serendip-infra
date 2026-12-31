@@ -82,8 +82,9 @@ address; Serendip checks the person on each request and passes it on under their
     requests and limits already (OpenChoreo's type), so one can't take the machine's memory. A platform pod without requests fails a test.
     **As built in T004** (2026-12-31), where it's more exact than decisions 2, 13 and 14:
     - The control plane's taint goes on once the platform pool has a machine and nothing on that control-plane machine has a volume: a service with its files there couldn't start again behind it (T009 moves them first).
+      It also stays off while a volume in use isn't tied to one machine (RP-390).
       Until then the validating policy is on, whatever `borrows` says, so apps stay off. With no platform machine at all, the platform's services run beside the control plane, which lends nothing.
-    - Work with a volume has a label of its own (`keeps-<pool>`), so it never borrows. A named pool's work starts on that pool's machines only, wherever its files are. So an app isn't given a pool its files aren't in: what runs is left as it is, and its page says why. A machine that holds files can't be moved into a named pool.
+    - Work with a volume has a label of its own (`keeps-<pool>`), so it never borrows. A named pool's work starts on that pool's machines only, wherever its files are. So an app isn't given a pool its files aren't in: what runs is left as it is, and its page says why. A machine that holds files can't be moved into a named pool, nor out of one. Replicated storage is refused in named pools until T009 (RP-390).
     - The priority class comes from the policy only, not from a service's own template: Kubernetes refuses a pod whose class is gone.
     - Kubernetes before 1.36 has no such policy: named pools still hold, the control plane isn't closed, and readiness says so.
     - Built images could be pulled on the registry's machine only. Each other machine now has a relay to it, on the machine's own address only; one machine has none.

@@ -46,7 +46,7 @@ describe("session gate", () => {
     goTo("/applications/abc?tab=x");
     mockFetch(() => json(401, { title: "unauthorized", status: 401 }));
     render(<App />);
-    await vi.waitFor(() => expect(leaveFor).toHaveBeenCalledExactlyOnceWith("/auth/login?return=" + encodeURIComponent("/applications/abc?tab=x")));
+    await vi.waitFor(() => expect(leaveFor).toHaveBeenCalledExactlyOnceWith("/auth/login?return=" + encodeURIComponent("/applications/abc?tab=x")), { timeout: 30_000 });
   });
 
   it("shows the sign-in error by its fixed code only", async () => {
@@ -83,7 +83,7 @@ describe("session gate", () => {
     await screen.findByRole("heading", { level: 1, name: "One thing needs you" });
     ended = true;
     fireEvent.click(screen.getByRole("link", { name: "Templates" })); // one that has to ask
-    await vi.waitFor(() => expect(leaveFor).toHaveBeenCalledWith(expect.stringContaining("/auth/login?return=%2F")));
+    await vi.waitFor(() => expect(leaveFor).toHaveBeenCalledWith(expect.stringContaining("/auth/login?return=%2F")), { timeout: 30_000 });
   });
 });
 

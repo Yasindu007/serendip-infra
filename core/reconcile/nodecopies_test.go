@@ -26,6 +26,10 @@ func (c *fakeCopies) LastCopies(context.Context, string) ([]reconcile.VolumeRef,
 	return c.last, nil
 }
 
+func (c *fakeCopies) CopiesOn(context.Context, string) ([]reconcile.VolumeRef, error) {
+	return c.last, nil
+}
+
 func (c *fakeCopies) MoveCopies(_ context.Context, m string) (reconcile.CopyMove, error) {
 	c.calls = append(c.calls, "move "+m)
 	return c.move, c.moveErr

@@ -47,12 +47,13 @@ export function useSearch() {
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(pageSize);
   useEffect(() => {
+    if (text.trim() === query) return; // nothing new to ask, so the list stays as long as it is
     const id = setTimeout(() => {
       setQuery(text.trim());
       setShown(pageSize);
     }, 250);
     return () => clearTimeout(id);
-  }, [text]);
+  }, [text, query]);
   return { text, setText, query, shown, more: () => setShown(shown + pageSize) };
 }
 

@@ -110,3 +110,18 @@ func TestPlace_NamedPoolsFilesElsewhere(t *testing.T) {
 		}
 	}
 }
+
+// Storage that isn't tied to one machine hasn't been verified behind the
+// control plane's taint (RP-390): the machine stays open, and apps are kept
+// off it by the refusals instead.
+func TestPlace_UnpinnedStorageKeepsTheControlPlaneOpen(t *testing.T) {
+	pools := []PoolView{{ID: resource.PoolControlPlane, Name: "control-plane", Role: resource.PoolRoleControlPlane},
+		{ID: resource.PoolPlatform, Name: "platform", Role: resource.PoolRolePlatform}, {ID: resource.PoolApps, Name: "apps", Role: resource.PoolRoleApps, Borrows: true}}
+	for _, storage := range []bool{false, true} {
+		got := Place(pools, []MachineView{{Name: "m1", Pool: resource.PoolControlPlane, Primary: true, On: true, Storage: storage},
+			{Name: "p", Pool: resource.PoolPlatform, On: true, Storage: storage}})
+		if m := got.Machines[0]; (m.Taint == TaintNone) != storage || got.Strict != storage {
+			t.Errorf("storage %v: %+v, strict %v", storage, m, got.Strict)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package reconcile_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,5 +131,37 @@ func TestNodeJoin_AnotherPoolSettlesTheFirstRequest(t *testing.T) {
 	got, err := f.approvals.Get(context.Background(), filed.Metadata.ID)
 	if err != nil || got.Status.Phase != resource.ApprovalExpired || !got.Status.Settled {
 		t.Errorf("the first request is %s, settled %v, %v", got.Status.Phase, got.Status.Settled, err)
+	}
+}
+
+// A machine that holds files isn't moved into a named pool, nor out of one:
+// what has its files there could never start again.
+func TestCheckMoveVolumes(t *testing.T) {
+	local := reconcile.VolumeRef{Volume: "v1", ClaimNamespace: "shop", Claim: "data"}
+	copied := reconcile.VolumeRef{Volume: "v2", ClaimNamespace: "shop", Claim: "db", Replicated: true}
+	for _, tc := range []struct {
+		name, from, to string
+		held           []reconcile.VolumeRef
+		refused        string // "" when it may move
+	}{
+		{"between built-in pools, with files", resource.PoolApps, resource.PoolPlatform, []reconcile.VolumeRef{local, copied}, ""},
+		{"into a named pool, empty", resource.PoolApps, "gpu", nil, ""},
+		{"into a named pool, with files", resource.PoolApps, "gpu", []reconcile.VolumeRef{local}, "shop/data"},
+		{"into a named pool, with a copy", resource.PoolApps, "gpu", []reconcile.VolumeRef{copied}, "replicated"},
+		{"out of a named pool, empty", "gpu", resource.PoolApps, nil, ""},
+		{"out of a named pool, with files", "gpu", resource.PoolApps, []reconcile.VolumeRef{local}, "shop/data"},
+		{"out of a named pool, with a copy", "gpu", resource.PoolApps, []reconcile.VolumeRef{copied}, ""},
+		{"from one named pool to another, with files", "gpu", "big", []reconcile.VolumeRef{local}, "shop/data"},
+		{"from one named pool to another, with a copy", "gpu", "big", []reconcile.VolumeRef{copied}, "replicated"},
+	} {
+		n := resource.Node{Metadata: resource.Metadata{Name: "w1"}, Spec: resource.NodeSpec{Role: resource.NodeRoleWorker, Pool: tc.from}}
+		to := resource.NodePool{Metadata: resource.Metadata{ID: tc.to, Name: tc.to}}
+		err := reconcile.CheckMoveVolumes(context.Background(), n, to, func(context.Context, string) ([]reconcile.VolumeRef, error) { return tc.held, nil })
+		if tc.refused == "" && err != nil || tc.refused != "" && (!errors.Is(err, reconcile.ErrPoolRefused) || !strings.Contains(err.Error(), tc.refused)) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		if err := reconcile.CheckMoveVolumes(context.Background(), n, to, nil); (err == nil) != (resource.BuiltInPool(tc.from) && resource.BuiltInPool(tc.to)) {
+			t.Errorf("%s, the volumes unknown: %v", tc.name, err)
+		}
 	}
 }

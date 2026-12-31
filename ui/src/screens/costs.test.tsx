@@ -215,7 +215,7 @@ describe("a Project's costs", () => {
   it("J9-6 and J9-7: one app costing nearly everything, and twenty of them", async () => {
     const groups = Array.from({ length: 20 }, (_, i) => app(`c${i}`, `app-${i}`, i === 0 ? 900 : 0.004, 0));
     open("/projects/p1/costs", { "/v1/costs": report({ groups }) });
-    expect(await screen.findByRole("button", { name: /^app-00/ }).catch(() => screen.getByRole("button", { name: /^app-0900.00 EUR/ }))).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^app-0900.00 EUR/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^app-10.00400 EUR/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show all 20" }));
     expect(within(screen.getByRole("list", { name: "Where it goes" })).getAllByRole("button").length).toBe(20);

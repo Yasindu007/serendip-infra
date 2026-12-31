@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetShared } from "../api/shared";
 import { App } from "../App";
@@ -111,6 +111,9 @@ describe("People", () => {
     await screen.findByRole("link", { name: "person59" });
     expect(screen.getByRole("link", { name: "person0" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    // Pressed right after the page opened: the search box's wait, over by now, has nothing to undo.
+    await act(() => new Promise((done) => setTimeout(done, 400)));
+    expect(screen.getByRole("link", { name: "person59" })).toBeTruthy();
   });
 
   it("says where people are managed when that's elsewhere, and still blocks", async () => {

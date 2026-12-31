@@ -54,6 +54,9 @@ func newNodeVerbFixture(t *testing.T, withVerbs bool) *nodeVerbFixture {
 			LocalVolumes: func(context.Context, string) ([]reconcile.VolumeRef, error) {
 				return volumeRefs(f.volumes...), f.volErr
 			},
+			HeldVolumes: func(context.Context, string) ([]reconcile.VolumeRef, error) {
+				return volumeRefs(f.volumes...), f.volErr
+			},
 		})
 	}
 	return f

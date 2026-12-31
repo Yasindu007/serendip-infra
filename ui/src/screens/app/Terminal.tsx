@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, isShown } from "../../api/client";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { SelectField } from "../../components/Field";
@@ -193,8 +193,9 @@ function Shell({ deployment, at, onAgain, onBack }: { deployment: string; at: Ch
   }, []);
 
   // Ctrl+W deletes a word in a shell, and closes the tab in a browser.
+  // Asked from the moment the terminal shows, not a little after.
   const running = open !== undefined && end === undefined;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!running) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", ask);

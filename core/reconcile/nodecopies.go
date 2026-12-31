@@ -20,6 +20,8 @@ type VolumeCopies interface {
 	// to move doesn't count, so two machines leaving at once never rely on
 	// each other.
 	LastCopies(ctx context.Context, machine string) ([]VolumeRef, error)
+	// CopiesOn are the volumes with any copy on the machine, whole or not.
+	CopiesOn(ctx context.Context, machine string) ([]VolumeRef, error)
 	// MoveCopies asks for the machine's copies to be made on others, and
 	// reports those still on it. Repeating it asks for nothing again.
 	MoveCopies(ctx context.Context, machine string) (CopyMove, error)

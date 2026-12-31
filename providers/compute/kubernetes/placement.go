@@ -670,24 +670,24 @@ func (p *Provider) ReadPlacement(ctx context.Context) (reconcile.PlacementInClus
 		}
 	}
 	slices.SortFunc(out.Work, func(a, b reconcile.PlacedWork) int { return strings.Compare(a.String(), b.String()) })
-	out.Volumes, err = p.volumePools(ctx, byHost, claimPool)
+	out.Volumes, out.Unpinned, err = p.volumePools(ctx, byHost, claimPool)
 	return out, err
 }
 
 // volumePools are, by machine, the pools whose work has a volume on its
 // disk. A volume no pod uses now belongs to its namespace's pool, so what's
-// stopped can start again.
-func (p *Provider) volumePools(ctx context.Context, byHost, claimPool map[string]string) (map[string][]string, error) {
+// stopped can start again. unpinned: one isn't tied to a single machine.
+func (p *Provider) volumePools(ctx context.Context, byHost, claimPool map[string]string) (_ map[string][]string, unpinned bool, _ error) {
 	pvs, err := p.client.List(ctx, "/api/v1/persistentvolumes")
 	if err != nil {
-		return nil, fmt.Errorf("list volumes: %w", err)
+		return nil, false, fmt.Errorf("list volumes: %w", err)
 	}
 	sets := map[string]map[string]bool{}
 	for _, pv := range pvs {
 		var spec volumeSpec
 		var st volumeStatus
 		if err := errors.Join(decode(pv.Spec, &spec), decode(pv.Status, &st)); err != nil {
-			return nil, fmt.Errorf("decode volume %s: %w", pv.Metadata.Name, err)
+			return nil, false, fmt.Errorf("decode volume %s: %w", pv.Metadata.Name, err)
 		}
 		if st.Phase != "Bound" || spec.ClaimRef == nil {
 			continue
@@ -703,6 +703,7 @@ func (p *Provider) volumePools(ctx context.Context, byHost, claimPool map[string
 		default:
 			pool = poolApps
 		}
+		unpinned = unpinned || !pinnedToOne(spec)
 		for host, name := range byHost {
 			if pinnedTo(spec, map[string]bool{host: true}) {
 				if sets[name] == nil {
@@ -716,7 +717,7 @@ func (p *Provider) volumePools(ctx context.Context, byHost, claimPool map[string
 	for name, pools := range sets {
 		out[name] = slices.Sorted(maps.Keys(pools))
 	}
-	return out, nil
+	return out, unpinned, nil
 }
 
 // EvictOthers asks the machine's pods of other pools to leave, once each.

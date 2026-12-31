@@ -30,7 +30,7 @@ func (c *volumeCluster) LocalVolumes(_ context.Context, name string) ([]reconcil
 // localVolumes reads the cluster by the Node's cluster name and answers
 // the volumes with their claims (T019, T017; spec 032 T007).
 func TestLocalVolumes_ByClusterName(t *testing.T) {
-	if localVolumes(nil, nil, nil) != nil {
+	if localVolumes(nil, nil, nil, false) != nil {
 		t.Fatal("without a cluster, localVolumes must be nil (every remove refused)")
 	}
 	db, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "nodes.db"))
@@ -51,7 +51,7 @@ func TestLocalVolumes_ByClusterName(t *testing.T) {
 		return n.Metadata.ID
 	}
 	cluster := &volumeCluster{}
-	f := localVolumes(nodes, cluster, nil)
+	f := localVolumes(nodes, cluster, nil, false)
 
 	got, err := f(t.Context(), mk("box-2", "machine-2"))
 	if err != nil || len(got) != 2 || got[0] != (reconcile.VolumeRef{Volume: "pvc-a1", ClaimNamespace: "shop", Claim: "data-db-0"}) {
@@ -100,7 +100,7 @@ func TestNodeClusterView_PodsByClusterName(t *testing.T) {
 		return n.Metadata.ID
 	}
 	cluster := &volumeCluster{}
-	pods := nodeClusterView(nodes, cluster, nil).Pods
+	pods := nodeClusterView(nodes, cluster, nil, nil).Pods
 	if got, err := pods(t.Context(), mk("box-2", "machine-2")); err != nil || !slices.Equal(got, []string{"shop/web-1"}) {
 		t.Errorf("box-2: %v %v", got, err)
 	}

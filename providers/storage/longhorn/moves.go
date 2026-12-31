@@ -229,6 +229,19 @@ func (p *Claims) LastCopies(ctx context.Context, machine string) ([]reconcile.Vo
 	return s.lastOn(machine), nil
 }
 
+// CopiesOn are the volumes with a copy on the machine, whole or not.
+func (p *Claims) CopiesOn(ctx context.Context, machine string) ([]reconcile.VolumeRef, error) {
+	s, err := readSurvey(ctx, p.client)
+	if err != nil {
+		return nil, err
+	}
+	var out []reconcile.VolumeRef
+	for _, v := range s.on(machine, func(replica) bool { return true }) {
+		out = append(out, s.volumes[v])
+	}
+	return out, nil
+}
+
 // MoveCopies turns the machine's eviction on, once, and reports what's left.
 // The package makes each copy elsewhere before it deletes the one here.
 func (p *Claims) MoveCopies(ctx context.Context, machine string) (reconcile.CopyMove, error) {

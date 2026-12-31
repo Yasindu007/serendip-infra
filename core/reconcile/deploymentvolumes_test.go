@@ -276,3 +276,38 @@ func TestDeploymentVolumes_PoolWithoutItsFiles(t *testing.T) {
 		t.Errorf("deploys %d, Ready %q", len(w.p.extras), ready)
 	}
 }
+
+// Replicated storage in a named pool isn't verified (RP-390): it's refused
+// in words, and what runs isn't touched.
+func TestDeploymentVolumes_ReplicatedInANamedPool(t *testing.T) {
+	ctx := context.Background()
+	w := newVolumesWorld(t)
+	ns := sqlite.NewNodeStores(w.db, nil)
+	w.r.UsePools(ns.Pools, ns.Nodes)
+	gpu, err := ns.Pools.Create(ctx, resource.NodePool{Metadata: resource.Metadata{Name: "gpu"}, Spec: resource.NodePoolSpec{Role: resource.PoolRoleApps}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t, false)
+	v := w.only(t)
+	v.Spec.Storage, v.Status.Claim = resource.StorageReplicated, "c-0"
+	if _, err := w.volumes.Update(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t, false)
+	if len(w.p.extras) != 2 {
+		t.Fatalf("in the apps pool: %d deploys, want 2", len(w.p.extras))
+	}
+	c, err := w.components.Get(ctx, w.comp.Metadata.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Spec.Pool = gpu.Metadata.ID
+	if _, err := w.components.Update(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t, false)
+	if vols, ready := w.cond(t); len(w.p.extras) != 2 || vols != "False "+reconcile.ReasonVolumesUnsupported || ready != reconcile.ReasonVolumesUnsupported {
+		t.Errorf("deploys %d, VolumesReady %q, Ready %q", len(w.p.extras), vols, ready)
+	}
+}

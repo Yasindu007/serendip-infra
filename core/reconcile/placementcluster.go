@@ -54,7 +54,10 @@ type PlacementInCluster struct {
 	// Volumes are, by machine, the pools whose work has a volume on its
 	// disk, sorted.
 	Volumes map[string][]string
-	Work    []PlacedWork
+	// Unpinned: a volume in use isn't tied to one machine, so its storage
+	// may need any of them.
+	Unpinned bool
+	Work     []PlacedWork
 }
 
 // PlacedWork is one pod that a pool is for: not the cluster's own, nor one

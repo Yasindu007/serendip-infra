@@ -137,7 +137,7 @@ describe("a first app", () => {
     await waitFor(() => expect(within(steps).getAllByRole("listitem").map(text)).toEqual(["Created: done", "Starting: done", "Running: done"]), { timeout: 9_000 });
     expect(screen.getByText("web is running.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "web.test" }).getAttribute("href")).toBe("http://web.test");
-  }, 15_000);
+  });
 
   it("lets the environments be changed before the Project is made", async () => {
     await open("/projects/new");
@@ -262,7 +262,7 @@ describe("a new app", () => {
     expect(made.components[0]!.spec).toEqual({ image: "worker:1", ports: [{ name: "http", port: 9000 }] });
     made.deployments[0]!.status = { release: "r1", conditions: [ready("True", "Deployed")] };
     expect(await screen.findByText(/It has no address, because no port is open/, undefined, { timeout: 9_000 })).toBeTruthy();
-  }, 15_000);
+  });
 
   // J1-4
   it("refuses a name that's taken, or not allowed, before sending anything", async () => {
@@ -466,7 +466,7 @@ describe("a new app", () => {
     expect(port()).toBe("9000");
     await press("Create and deploy");
     await waitFor(() => expect(made.components[0]?.spec).toMatchObject({ ports: [{ port: 9000 }] }));
-  }, 20_000);
+  });
 
   it("asks for a group only under Advanced", async () => {
     shop("dev");

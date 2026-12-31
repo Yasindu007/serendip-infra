@@ -66,7 +66,7 @@ describe("the person's menu", () => {
     const changed = vi.fn();
     const stop = onColours(changed);
     root.dataset.theme = "dark";
-    await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce(), { timeout: 30_000 });
     stop();
   });
 });

@@ -342,6 +342,14 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	if err != nil {
 		return DeploymentObservation{}, err
 	}
+	if pool.Metadata.ID != "" && !resource.BuiltInPool(pool.Metadata.ID) && len(vols.replicated) > 0 {
+		// Not tried there yet (RP-390): said, rather than an app that waits
+		// for a disk that may never come.
+		why := fmt.Sprintf("volume %s is on replicated storage, which isn't supported in a named node pool yet. What runs now is left as it is", vols.replicated[0])
+		vols = vols.hold(ReasonVolumesUnsupported, why)
+		files = files.notDeployed()
+		return settle(DeploymentObservation{Reason: ReasonVolumesUnsupported, Message: why}), nil
+	}
 	if why, err := r.filesOutside(ctx, pool, vols.local); err != nil {
 		return DeploymentObservation{}, err
 	} else if why != "" {

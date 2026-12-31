@@ -42,6 +42,9 @@ type NodeVerbs struct {
 	// LocalVolumes is checked again when a remove executes. Nil refuses
 	// every remove: without it nobody can say what would be lost.
 	LocalVolumes LocalVolumesFunc
+	// HeldVolumes also has the replicated volumes with other copies. It's
+	// checked again when a movePool executes. Nil refuses named pools.
+	HeldVolumes LocalVolumesFunc
 	// Volumes and Points are a restore's (spec 032).
 	Volumes TxStore[resource.VolumeSpec, resource.VolumeStatus]
 	Points  store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
@@ -172,11 +175,14 @@ func CheckMovePool(n resource.Node, to resource.NodePool) error {
 	return nil
 }
 
-// CheckMoveVolumes refuses a named pool to a machine that holds files: only
-// that pool's work may start on its machines, so what has its files there
-// could never start again (spec 041 plan decision 13).
+// CheckMoveVolumes refuses a move into or out of a named pool to a machine
+// that holds files: a named pool's work starts on its own machines and no
+// other work does, so what has its files there could never start again (spec
+// 041 plan decision 13). volumes answers every copy the machine holds, not
+// only the last ones (NodeVerbs.HeldVolumes).
 func CheckMoveVolumes(ctx context.Context, n resource.Node, to resource.NodePool, volumes LocalVolumesFunc) error {
-	if resource.BuiltInPool(to.Metadata.ID) {
+	into, outOf := !resource.BuiltInPool(to.Metadata.ID), !resource.BuiltInPool(n.Spec.PoolID())
+	if !into && !outOf {
 		return nil
 	}
 	if volumes == nil {
@@ -184,18 +190,26 @@ func CheckMoveVolumes(ctx context.Context, n resource.Node, to resource.NodePool
 	}
 	bound, err := volumes(ctx, n.Metadata.ID)
 	if err != nil {
-		return fmt.Errorf("reading %s's local volumes: %w", n.Metadata.Name, err)
+		return fmt.Errorf("reading the volumes %s holds: %w", n.Metadata.Name, err)
 	}
 	var held []string
 	for _, v := range bound {
-		if !v.Replicated {
-			held = append(held, v.ClaimNamespace+"/"+v.Claim)
+		if v.Replicated && !into {
+			continue // its files are on other machines too, or can be copied there
 		}
+		if v.Replicated {
+			return fmt.Errorf("%w: %s holds copies of replicated volumes, and replicated storage isn't supported in a named node pool yet", ErrPoolRefused, n.Metadata.Name)
+		}
+		held = append(held, v.ClaimNamespace+"/"+v.Claim)
 	}
 	if len(held) == 0 {
 		return nil
 	}
 	slices.Sort(held)
+	if outOf {
+		return fmt.Errorf("%w: %s holds files (%s) of apps that may start only on the machines of the pool it's in: they couldn't start again",
+			ErrPoolRefused, n.Metadata.Name, strings.Join(held, ", "))
+	}
 	return fmt.Errorf("%w: %s holds files (%s), and only the %s pool's work may start on its machines: what uses them couldn't start again",
 		ErrPoolRefused, n.Metadata.Name, strings.Join(held, ", "), to.Metadata.Name)
 }
@@ -317,7 +331,7 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 			err = CheckMovePool(n, pool)
 		}
 		if err == nil {
-			err = CheckMoveVolumes(ctx, n, pool, r.nodes.LocalVolumes)
+			err = CheckMoveVolumes(ctx, n, pool, r.nodes.HeldVolumes)
 		}
 		if errors.Is(err, ErrPoolRefused) {
 			return nil, "", notNow(ReasonRefused, "%s", err.Error())

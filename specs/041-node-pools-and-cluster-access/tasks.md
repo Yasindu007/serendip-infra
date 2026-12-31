@@ -48,7 +48,17 @@ Reading a pool is needed to ask for it, so a person with a role on one Project o
 `TestPlacementLive` (each pool, borrowing, waiting, the policy or a class deleted, refusing, a service taking the place of borrowed apps), `TestPlacementReconcilerLive` (lending, taking back, repairs and moves, each with its audit entry; back to one machine),
 `TestRelayLive` (an image only the registry has, started on all four). A real K3s agent joined with the join's own flags had the pool's label and taint in its first record. Every chart's pods have requests (`SERENDIP_CHARTS_LIVE=1`).
 The contract review found eight bugs of medium weight or more (a moved lender evicted its apps forever, a failed clean-up wasn't tried again), all fixed.
-**Still to do before it's done:** the same with a real platform: ThunderID, OpenBao, OpenChoreo, an app that asks for a named pool through its own template, and a build. It needs `serendipd` started on the throwaway cluster, which waits for the user's yes.
+**The second round** (2026-12-31), on the same kind cluster, still with stand-in pods:
+- **The relay (RP-391):** `TestRelayLive` now also turns the registry off and replaces every relay. It found a bug: a relay that started meanwhile crashed over and over, so its machine pulled nothing for a while after the registry was back. Now it waits, and all three were ready 7 s after. Who can reach it, what it costs and what stops with it are in RP-391.
+- **Replicated storage (RP-390)** is refused in a named pool, with the reason, instead of an app that never starts. Unit tests only.
+- **The contract review** found that a machine moved out of a named pool left that pool's app without a place to start again, and that a machine with one copy of several could go into one. Both fixed; its last pass has nothing of medium weight.
+- **Tests that failed on a busy PC:** no data race (`-race` clean for placement, the agent and the providers touched), and none came from this task. The same load was run again: 17 console tests failed at their 5 s or 1 s waits, and with longer waits all 1083 passed, the slowest in 9.5 s, most of them the first in their file to load a page's code.
+  Two Go tests gave a real network answer 50 ms and 300 ms. The agent's tests now answer without a network, and the others wait longer where the answer is what counts. No assertion was removed.
+  Two failures in four more such runs were in the pages, both older than this task. From spec 040: on People, "Show more" pressed within a quarter of a second of the page opening was undone by the search box's timer. Fixed, with a test that failed before.
+  And an open terminal began to ask before the tab is closed a moment after it said "Connected"; now at once. The last full run under that load passed everything; the terminal's fix came after it, and was run six times at once and in the whole console suite.
+
+**Still to do before it's done:** the ten checks with a real platform (ThunderID, OpenBao, OpenChoreo, an app that asks for a named pool, a build pulled on another machine, borrowing and going back, volumes, the policy deleted, the audit entries). They need `serendipd` started on the throwaway cluster.
+The user approved it on 2026-12-31, within limits; auto mode still refused the start. After that, on staging: Cilium and real K3s machines.
 
 ### T005: Apps that move without an interruption
 - **Do:** decisions 4 and 5.

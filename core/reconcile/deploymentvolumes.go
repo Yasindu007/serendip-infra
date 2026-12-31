@@ -60,6 +60,8 @@ type volumesResult struct {
 	deploy    bool
 	// local are the machines whose own disks hold the mounted files.
 	local []string
+	// replicated are the mounted volumes with copies on several machines.
+	replicated []string
 	// restored are attached Volumes whose app hasn't been seen serving with
 	// what was restored into them.
 	restored []resource.Volume
@@ -182,6 +184,8 @@ func (r *DeploymentReconciler) resolveVolumes(ctx context.Context, comp resource
 		}
 		if !v.Spec.Storage.Replicated() {
 			res.local = append(res.local, v.Status.Nodes...)
+		} else {
+			res.replicated = append(res.replicated, w.Name)
 		}
 		res.mounts = append(res.mounts, PodVolume{Name: w.Name, Claim: claimOf(v), MountPath: w.MountPath, OwnFilesystem: v.Spec.Storage.Replicated()})
 	}

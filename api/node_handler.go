@@ -36,6 +36,9 @@ type NodeCluster struct {
 	// LocalVolumes answers the bound volumes whose data lives only on a
 	// Node's disk. Nil refuses every remove (reconcile.CheckRemove).
 	LocalVolumes reconcile.LocalVolumesFunc
+	// HeldVolumes also has the replicated volumes with other copies. Nil
+	// refuses moving a machine into or out of a named pool.
+	HeldVolumes reconcile.LocalVolumesFunc
 	// Pods names the pods a drain of the Node would evict, as
 	// namespace/name (DaemonSet pods left out).
 	Pods func(ctx context.Context, nodeID string) ([]string, error)

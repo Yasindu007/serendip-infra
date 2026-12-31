@@ -21,15 +21,24 @@ const (
 // metrics serves etcd's metrics page; body "" answers 500.
 func metrics(t *testing.T, h *Host, body *string) {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h.MetricsURL = "http://etcd.test/metrics"
+	h.HTTP = &http.Client{Transport: answers(func(w http.ResponseWriter) {
 		if *body == "" {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		_, _ = w.Write([]byte(*body))
-	}))
-	t.Cleanup(srv.Close)
-	h.MetricsURL, h.HTTP = srv.URL, srv.Client()
+	})}
+}
+
+// answers is a server without a network: a busy machine can't make its
+// answer late, and a test's wait run out.
+type answers func(http.ResponseWriter)
+
+func (f answers) RoundTrip(*http.Request) (*http.Response, error) {
+	rec := httptest.NewRecorder()
+	f(rec)
+	return rec.Result(), nil
 }
 
 func sample(t *testing.T) string {
