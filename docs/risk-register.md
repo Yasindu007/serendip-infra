@@ -77,7 +77,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-038 | Build steps run privileged, without user namespaces | Security | Open | Spec 022 T001 |
 | RP-039 | The workflow plane's Argo CRDs outlive its removal (the per-run download ended in T013) | Footprint, network | Decided | Spec 022 T001 |
 | RP-040 | A repository's own contents can't be checked before its build | Security | Open | Spec 022 T002 |
-| RP-041 | The build registry listens on the node's network without authentication, and its tags can be overwritten | Security (medium) | Open | Spec 022 T005, T015 |
+| RP-041 | The build registry listens on the node's network without authentication, and its tags can be overwritten | Security (high) | Open, **blocks GA**: a small spec of its own | Spec 022 T005, T015 |
 | RP-042 | A followed build log polls the cluster while it waits for a step | Performance | Accepted | Spec 022 |
 | RP-043 | Auto-build's head read runs on the reconcile loop, so slow repositories can stall it | Performance, availability | Accepted | Spec 022 T007, T015 |
 | RP-044 | A credential's use is checked only when the Secret or the repository changes, which holds only while the build step can't see the credential | Security | Accepted | Spec 022 T008 review |
@@ -1320,8 +1320,11 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
   - **With several machines** (spec 041 T004, 2026-12-31): the others' relays (RP-391) read the registry on
     port 5000 of its machine, so the firewall must let the cluster's own machines in, and images cross the
     network between them unencrypted. Checked on kind: another machine pushed without credentials.
-- **Priority before production** (the user asked, 2026-12-31): a supply-chain risk. Whoever can run a pod or a build in the cluster can replace another app's image, so one tenant could run code as another.
-  **Suggested: high, and a release blocker for GA,** like RP-387; the user decides. First deploy by digest, which ends the replacing, then sign-in for pushes. Its own change, not part of T005.
+- **High, and a release blocker for GA** (the user, 2026-12-31): a supply-chain risk. Whoever can run a pod or a build in the cluster can replace another app's image, so one team's code could run as another's.
+  **Closed by a small spec of its own,** not part of T005:
+  1. deploy by digest, taken from the push itself, never looked up by tag afterwards;
+  2. sign-in and TLS for pushes, with the credential out of reach of a Dockerfile's own commands, and pulls read-only on every machine, the registry's own too. Best planned with spec 041's T009, which moves the registry.
+  Network rules come as an extra layer, with RP-049. Still open after both: reading another app's images, which needs a registry with permissions per app.
 
 ## RP-042 — A followed build log polls the cluster while it waits for a step
 
