@@ -63,6 +63,13 @@ The contract review found eight bugs of medium weight or more (a moved lender ev
 - **Do:** decisions 4 and 5.
 - **Files:** `core/reconcile/poolreturn.go`, `providers/application/openchoreo/`.
 - **Verify:** criterion 19 at 20 requests a second, three times, **zero failed through the gateway**, on kind and then on staging with Cilium; a new copy that never becomes ready leaves the old one serving; a machine that flaps isn't used.
+- **Added by the user, 2026-12-31: how long a sudden failure takes.** A study beside the criteria above, which stay as they are.
+  - **Measured in T004** (kind, all on the PC's clock): the machine stopped at 0 s; Serendip saw it off after about 62 s and lent the platform's machine after 92 s; the apps' new copies were there after 5 min 17 s; the lending ended within 26 s of the machine's return.
+  - **Split the time** between Kubernetes finding the machine dead, the pods' tolerations, eviction, Serendip's passes, scheduling, image pulls and the app becoming ready.
+  - **Can it be shorter for apps without files,** with what Kubernetes already has? Weigh cut-off networks, machines wrongly thought dead, two copies running at once, running out of room, split brain, and apps with files.
+    No lower eviction time for the whole cluster, and no scheduler of our own.
+  - **Keep apart, in words and in numbers:** a planned move; going back after borrowing; a drain; a machine that dies; one copy; several copies; an app with files. A sudden failure isn't called zero-downtime unless it's shown.
+  - A change of behaviour that comes out of it goes to the user first.
 
 ### T006: Two copies, and saying what a failure does
 - **Do:** decisions 6, 7 and 12, in the API, Home's list and the alert.
@@ -130,4 +137,5 @@ The contract review found eight bugs of medium weight or more (a moved lender ev
 
 ### T016: Acceptance
 - **Do:** all criteria in `verification.md`; the user's walk; one PR.
+- **Also from T004,** on staging: placement, borrowing, a build pulled on another machine and the policies' repair, with Cilium and real K3s machines that join with their agents, and a machine lost for real (`verification.md`, "Not seen yet").
 - **Verify:** 30 of 30 pass, and the user accepts the pages.

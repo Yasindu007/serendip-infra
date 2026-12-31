@@ -14,7 +14,7 @@ Kind has no agents, so the four machines were written into the test store by a s
 | 3 | OpenChoreo | **PASS.** In the platform pool; its API restarted there |
 | 4 | An app that asks for a named pool | **PASS.** Only ever on the `gpu` machine, also while borrowing |
 | 5 | A build, pulled on another machine | **PASS.** Built on the apps machine, kept on the platform machine, pulled back through the relay; the site answers |
-| 6 | Borrowing | **PASS.** Apps machine off at 12:15:31, not ready for Kubernetes at 12:16:00, lent at 12:17:03. Running apps moved at 12:20:48, after Kubernetes' own five minutes |
+| 6 | Borrowing | **PASS.** Lent 92 s after the apps machine was stopped. Running apps moved after 5 min 17 s, most of it Kubernetes' own five minutes. All on the PC's clock: the cluster's runs apart from it, so its own times aren't used |
 | 7 | After it's back | **PASS.** Lending ended within 26 s; new copies went to the apps machine. The copies that had moved stay until they next start (T005) |
 | 8 | Apps with files | **PASS.** Never borrowed: it waited, saying why, and ran 8 s after the machine was back. Asked to go to `gpu`: refused, still running. Two machines that hold files: refused a move into `gpu` |
 | 9 | Placement policies deleted | **PASS.** Back after 13 s. Four apps and the registry were restarted meanwhile: each in its own pool, without its priority, and readiness said so |

@@ -1320,6 +1320,8 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
   - **With several machines** (spec 041 T004, 2026-12-31): the others' relays (RP-391) read the registry on
     port 5000 of its machine, so the firewall must let the cluster's own machines in, and images cross the
     network between them unencrypted. Checked on kind: another machine pushed without credentials.
+- **Priority before production** (the user asked, 2026-12-31): a supply-chain risk. Whoever can run a pod or a build in the cluster can replace another app's image, so one tenant could run code as another.
+  **Suggested: high, and a release blocker for GA,** like RP-387; the user decides. First deploy by digest, which ends the replacing, then sign-in for pushes. Its own change, not part of T005.
 
 ## RP-042 — A followed build log polls the cluster while it waits for a step
 

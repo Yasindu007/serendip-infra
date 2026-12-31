@@ -395,6 +395,11 @@ release's.
      - it goes by cascade: **removing the package now needs
        `cascade=true`**, and the console sends it, so the Approval's
        blast radius lists the rule and its Alerts (RP-077).
+   - **Amended by the user, 2026-12-31:** a built-in rule may also belong
+     to the platform itself, for placement, backups and certificates.
+     **Why:** they belong to no package, so nobody was told unless a
+     person had added a rule. Package rules stay as they are. Not built
+     yet: spec 043.
 
 5. **The sender** (`core/notify`, standard library only; open question
    2).
