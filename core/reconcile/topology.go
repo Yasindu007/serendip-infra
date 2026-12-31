@@ -1251,7 +1251,7 @@ func (r *TopologyReconciler) joinMember(ctx context.Context, p *resource.Topolog
 			return stepOutcome{}, err
 		}
 		err := r.changeNode(ctx, n.Metadata.ID, func(n *resource.Node) bool {
-			n.Spec.Role, n.Spec.Address = resource.NodeRoleControlPlane, n.Status.Recommendation.Address
+			n.Spec.Role, n.Spec.Pool, n.Spec.Address = resource.NodeRoleControlPlane, "", n.Status.Recommendation.Address
 			n.Status.Phase, n.Status.PlanID = resource.NodeJoining, p.Metadata.ID
 			joinProgress(n, fmt.Sprintf("joining the control plane: step %d of plan %s", s.N, p.Metadata.Name), now)
 			return true
@@ -1389,7 +1389,7 @@ func (r *TopologyReconciler) verifyMember(ctx context.Context, p *resource.Topol
 	}
 	now := r.now().UTC()
 	if err := r.changeNode(ctx, n.Metadata.ID, func(n *resource.Node) bool {
-		n.Spec.Role, n.Spec.Schedulable = resource.NodeRoleControlPlane, nil
+		n.Spec.Role, n.Spec.Pool, n.Spec.Schedulable = resource.NodeRoleControlPlane, "", nil
 		n.Status.Phase, n.Status.PlanID = resource.NodeJoined, ""
 		n.Status.Datastore = resource.DatastoreReplicated
 		n.Status.ClusterName, n.Status.ClusterUID = m.Name, m.UID

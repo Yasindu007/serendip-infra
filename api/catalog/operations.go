@@ -45,6 +45,8 @@ var kinds = []kind{
 	{"Cluster", "clusters", false, "", nil},
 	// Spec 031 (plan decision 16): node, like node invite.
 	{"Node", "nodes", false, "node", nil},
+	// Spec 041: node pool, like node invite.
+	{"NodePool", "nodepools", false, "node pool", nil},
 	{"Application", "applications", true, "", nil},
 	{"Component", "components", true, "", nil},
 	{"Capability", "capabilities", false, "", nil},
@@ -343,14 +345,15 @@ var operations = func() []Operation {
 			Summary: "One approval, with its decision and what it removed", Method: "GET", Path: "/v1/approvals/{id}",
 			Params: []Param{approvalID}, Hints: Hints{ReadOnly: true}},
 		Operation{Name: "approvals_request", CLI: []string{"approvals", "request"}, MCP: true,
-			Summary: "Ask for a delete, a Node's drain or remove, a topology plan's apply, or a restore over a volume, that needs a person's approval. A person decides it; the requester never can",
+			Summary: "Ask for a delete, a Node's drain, remove or move to another pool, a topology plan's apply, or a restore over a volume, that needs a person's approval. A person decides it; the requester never can",
 			Method:  "POST", Path: "/v1/approvals",
 			Params: []Param{
-				{Name: "verb", In: InField, Enum: requestVerbs, Description: "What to do; delete when omitted. drain and remove name a Node, apply a TopologyPlan, restore a Volume"},
+				{Name: "verb", In: InField, Enum: requestVerbs, Description: "What to do; delete when omitted. drain, remove and movePool name a Node, apply a TopologyPlan, restore a Volume"},
 				{Name: "kind", In: InField, Required: true, Enum: approvableKinds(), Description: "Kind of the resource"},
 				{Name: "id", In: InField, Required: true, Description: "ID of the resource"},
 				{Name: "cascade", In: InField, Type: Boolean, Description: "A delete's: also delete everything it owns"},
 				acknowledgeVolumes,
+				{Name: "pool", In: InField, Description: "A movePool's: the NodePool the Node goes to, by ID"},
 				{Name: "recoveryPoint", In: InField, Description: "A restore's: the backup that replaces the Volume's data, by its RecoveryPoint's ID"},
 				{Name: "reason", In: InField, Description: "Why; required when a person must decide"},
 			},
@@ -880,7 +883,7 @@ func approvalRequestBody(args map[string]any) (any, error) {
 // requestVerbs are the verbs approvals_request asks for. A join isn't
 // one: an assistant doesn't choose a machine's role (node approve-join
 // on the CLI, a person's).
-var requestVerbs = []string{"delete", "drain", "remove", "apply", "restore"}
+var requestVerbs = []string{"delete", "drain", "remove", "movePool", "apply", "restore"}
 
 var acknowledgeVolumes = Param{Name: "acknowledgeVolumes", In: InField, Repeat: true,
 	Description: "A remove's: each volume whose only usable copy is on the Node and is lost with it, by the volume's name, unique in the cluster (the remove is refused until all are named)"}
@@ -892,7 +895,7 @@ func approvalBody(verb string, kind any, args map[string]any) (any, error) {
 	if c, _ := args["cascade"].(bool); c {
 		action["cascade"] = true
 	}
-	for _, f := range []string{"role", "address", "acknowledgeVolumes", "recoveryPoint"} {
+	for _, f := range []string{"role", "address", "pool", "acknowledgeVolumes", "recoveryPoint"} {
 		if v, ok := args[f]; ok {
 			action[f] = v
 		}
@@ -1104,12 +1107,18 @@ func nodeOperations() []Operation {
 			Params: []Param{byPosition("Node"),
 				{Name: "role", In: InField, Required: true, Enum: []string{"controlPlane", "worker"}, Description: "What it joins as"},
 				{Name: "address", In: InField, Required: true, Description: "The IP address the cluster reaches it at"},
+				{Name: "pool", In: InField, Description: "The NodePool a worker goes in, by ID; when omitted, the recommended one its request names, or the apps pool"},
 				reason},
 			body: approvalShortcut("join", "Node")},
 		{Name: "nodes_reject_join", CLI: []string{"node", "reject-join"},
 			Summary: "Turn down a machine's join request: nothing is installed on it, its agent's credential is refused, and a pending join approval is rejected with it. Only an Owner at /",
 			Method:  "POST", Path: "/v1/nodes/{id}/rejectJoin",
 			Params: []Param{node, {Name: "comment", In: InField, Description: "Why, recorded with the decision"}}, Hints: Hints{Idempotent: true}},
+		{Name: "nodes_move_pool", CLI: []string{"node", "move-pool"},
+			Summary: "Put a worker in another NodePool; what runs on it moves to its own pool's machines. Recorded as an Approval with what moves; decided at once for an Owner at /, otherwise a person decides",
+			Method:  "POST", Path: "/v1/approvals", Params: []Param{byPosition("Node"),
+				{Name: "pool", In: InField, Required: true, Description: "The NodePool it goes to, by ID"}, reason},
+			body: approvalShortcut("movePool", "Node"), Hints: Hints{Destructive: true}},
 		{Name: "nodes_drain", CLI: []string{"node", "drain"},
 			Summary: "Move every pod off a joined Node, and keep it cordoned. Recorded as an Approval with what it moves; decided at once for an Owner at /, otherwise a person decides",
 			Method:  "POST", Path: "/v1/approvals", Params: []Param{byPosition("Node"), reason},

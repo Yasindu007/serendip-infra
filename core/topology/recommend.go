@@ -36,6 +36,8 @@ type NodeView struct {
 	// role asked for (empty when undecided).
 	Role    resource.NodeRole
 	Primary bool
+	// Pool is a joined machine's pool.
+	Pool string
 	// Healthy is the machine's last health; a machine asking to join
 	// isn't yet judged.
 	Healthy bool
@@ -160,6 +162,24 @@ func recommendOne(inv Inventory, p NodeView) Recommendation {
 	return Recommendation{NodeID: p.ID, Role: resource.NodeRoleControlPlane, Plan: &plan, Alternative: resource.NodeRoleWorker,
 		Reasons: []string{"with three machines, three control-plane members keep the cluster running when any one is lost",
 			does + "; choosing worker only keeps one member"}}
+}
+
+// RecommendPool is the pool for a machine that joins as a worker, and why
+// (spec 041): the apps' first, so they leave the control plane's machine,
+// then the platform's, then more for apps.
+func RecommendPool(nodes []NodeView, p NodeView) (pool, reason string) {
+	in := func(pool string) bool {
+		return slices.ContainsFunc(nodes, func(n NodeView) bool { return n.Role == resource.NodeRoleWorker && n.Pool == pool })
+	}
+	switch {
+	case !in(resource.PoolApps):
+		return resource.PoolApps, "no machine is kept for apps yet"
+	case in(resource.PoolPlatform):
+		return resource.PoolApps, "the platform's services have a machine already; more of them give apps room"
+	case !hasMemory(p.MemoryBytes, MinPlatformMemory):
+		return resource.PoolApps, fmt.Sprintf("the platform's services need a %s machine, and this one has %s", gb(MinPlatformMemory), gb(p.MemoryBytes))
+	}
+	return resource.PoolPlatform, "apps have a machine already; one for the platform's services keeps them apart"
 }
 
 // MemberCount is "1 member" or "n members".

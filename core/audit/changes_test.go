@@ -92,7 +92,7 @@ var docs = map[resource.Kind][]any{
 	resource.KindSMTPServer: {resource.SMTPServer{}}, resource.KindHeartbeat: {resource.Heartbeat{}}, resource.KindIncident: {resource.Incident{}},
 	resource.KindIncidentComment: {resource.IncidentComment{}}, resource.KindInvestigation: {resource.Investigation{}},
 	resource.KindAIConnection: {resource.AIConnection{}}, resource.KindAISettings: {resource.AISettings{}}, resource.KindInsightsSettings: {resource.InsightsSettings{}},
-	resource.KindExpense: {resource.Expense{}}, resource.KindBudget: {resource.Budget{}}, resource.KindNode: {resource.Node{}},
+	resource.KindExpense: {resource.Expense{}}, resource.KindBudget: {resource.Budget{}}, resource.KindNode: {resource.Node{}}, resource.KindNodePool: {resource.NodePool{}},
 	resource.KindJoinInvitation: {resource.JoinInvitation{}}, resource.KindTopologyPlan: {resource.TopologyPlan{}}, resource.KindNodeOperation: {resource.NodeOperation{}},
 	resource.KindBackupVault: {resource.BackupVault{}, struct {
 		PlatformBackupMark resource.VaultMark `json:"platformBackupMark"`

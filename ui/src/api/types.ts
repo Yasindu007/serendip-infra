@@ -103,6 +103,8 @@ export interface ComponentSpec {
   /** Storage its files are kept in (spec 032): each Environment gets its own Volume. */
   volumes?: ComponentVolume[];
   dependencies?: ComponentDependency[];
+  /** The NodePool it runs in (spec 041); its Environment's when unset. */
+  pool?: string;
   createdFrom?: TemplateOrigin;
 }
 

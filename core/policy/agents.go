@@ -57,7 +57,7 @@ var accessManagementActions = []string{
 //
 // People and groups decide who can sign in and what they reach (spec 040), so
 // changing them is as much a person's as changing roles.
-var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
+var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin, ActionNodePoolsWrite,
 	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite,
 	ActionPlatformBackupPolicyWrite, ActionPlatformBackupPolicyDelete, ActionPlatformBackupCreateKit, ActionPlatformBackupConfirmKit,
 	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume,
@@ -128,7 +128,7 @@ func isDelete(a Action) bool {
 // decision 5): a drain or remove asked by an agent, or through an AI
 // assistant, waits for a person. So does a restore over a Volume's data
 // (spec 032).
-var approvalVerbActions = []string{ActionNodeJoin, ActionNodeDrain, ActionNodeRemove, ActionTopologyPlanApply, ActionVolumesRestore}
+var approvalVerbActions = []string{ActionNodeJoin, ActionNodeDrain, ActionNodeRemove, ActionNodeMovePool, ActionTopologyPlanApply, ActionVolumesRestore}
 
 // needsPersonForAgent reports whether an agent allowed a still needs a
 // person's approval for it.

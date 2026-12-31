@@ -101,7 +101,8 @@ func TestMigration0014_KeepsASpec030Store(t *testing.T) {
 			t.Errorf("table %s changed:\nbefore %v\nafter  %v", table, rows, after[table])
 		}
 	}
-	if len(before["resources"]) != 4 || len(before["cost_hour"]) != 2 || len(before["delivery"]) != 1 {
+	if len(before["resources"]) != 4+3 || // and the built-in pools
+		len(before["cost_hour"]) != 2 || len(before["delivery"]) != 1 {
 		t.Fatalf("fixture incomplete: %d resources, %d cost hours, %d deliveries",
 			len(before["resources"]), len(before["cost_hour"]), len(before["delivery"]))
 	}

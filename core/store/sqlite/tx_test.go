@@ -51,6 +51,9 @@ func newTxStores(tb testing.TB) txStores {
 
 func countRows(t *testing.T, db *sql.DB, table string) int {
 	t.Helper()
+	if table == "resources" {
+		table += " WHERE kind <> 'NodePool'" // every store has the built-in ones
+	}
 	var n int
 	if err := db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM "+table).Scan(&n); err != nil {
 		t.Fatalf("count %s: %v", table, err)

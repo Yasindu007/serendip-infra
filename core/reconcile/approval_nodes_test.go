@@ -50,7 +50,7 @@ func newNodeVerbFixture(t *testing.T, withVerbs bool) *nodeVerbFixture {
 	f.r = reconcile.NewApprovalReconciler(f.approvals, del, nil, exists, func() time.Time { return f.now })
 	if withVerbs {
 		f.r.WithNodeVerbs(reconcile.NodeVerbs{
-			Atomic: sqlite.NewDB(db), Approvals: f.approvals, Nodes: f.ns.Nodes, Plans: f.ns.Plans,
+			Atomic: sqlite.NewDB(db), Approvals: f.approvals, Nodes: f.ns.Nodes, Plans: f.ns.Plans, Pools: f.ns.Pools,
 			LocalVolumes: func(context.Context, string) ([]reconcile.VolumeRef, error) {
 				return volumeRefs(f.volumes...), f.volErr
 			},
@@ -189,7 +189,7 @@ func TestNodeVerbs_JoinWritesRoleAndAddressThenVerifies(t *testing.T) {
 		resource.ApprovalApproved, n.Metadata.ResourceVersion, time.Time{})
 
 	got := f.mustExecute(a)
-	if msg := condition(got, resource.ApprovalConditionExecuted).Message; !strings.Contains(msg, "poc-2 joins as a worker on 10.10.0.4") {
+	if msg := condition(got, resource.ApprovalConditionExecuted).Message; !strings.Contains(msg, "poc-2 joins as a worker in the apps pool on 10.10.0.4") {
 		t.Errorf("Executed message %q", msg)
 	}
 	after := f.getNode(n)

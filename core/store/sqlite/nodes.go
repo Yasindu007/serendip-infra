@@ -17,6 +17,7 @@ type NodeStores struct {
 	Nodes       *Store[resource.NodeSpec, resource.NodeStatus]
 	Invitations *Store[resource.JoinInvitationSpec, resource.JoinInvitationStatus]
 	Operations  *Store[resource.NodeOperationSpec, resource.NodeOperationStatus]
+	Pools       *Store[resource.NodePoolSpec, resource.NodePoolStatus]
 	Plans       *Store[resource.TopologyPlanSpec, resource.TopologyPlanStatus]
 }
 
@@ -29,7 +30,9 @@ func NewNodeStores(db *sql.DB, bus event.Bus) NodeStores {
 		Invitations: NewStore[resource.JoinInvitationSpec, resource.JoinInvitationStatus](db, resource.KindJoinInvitation).
 			SetBus(bus).SetResourceUniqueKey(resource.JoinInvitationKey).SetKeyRequired(),
 		Operations: NewStore[resource.NodeOperationSpec, resource.NodeOperationStatus](db, resource.KindNodeOperation).SetBus(bus),
-		Plans:      NewStore[resource.TopologyPlanSpec, resource.TopologyPlanStatus](db, resource.KindTopologyPlan).SetBus(bus),
+		Pools: NewStore[resource.NodePoolSpec, resource.NodePoolStatus](db, resource.KindNodePool).SetBus(bus).
+			SetResourceUniqueKey(resource.NodePoolKey).SetDeleteGuard(NodePoolDeleteGuard),
+		Plans: NewStore[resource.TopologyPlanSpec, resource.TopologyPlanStatus](db, resource.KindTopologyPlan).SetBus(bus),
 	}
 }
 

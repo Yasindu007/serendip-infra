@@ -161,7 +161,7 @@ func (h *ApprovalHandler) request(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, a := range sameTarget {
 		open := a.Status.Phase == resource.ApprovalPending || a.Status.Phase == resource.ApprovalApproved
-		if open && a.Spec.Action.Equal(spec.Action) {
+		if open && spec.Action.Asks(a.Spec.Action) {
 			// The same action again gets the one already open, whoever asks:
 			// one open approval per action. A person who could approve an
 			// agent's pending request is answered with it, and can approve

@@ -36,6 +36,9 @@ const (
 	// ApprovalVerbRemove takes a Node out of the cluster and uninstalls
 	// the cluster from its machine.
 	ApprovalVerbRemove ApprovalVerb = "remove"
+	// ApprovalVerbMovePool puts a worker in another NodePool: what runs on
+	// it moves to machines of its own pool (spec 041).
+	ApprovalVerbMovePool ApprovalVerb = "movePool"
 	// ApprovalVerbApply runs a TopologyPlan.
 	ApprovalVerbApply ApprovalVerb = "apply"
 	// ApprovalVerbStop stops a Deployment's app for a backup (spec 032).
@@ -51,11 +54,12 @@ const (
 // approvalVerbTargets are the kinds each verb other than delete may
 // target. Delete targets any deletable kind.
 var approvalVerbTargets = map[ApprovalVerb]Kind{
-	ApprovalVerbJoin:    KindNode,
-	ApprovalVerbDrain:   KindNode,
-	ApprovalVerbRemove:  KindNode,
-	ApprovalVerbApply:   KindTopologyPlan,
-	ApprovalVerbRestore: KindVolume,
+	ApprovalVerbJoin:     KindNode,
+	ApprovalVerbDrain:    KindNode,
+	ApprovalVerbRemove:   KindNode,
+	ApprovalVerbMovePool: KindNode,
+	ApprovalVerbApply:    KindTopologyPlan,
+	ApprovalVerbRestore:  KindVolume,
 }
 
 // MaxAcknowledgedVolumes bounds a remove's acknowledged volumes.
@@ -92,6 +96,10 @@ type ApprovalAction struct {
 	// address the cluster reaches it on.
 	Role    NodeRole `json:"role,omitempty"`
 	Address string   `json:"address,omitempty"`
+	// Pool is a movePool's: the NodePool the Node goes to. A join as a
+	// worker may have one too. Without it, it's the open request's for that
+	// machine, or else the apps pool.
+	Pool string `json:"pool,omitempty"`
 	// AcknowledgeVolumes are a remove's: the volumes on the Node whose
 	// data the requester accepts losing, by the volume's name (unique in
 	// the cluster, unlike a claim's).
@@ -105,7 +113,16 @@ type ApprovalAction struct {
 // approval per action.
 func (a ApprovalAction) Equal(b ApprovalAction) bool {
 	return a.Verb == b.Verb && a.Target == b.Target && a.Cascade == b.Cascade &&
-		a.Role == b.Role && a.Address == b.Address && a.RecoveryPoint == b.RecoveryPoint && slices.Equal(a.AcknowledgeVolumes, b.AcknowledgeVolumes)
+		a.Role == b.Role && a.Address == b.Address && a.Pool == b.Pool && a.RecoveryPoint == b.RecoveryPoint && slices.Equal(a.AcknowledgeVolumes, b.AcknowledgeVolumes)
+}
+
+// Asks reports whether a, as somebody asks for it, is the action b, already
+// open: the same one, or a worker's join that leaves the pool to b.
+func (a ApprovalAction) Asks(b ApprovalAction) bool {
+	if a.Verb == ApprovalVerbJoin && a.Pool == "" {
+		a.Pool = b.Pool
+	}
+	return a.Equal(b)
 }
 
 // ApprovalSpec is everything a client says about an approval. The rest is
@@ -320,7 +337,7 @@ func ValidateApprovalSpec(s ApprovalSpec) error {
 	a := s.Action
 	if a.Verb != ApprovalVerbDelete {
 		if _, ok := approvalVerbTargets[a.Verb]; !ok {
-			return fmt.Errorf("%w: action.verb: %q is not supported (delete, join, drain, remove, apply or restore)", ErrValidation, a.Verb)
+			return fmt.Errorf("%w: action.verb: %q is not supported (delete, join, drain, remove, movePool, apply or restore)", ErrValidation, a.Verb)
 		}
 	}
 	t := a.Target
@@ -357,6 +374,14 @@ func validateVerbFields(a ApprovalAction) error {
 		}
 	} else if a.Role != "" || a.Address != "" {
 		return fmt.Errorf("%w: action.role and action.address: only a join has them", ErrValidation)
+	}
+	switch {
+	case a.Verb == ApprovalVerbMovePool, a.Pool != "" && a.Verb == ApprovalVerbJoin && a.Role == NodeRoleWorker:
+		if !validRefID(a.Pool) {
+			return fmt.Errorf("%w: action.pool: the ID of the NodePool the Node goes to", ErrValidation)
+		}
+	case a.Pool != "":
+		return fmt.Errorf("%w: action.pool: only a movePool or a worker's join has one", ErrValidation)
 	}
 	if a.Verb == ApprovalVerbRestore {
 		if !validRefID(a.RecoveryPoint) {

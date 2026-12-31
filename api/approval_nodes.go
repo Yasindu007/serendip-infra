@@ -24,6 +24,7 @@ import (
 type approvalNodes struct {
 	nodes   store.Store[resource.NodeSpec, resource.NodeStatus]
 	plans   store.Store[resource.TopologyPlanSpec, resource.TopologyPlanStatus]
+	pools   store.Store[resource.NodePoolSpec, resource.NodePoolStatus]
 	cluster NodeCluster
 	// What the apps' volumes on a Node are (spec 032 plan decision 12).
 	volumes      store.Store[resource.VolumeSpec, resource.VolumeStatus]
@@ -87,7 +88,27 @@ func (a *approvalNodes) preview(ctx context.Context, act resource.ApprovalAction
 		if err := reconcile.CheckJoin(n, act.Role); err != nil {
 			return nil, refuseVerb("%s", err.Error())
 		}
-		return reconcile.JoinPreview(all, name, act.Role), nil
+		if act.Role != resource.NodeRoleWorker {
+			return reconcile.JoinPreview(all, name, act.Role, ""), nil
+		}
+		pool, err := a.pool(ctx, act)
+		if err != nil {
+			return nil, err
+		}
+		return reconcile.JoinPreview(all, name, act.Role, pool.Metadata.Name), nil
+
+	case resource.ApprovalVerbMovePool:
+		pool, err := a.pool(ctx, act)
+		if err != nil {
+			return nil, err
+		}
+		if err := reconcile.CheckMovePool(n, pool); err != nil {
+			return nil, refuseVerb("%s", err.Error())
+		}
+		a.pods(ctx, n, out)
+		a.drainVolumes(ctx, n, out)
+		out.Consequence, err = a.moveConsequence(ctx, n, all, pool)
+		return out, err
 
 	case resource.ApprovalVerbDrain:
 		if phase != resource.NodeJoined && phase != resource.NodeDraining {
@@ -136,6 +157,41 @@ func (a *approvalNodes) preview(ctx context.Context, act resource.ApprovalAction
 		return out, nil
 	}
 	return nil, fmt.Errorf("%w: action.verb: %q has no preview", resource.ErrValidation, act.Verb)
+}
+
+func (a *approvalNodes) pool(ctx context.Context, act resource.ApprovalAction) (resource.NodePool, error) {
+	p, err := reconcile.PoolForNode(ctx, a.pools, act.Pool)
+	if errors.Is(err, reconcile.ErrPoolRefused) {
+		err = refuseVerb("%s", err.Error())
+	}
+	return p, err
+}
+
+// moveConsequence says what a move to another pool does to the work of the
+// pool the machine leaves.
+func (a *approvalNodes) moveConsequence(ctx context.Context, n resource.Node, all []resource.Node, to resource.NodePool) (string, error) {
+	name, from := n.Metadata.Name, n.Spec.PoolID()
+	leaves, err := a.pools.Get(ctx, from)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	if err != nil {
+		leaves.Metadata.Name = from
+	}
+	out := fmt.Sprintf("%s goes from the %s pool to the %s pool. What runs on it moves to its own pool's machines; an app with files on this machine stays with them.",
+		name, leaves.Metadata.Name, to.Metadata.Name)
+	if slices.ContainsFunc(all, func(o resource.Node) bool {
+		return o.Metadata.ID != n.Metadata.ID && o.Status.Phase == resource.NodeJoined && o.Spec.PoolID() == from
+	}) {
+		return out, nil
+	}
+	switch {
+	case leaves.Spec.Role == resource.PoolRolePlatform:
+		return out + " No machine is left in the platform pool: the platform's services run on the control plane's machines, and apps have nothing to borrow.", nil
+	case leaves.Spec.Borrows:
+		return out + " No machine is left in the " + leaves.Metadata.Name + " pool: its apps borrow the platform pool's machines, and wait if none is on.", nil
+	}
+	return out + " No machine is left in the " + leaves.Metadata.Name + " pool: its apps wait until one is.", nil
 }
 
 // drainVolumes fills the apps' volumes that stay on a drained Node, or

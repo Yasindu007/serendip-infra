@@ -36,6 +36,9 @@ type NodeVerbs struct {
 	Approvals store.TxUpdater[resource.ApprovalSpec, resource.ApprovalStatus]
 	Nodes     TxStore[resource.NodeSpec, resource.NodeStatus]
 	Plans     TxStore[resource.TopologyPlanSpec, resource.TopologyPlanStatus]
+	// Pools are checked again when a join or movePool executes. Nil
+	// refuses any that names a pool.
+	Pools store.Store[resource.NodePoolSpec, resource.NodePoolStatus]
 	// LocalVolumes is checked again when a remove executes. Nil refuses
 	// every remove: without it nobody can say what would be lost.
 	LocalVolumes LocalVolumesFunc
@@ -121,6 +124,54 @@ func CheckRemove(ctx context.Context, n resource.Node, acknowledged []string, vo
 	return nil
 }
 
+// ErrPoolRefused is a pool a Node can't be put in.
+var ErrPoolRefused = errors.New("pool refused")
+
+// PoolForNode is the pool a join or movePool puts a worker in: id's, or the
+// apps pool when a join names none. ErrPoolRefused when it can't hold one.
+func PoolForNode(ctx context.Context, pools store.Store[resource.NodePoolSpec, resource.NodePoolStatus], id string) (resource.NodePool, error) {
+	if id == "" {
+		id = resource.PoolApps
+	}
+	if pools == nil {
+		if id == resource.PoolApps {
+			return resource.NodePool{Metadata: resource.Metadata{ID: id, Name: resource.BuiltInPoolName(id)}}, nil
+		}
+		return resource.NodePool{}, fmt.Errorf("%w: this server can't read the pools", ErrPoolRefused)
+	}
+	p, err := pools.Get(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return p, fmt.Errorf("%w: there's no pool %s", ErrPoolRefused, id)
+	}
+	if err != nil {
+		return p, err
+	}
+	if p.Spec.Role == resource.PoolRoleControlPlane {
+		return p, fmt.Errorf("%w: a machine is in the %s pool by running the control plane, which a topology plan gives it", ErrPoolRefused, p.Metadata.Name)
+	}
+	return p, nil
+}
+
+// CheckMovePool applies the rules a move to another pool must pass, when
+// it's asked for and when it executes. One machine alone runs the control
+// plane, so it has no pool to choose.
+func CheckMovePool(n resource.Node, to resource.NodePool) error {
+	name := n.Metadata.Name
+	switch {
+	case n.Status.Phase != resource.NodeJoined:
+		return fmt.Errorf("%w: %s is %s; only a joined Node changes pool", ErrPoolRefused, name, phaseText(n.Status.Phase))
+	case n.Status.PlanID != "":
+		return fmt.Errorf("%w: a topology plan is changing %s now", ErrPoolRefused, name)
+	case n.Spec.Role != resource.NodeRoleWorker:
+		return fmt.Errorf("%w: %s runs the control plane, so it stays in that pool", ErrPoolRefused, name)
+	case n.Spec.Drain || n.Spec.Remove:
+		return fmt.Errorf("%w: %s is being drained or removed", ErrPoolRefused, name)
+	case n.Spec.PoolID() == to.Metadata.ID:
+		return fmt.Errorf("%w: %s is in the %s pool already", ErrPoolRefused, name, to.Metadata.Name)
+	}
+	return nil
+}
+
 // notApplicable is a target that can't take the verb: the approval
 // fails, and nothing is written.
 type notApplicable struct{ reason, msg string }
@@ -150,7 +201,7 @@ func (r *ApprovalReconciler) executeNodeVerb(ctx context.Context, a resource.App
 		err     error
 	)
 	switch act.Verb {
-	case resource.ApprovalVerbJoin, resource.ApprovalVerbDrain, resource.ApprovalVerbRemove:
+	case resource.ApprovalVerbJoin, resource.ApprovalVerbDrain, resource.ApprovalVerbRemove, resource.ApprovalVerbMovePool:
 		write, message, err = r.nodeWrite(ctx, a)
 	case resource.ApprovalVerbApply:
 		write, message, err = r.planWrite(ctx, a)
@@ -216,9 +267,35 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 			// step (T028 live).
 			return nil, "", notNow(ReasonStaleTarget, "plan %s, approved, joins %s as a control-plane member", plan, name)
 		}
-		n.Spec.Role, n.Spec.Address = act.Role, act.Address
+		n.Spec.Role, n.Spec.Address, n.Spec.Pool = act.Role, act.Address, ""
+		as := roleText(act.Role)
+		if act.Role == resource.NodeRoleWorker {
+			pool, err := PoolForNode(ctx, r.nodes.Pools, act.Pool)
+			if errors.Is(err, ErrPoolRefused) {
+				return nil, "", notNow(ReasonRefused, "%s", err.Error())
+			}
+			if err != nil {
+				return nil, "", err
+			}
+			n.Spec.Pool = pool.Metadata.ID
+			as += " in the " + pool.Metadata.Name + " pool"
+		}
 		n.Status.Phase = resource.NodeJoining
-		return r.updateNode(n), fmt.Sprintf("%s joins as %s on %s next", name, roleText(act.Role), act.Address), nil
+		return r.updateNode(n), fmt.Sprintf("%s joins as %s on %s next", name, as, act.Address), nil
+
+	case resource.ApprovalVerbMovePool:
+		pool, err := PoolForNode(ctx, r.nodes.Pools, act.Pool)
+		if err == nil {
+			err = CheckMovePool(n, pool)
+		}
+		if errors.Is(err, ErrPoolRefused) {
+			return nil, "", notNow(ReasonRefused, "%s", err.Error())
+		}
+		if err != nil {
+			return nil, "", err
+		}
+		n.Spec.Pool = pool.Metadata.ID
+		return r.updateNode(n), fmt.Sprintf("%s goes to the %s pool next", name, pool.Metadata.Name), nil
 
 	case resource.ApprovalVerbDrain:
 		if phase == resource.NodeDraining {
@@ -398,6 +475,14 @@ func (r *ApprovalReconciler) nodeVerbOutcome(ctx context.Context, a resource.App
 		case resource.NodeRemoved, resource.NodeRejected:
 			return ended(fmt.Sprintf("%s is %s", name, phaseText(phase)))
 		}
+	case resource.ApprovalVerbMovePool:
+		switch {
+		case phase == resource.NodeRemoved || phase == resource.NodeFailed || n.Spec.PoolID() != act.Pool:
+			return ended(fmt.Sprintf("%s didn't get to the pool: it's %s, or was put in another one since", name, phaseText(phase)))
+		case n.Status.Pool == act.Pool:
+			return reached(fmt.Sprintf("%s is in the pool", name))
+		}
+		return waiting(fmt.Sprintf("the cluster doesn't have %s in the pool yet", name))
 	case resource.ApprovalVerbDrain:
 		// Only a Drained set since this drain was asked for counts: one
 		// left from an earlier drain says nothing about this one.

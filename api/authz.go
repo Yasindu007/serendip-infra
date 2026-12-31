@@ -150,6 +150,7 @@ var resourcePaths = map[resource.Kind]string{
 	resource.KindSite:                "sites",
 	resource.KindCluster:             "clusters",
 	resource.KindNode:                "nodes",
+	resource.KindNodePool:            "nodepools",
 	resource.KindApplication:         "applications",
 	resource.KindComponent:           "components",
 	resource.KindCapability:          "capabilities",
@@ -1164,11 +1165,12 @@ func (a *authorizer) actionChecks(ctx context.Context, act resource.ApprovalActi
 
 // verbActions are the actions an approval's verbs other than delete need.
 var verbActions = map[resource.ApprovalVerb]string{
-	resource.ApprovalVerbJoin:    policy.ActionNodeJoin,
-	resource.ApprovalVerbDrain:   policy.ActionNodeDrain,
-	resource.ApprovalVerbRemove:  policy.ActionNodeRemove,
-	resource.ApprovalVerbApply:   policy.ActionTopologyPlanApply,
-	resource.ApprovalVerbRestore: policy.ActionVolumesRestore,
+	resource.ApprovalVerbJoin:     policy.ActionNodeJoin,
+	resource.ApprovalVerbDrain:    policy.ActionNodeDrain,
+	resource.ApprovalVerbRemove:   policy.ActionNodeRemove,
+	resource.ApprovalVerbMovePool: policy.ActionNodeMovePool,
+	resource.ApprovalVerbApply:    policy.ActionTopologyPlanApply,
+	resource.ApprovalVerbRestore:  policy.ActionVolumesRestore,
 }
 
 // deleteChecks is what deleting target needs: delete on it, and with

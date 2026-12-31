@@ -56,6 +56,9 @@ type ComponentSpec struct {
 	// Volume for each Environment it's deployed to. Like SecretFiles it
 	// isn't part of a release. With one, it runs a single replica.
 	Volumes []ComponentVolume `json:"volumes,omitempty"`
+	// Pool is the NodePool for apps it runs in (spec 041). Empty: its
+	// Environment's. A change applies at the next deploy.
+	Pool string `json:"pool,omitempty"`
 	// CreatedFrom is set by the server when the Component was made from a
 	// template (spec 027); clients can't set or change it. The provider
 	// doesn't map it, so it never changes a release.

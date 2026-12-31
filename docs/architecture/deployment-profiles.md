@@ -68,16 +68,18 @@ What it doesn't add yet (spec 031's Out):
 
 ### standard-5 — what it enables (partly built)
 
-Adds dedicated workload capacity: control-plane nodes are scheduling-biased
-toward platform services, workload nodes toward applications (soft
-preference, not a hard constraint — if a workload node dies, Kubernetes can
-still reschedule onto control-plane nodes). This is also the point at which
+Adds dedicated capacity by **node pools** (ADR 0038, spec 041, being built): the
+control plane, the platform's services and apps each have their machines.
+Control-plane machines take no apps. While no apps machine is on, apps borrow
+the platform's or wait, as set. Pools separate work; they don't make
+the platform highly available. This is also the point at which
 Rancher becomes worth enabling, since there is now a real reason to think in
 terms of managed clusters rather than one cluster.
 
 Since spec 031 the planner recommends a 4th node and later ones as
-workers, so five nodes are three members and two workers. The scheduling
-bias isn't built (spec 031 Out 9), and no plan is made for five members.
+workers, so five nodes are three members and two workers. Since spec
+041 it also recommends a pool for each worker (apps first, then the platform);
+placing work by pool isn't built yet, and no plan is made for five members.
 
 ### private-cloud (design-stage) — intended scope
 

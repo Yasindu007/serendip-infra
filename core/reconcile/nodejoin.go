@@ -135,7 +135,8 @@ func CheckJoin(n resource.Node, role resource.NodeRole) error {
 
 // JoinPreview is what a join does to the control plane, from the joined
 // Nodes, for the approval's preview.
-func JoinPreview(joined []resource.Node, name string, role resource.NodeRole) *resource.ApprovalPreview {
+// pool is the name of the pool a worker joins.
+func JoinPreview(joined []resource.Node, name string, role resource.NodeRole, pool string) *resource.ApprovalPreview {
 	members := 0
 	for _, n := range joined {
 		if (n.Status.Phase == resource.NodeJoined || n.Status.Phase == resource.NodeDraining) && n.Spec.Role == resource.NodeRoleControlPlane {
@@ -147,7 +148,7 @@ func JoinPreview(joined []resource.Node, name string, role resource.NodeRole) *r
 		members++
 		out.Consequence = fmt.Sprintf("%s joins the control plane: %s, which survive the loss of %d", name, topology.MemberCount(members), topology.FaultTolerance(members))
 	} else {
-		out.Consequence = fmt.Sprintf("%s joins as a worker: the control plane is unchanged", name)
+		out.Consequence = fmt.Sprintf("%s joins as a worker in the %s pool: the control plane is unchanged", name, pool)
 	}
 	tol := topology.FaultTolerance(members)
 	out.ControlPlaneMembers, out.FaultTolerance = &members, &tol
@@ -287,6 +288,11 @@ func (r *NodeReconciler) joinRequest(ctx context.Context, n *resource.Node, now 
 	cand := topology.Candidate{Report: *n.Status.Report, MemoryBytes: n.Status.MemoryBytes, Address: addr, Adopting: adopting}
 	n.Status.Compatibility = topology.Compatibility(cand, primaryNet, r.join.Requirements)
 	rec, offer := r.recommendation(*n, all, m, adopting, hasPrimary, primaryNet, addr)
+	if offer == resource.NodeRoleWorker {
+		pool, why := topology.RecommendPool(joinedViews(all), topology.NodeView{ID: n.Metadata.Name, MemoryBytes: n.Status.MemoryBytes})
+		rec.Pool = pool
+		rec.Reasons = append(slices.Clone(rec.Reasons), "as a worker, the "+resource.BuiltInPoolName(pool)+" pool: "+why)
+	}
 	if old := n.Status.Recommendation; old != nil {
 		rec.PlanID = old.PlanID // the planner's to set
 	}
@@ -504,6 +510,7 @@ func joinedViews(all []resource.Node) []topology.NodeView {
 			ID:          n.Metadata.Name,
 			Role:        n.Spec.Role,
 			Primary:     n.Status.Primary,
+			Pool:        n.Spec.PoolID(),
 			Healthy:     conditionIs(n.Status.Conditions, resource.NodeConditionHealthy, resource.ConditionTrue),
 			Cordoned:    !n.Spec.IsSchedulable() || n.Status.Phase == resource.NodeDraining,
 			MemoryBytes: n.Status.MemoryBytes,
@@ -543,7 +550,7 @@ func (r *NodeReconciler) askJoin(ctx context.Context, n resource.Node, all []res
 	}
 	spec := resource.ApprovalSpec{
 		Action: resource.ApprovalAction{Verb: resource.ApprovalVerbJoin, Target: resource.Scope{Kind: resource.KindNode, ID: n.Metadata.ID},
-			Role: role, Address: addr.String()},
+			Role: role, Address: addr.String(), Pool: rec.Pool},
 		Reason: reason,
 	}
 	if err := resource.ValidateApprovalSpec(spec); err != nil {
@@ -563,7 +570,7 @@ func (r *NodeReconciler) askJoin(ctx context.Context, n resource.Node, all []res
 			// (nodeWrite).
 			TargetName:  name,
 			BlastRadius: []resource.ApprovalRef{{Kind: resource.KindNode, ID: n.Metadata.ID, Name: name}},
-			Preview:     JoinPreview(all, name, role),
+			Preview:     JoinPreview(all, name, role, resource.BuiltInPoolName(rec.Pool)),
 		},
 	}
 	a.Status.Conditions = setCondition(nil, resource.ApprovalConditionDecided, resource.ConditionFalse, "AwaitingDecision",
@@ -591,6 +598,11 @@ func (r *NodeReconciler) joining(ctx context.Context, n *resource.Node, now time
 	}
 	if approval.Metadata.ID == "" {
 		return r.failJoin(ctx, n, nil, "no executed join approval names this Node", now)
+	}
+	// Another join approval was let through, such as one with another pool:
+	// the machine's own request has nothing left to decide.
+	if err := overtake(ctx, r.join.Approvals, r.join.ApprovalsFor, n.Metadata.ID, resource.ApprovalVerbJoin, n.Metadata.Name+" is joining already", now); err != nil {
+		return err
 	}
 	ops, err := r.opsOf(ctx, n.Metadata.ID, approval.Metadata.ID)
 	if err != nil {

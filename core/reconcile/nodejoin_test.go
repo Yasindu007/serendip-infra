@@ -75,7 +75,7 @@ func newJoinFixture(t *testing.T) *joinFixture {
 		return nil
 	}
 	f.ar = reconcile.NewApprovalReconciler(f.approvals, del, nil, exists, clock).WithNodeVerbs(reconcile.NodeVerbs{
-		Atomic: sqlite.NewDB(db), Approvals: f.approvals, Nodes: f.ns.Nodes, Plans: f.ns.Plans, LocalVolumes: localVolumes})
+		Atomic: sqlite.NewDB(db), Approvals: f.approvals, Nodes: f.ns.Nodes, Plans: f.ns.Plans, Pools: f.ns.Pools, LocalVolumes: localVolumes})
 	opsFor := func(ctx context.Context, id string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return sqlite.NodeOperationsFor(ctx, db, id, phases...)
 	}

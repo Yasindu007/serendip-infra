@@ -61,6 +61,9 @@ type NodeSpec struct {
 	// Address is the IP the cluster reaches the machine on, confirmed at
 	// join.
 	Address string `json:"address,omitempty"`
+	// Pool is the NodePool a worker is in, written by an executed join or
+	// movePool Approval. Empty for a control-plane member; read PoolID.
+	Pool string `json:"pool,omitempty"`
 	// Schedulable is false while the Node is cordoned. Nil means true.
 	Schedulable *bool `json:"schedulable,omitempty"`
 	// Drain asks for every pod to be moved off (an executed drain
@@ -168,7 +171,9 @@ type CompatibilityFinding struct {
 type NodeRecommendation struct {
 	Role    NodeRole `json:"role"`
 	Reasons []string `json:"reasons,omitempty"`
-	PlanID  string   `json:"planId,omitempty"`
+	// Pool is the pool recommended for it as a worker.
+	Pool   string `json:"pool,omitempty"`
+	PlanID string `json:"planId,omitempty"`
 	// Address is the address the machine would join on: the one its agent
 	// found reaches the primary, on the primary's subnet when it has one.
 	Address string `json:"address,omitempty"`
@@ -203,6 +208,9 @@ type NodeStatus struct {
 	VirtualizationSupport bool   `json:"virtualizationSupport,omitempty"`
 
 	Phase NodePhase `json:"phase,omitempty"`
+	// Pool is the pool the cluster has the machine set up for, as last
+	// seen. Empty until it's set up for one.
+	Pool string `json:"pool,omitempty"`
 	// Primary marks the machine that runs Serendip's control plane.
 	Primary        bool                   `json:"primary,omitempty"`
 	Report         *NodeReport            `json:"report,omitempty"`
@@ -269,6 +277,14 @@ const (
 func ValidateNodeSpec(s NodeSpec) error {
 	if s.Role != "" && !s.Role.Valid() {
 		return invalid("role: controlPlane or worker")
+	}
+	if s.Pool != "" {
+		if s.Role != NodeRoleWorker {
+			return invalid("pool: only a worker is given one")
+		}
+		if err := ValidatePoolRef(s.Pool); err != nil {
+			return err
+		}
 	}
 	if s.Address != "" && !hostAddress(s.Address) {
 		return invalid("address: an IP address a machine can be reached on")

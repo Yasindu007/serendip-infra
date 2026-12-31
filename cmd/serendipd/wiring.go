@@ -1001,7 +1001,7 @@ func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secr
 	r := reconcile.NewApprovalReconciler(approvals, del, cleaners, exists, time.Now)
 	// The node verbs (spec 031) write desired state; the Node reconciler
 	// carries it out.
-	r.WithNodeVerbs(reconcile.NodeVerbs{Atomic: sqlite.NewDB(db), Approvals: approvals, Nodes: nodes.Nodes, Plans: nodes.Plans, LocalVolumes: volumes,
+	r.WithNodeVerbs(reconcile.NodeVerbs{Atomic: sqlite.NewDB(db), Approvals: approvals, Nodes: nodes.Nodes, Plans: nodes.Plans, Pools: nodes.Pools, LocalVolumes: volumes,
 		Volumes: sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey),
 		Points:  sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint)})
 	// Resync revisits only unsettled approvals, by their index: approvals

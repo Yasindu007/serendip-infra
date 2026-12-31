@@ -28,6 +28,7 @@ const web = {
     env: { LOG_LEVEL: "info", EMPTY: "" } as Record<string, string>,
     secretEnv: [{ env: "DB_PASSWORD", secret: "s1", key: "password" }, { env: "MAIL_KEY", secret: "s2", key: "value" }],
     dependencies: [{ component: "c2", port: "http", env: "API_URL" }],
+    pool: "gpu",
   },
   status: {},
 };
@@ -442,7 +443,7 @@ describe("the app's other forms", () => {
     const { unmount } = render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(writes()).toEqual(["PUT /v1/components/c1"]));
-    expect(sentPut().spec).toMatchObject({ env: web.spec.env, secretEnv: web.spec.secretEnv, dependencies: web.spec.dependencies });
+    expect(sentPut().spec).toMatchObject({ env: web.spec.env, secretEnv: web.spec.secretEnv, dependencies: web.spec.dependencies, pool: web.spec.pool });
     unmount();
     serve();
     window.history.replaceState(null, "", page.replace("variables", "deployments/d2/configure"));

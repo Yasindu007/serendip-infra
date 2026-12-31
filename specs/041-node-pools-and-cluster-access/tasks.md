@@ -32,6 +32,11 @@ platform pool should ever lend, and two gaps against constitution 5 that the use
 - **Files:** `core/resource/`, `core/store/sqlite/`, `core/policy/`, `core/reconcile/approval_nodes.go`, `api/`.
 - **Verify:** table tests; an install from the last release comes up with its machines in the right pools; one machine alone has nothing to set; the control-plane and platform pools can't be set to borrow, nothing can be made a lender, and a new named pool doesn't borrow.
 
+**Done as** (2026-12-31): `NodePool` with `borrows` (yes or no), the `movePool` Approval, `spec.pool` on a Node, a Component and an Environment, migration 0032, and `serendip node pool` and
+`node move-pool` (the parity test asks for them now; T007 keeps the rest). A store made by the build before this one, with six workers added, came up with all six in the apps pool and nothing written for the control plane's
+machine. A move is *executed* but not *verified* until T004 puts the machine in its pool: it sets `status.pool`. The review found two bugs, fixed: approving a join without a pool made a second approval, and saving an app in the console dropped its pool.
+Reading a pool is needed to ask for it, so a person with a role on one Project only can't, as for a backup vault.
+
 ### T004: Placement
 - **Do:** decisions 1 to 3, 13 and 14: labels, taints, both policies, priorities and requests, borrowing or waiting, named pools, what waits and why, and what runs outside its pool.
 - **Files:** `core/reconcile/`, `providers/compute/kubernetes/`.

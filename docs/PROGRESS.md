@@ -23,15 +23,15 @@ issues closed). 39 of 39 criteria PASS, the ten journeys accepted by the user. D
 and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027. Cleaned up: its copies in `~/.serendip-t018` are deleted.
 - **Spec 040, People and sign-in, merged** (PR #741, `59f09580`, 2026-12-30, by `serendipinfra` with a merge commit; epic #704 and its 19 tasks closed): 22 of 22 criteria PASS, the pages accepted, the security review with nothing to fix (`verification.md`). ADR 0037; RP-368 to RP-386;
   migrations 0028 to 0031.
-- **NEXT:** the user's yes on what spec 041's T001 changed in its `plan.md` (decisions 3 and 6, new 12), then T002 and T003, on branch `spec-041`. T001 is done
-  (`specs/041-node-pools-and-cluster-access/testdata/t001-results.md`). Order: 041, then 042 (its plan is drafted on branch `spec-042`, not approved yet), then 039. Then platform updates (no spec yet, before GA), the code clean-up,
+- **NEXT:** spec 041's T004, placement, on branch `spec-041`. T001 to T003 are done: the trials, ADR 0038 and 0039 with the user's ten requirements (plan decisions 13 to 16, criteria 23 to 30), and the pools' model and API.
+  Pools are only recorded so far: nothing in the cluster follows them until T004. Before T010, the user accepts two gaps against constitution 5 (ADR 0039). Order: 041, then 042 (its plan is drafted on branch `spec-042`, not approved yet), then 039. Then platform updates (no spec yet, before GA), the code clean-up,
   and spec 039. The order of the last ones is a suggestion the user has seen.
 - **Small, not started:** the GitHub job "Label external contributions" fails to start on every pull request, since spec 035 at least.
 - **Staging** (2026-12-30): `https://stage.serendipinfra.com`, guide in `docs/guides/staging.md`; local files (SSH config, `admin`'s password) in `D:\t040\stage`. **Delete it by 2027-03-05**
   (`scripts/staging.sh delete --yes`), and revoke the Cloudflare token `serendip-stage-dns`.
 - **T019 done** (#723). Two wishes from the walk stay open: narrower roles (`docs/PRD.md`, proposed specs), and a new password that may equal the old one (RP-383).
-- **Spec 041, node pools and cluster access:** `spec.md`, `plan.md` and `tasks.md` (16 tasks, epic #724, #725 to #740) approved by the user 2026-12-30. First is T001, the trials,
-  on branch `spec-041`. Its mockup (T012) needs the user's yes before the pages.
+- **Spec 041, node pools and cluster access:** `spec.md`, `plan.md` and `tasks.md` (16 tasks, epic #724, #725 to #740) approved by the user 2026-12-30, with changes 2026-12-31.
+  On branch `spec-041`. Its mockup (T012) needs the user's yes before the pages.
 - **Staging has seven machines** and scales by use: `scripts/staging.sh scale 7`, and `docs/guides/staging.md`. The stop of the workers after an hour and the
   19:00 stop were seen working; stage-1's stop after four hours wasn't. $293.09 of the trial's $300 was left on 2026-12-30; it ends about 2027-03-07.
 - **Staging has buttons** (start, start all seven, stop, status) in the private repository `Yasindu007/serendip-stage-button`; the 09:00 start is gone.

@@ -179,14 +179,21 @@ const (
 	ActionNodeActions = "serendip/nodes/*/action"
 	// ActionNodeJoin lets a machine that asked to join do so (a join
 	// Approval).
-	ActionNodeJoin             = "serendip/nodes/join/action"
-	ActionNodeCordon           = "serendip/nodes/cordon/action"
-	ActionNodeUncordon         = "serendip/nodes/uncordon/action"
-	ActionNodeDrain            = "serendip/nodes/drain/action"
+	ActionNodeJoin     = "serendip/nodes/join/action"
+	ActionNodeCordon   = "serendip/nodes/cordon/action"
+	ActionNodeUncordon = "serendip/nodes/uncordon/action"
+	ActionNodeDrain    = "serendip/nodes/drain/action"
+	// ActionNodeMovePool puts a machine in another pool (spec 041).
+	ActionNodeMovePool         = "serendip/nodes/movePool/action"
 	ActionNodeRemove           = "serendip/nodes/remove/action"
 	ActionNodeRevokeCredential = "serendip/nodes/revokeCredential/action"
 	// ActionNodeRejectJoin turns a machine's join request down.
 	ActionNodeRejectJoin = "serendip/nodes/rejectJoin/action"
+	// Pools are written at "/", by an Owner: they decide which machines
+	// every app runs on (spec 041).
+	ActionNodePoolsRead   = "serendip/nodepools/read"
+	ActionNodePoolsWrite  = "serendip/nodepools/write"
+	ActionNodePoolsDelete = "serendip/nodepools/delete"
 	// ActionNodeAgent covers what a machine's agent does on its own Node:
 	// heartbeats, reports, claiming and finishing operations. Only Node
 	// Agent (and Owner, through "*") holds it; Contributor doesn't, so a
@@ -388,12 +395,12 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, open a terminal in an app or allow terminals in an environment, see or manage people and groups, change the sign-in settings, or finish the first setup.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, node pools, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, open a terminal in an app or allow terminals in an environment, see or manage people and groups, change the sign-in settings, or finish the first setup.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
 				ActionInsightsSettingsWrite, ActionSecretsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete,
-				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions,
+				ActionNodePoolsWrite, ActionNodePoolsDelete, ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions,
 				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions,
 				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions, ActionSetupFinish,
 				ActionHTTPSWrite, ActionCertificatesWrite, ActionCertificatesDelete, ActionProtectionWrite,

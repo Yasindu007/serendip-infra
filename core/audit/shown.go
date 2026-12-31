@@ -31,7 +31,7 @@ var shownFields = map[resource.Kind][]string{
 	resource.KindOrganization: {},
 	resource.KindTeam:         {},
 	resource.KindProject:      {"spec.pipeline.paths[].from ref:Environment", "spec.pipeline.paths[].to[] ref:Environment"},
-	resource.KindEnvironment:  {"spec.production", "spec.terminals", "spec.capabilityOverrides.*", "status.availability"},
+	resource.KindEnvironment:  {"spec.production", "spec.terminals", "spec.pool ref:NodePool", "spec.capabilityOverrides.*", "status.availability"},
 	resource.KindSite:         {"spec.location"},
 	resource.KindCluster:      {"spec.providerId ref:Provider"},
 
@@ -45,7 +45,7 @@ var shownFields = map[resource.Kind][]string{
 		"spec.secretEnv[].env", "spec.secretEnv[].secret ref:Secret", "spec.secretEnv[].key",
 		"spec.secretFiles.mountPath", "spec.secretFiles.files[].name", "spec.secretFiles.files[].secret ref:Secret", "spec.secretFiles.files[].key",
 		"spec.volumes[].name", "spec.volumes[].mountPath", "spec.volumes[].sizeBytes", "spec.volumes[].storage",
-		"status.image"),
+		"spec.pool ref:NodePool", "status.image"),
 	resource.KindDeployment: {"spec.component ref:Component", "spec.release", "spec.identity.type",
 		"spec.overrides.env.* name", "spec.overrides.config.* name", "spec.overrides.traits.* name",
 		"spec.overrides.secretEnv[].env", "spec.overrides.secretEnv[].secret ref:Secret", "spec.overrides.secretEnv[].key",
@@ -81,7 +81,7 @@ var shownFields = map[resource.Kind][]string{
 	resource.KindGroupMembership: {"spec.group ref:Group", "spec.person ref:Person", "change.what", "change.state"},
 	resource.KindSignInSettings:  {"spec.privacyUrl url", "spec.termsUrl url"},
 	resource.KindApproval: {"spec.action.verb", "spec.action.target scope", "spec.action.cascade", "spec.action.role",
-		"spec.action.address", "spec.action.recoveryPoint ref:RecoveryPoint", "spec.reason", "status.phase", "status.decision.byPolicy"},
+		"spec.action.address", "spec.action.pool ref:NodePool", "spec.action.recoveryPoint ref:RecoveryPoint", "spec.reason", "status.phase", "status.decision.byPolicy"},
 
 	resource.KindAlertRule: {"spec.environmentId ref:Environment", "spec.severity", "spec.summary", "spec.channelIds[] ref:NotificationChannel",
 		"spec.intervalMinutes", "spec.enabled", "spec.builtIn",
@@ -123,7 +123,8 @@ var shownFields = map[resource.Kind][]string{
 		"spec.nodeLinks[].nodeName", "spec.nodeLinks[].from", "spec.nodeLinks[].until"},
 	resource.KindBudget: {"spec.amount", "spec.thresholds[].percent", "spec.thresholds[].type", "spec.channelIds[] ref:NotificationChannel"},
 
-	resource.KindNode:           {"spec.role", "spec.address", "spec.schedulable", "spec.drain", "spec.remove", "status.phase"},
+	resource.KindNode:           {"spec.role", "spec.address", "spec.pool ref:NodePool", "spec.schedulable", "spec.drain", "spec.remove", "status.phase"},
+	resource.KindNodePool:       {"spec.role", "spec.borrows"},
 	resource.KindJoinInvitation: {"spec.expiresAt", "spec.role", "status.phase", "status.usedBy ref:Node"},
 	resource.KindTopologyPlan:   {"spec.goal", "spec.steps[].action", "spec.steps[].nodeId ref:Node", "status.phase", "status.current"},
 	// Its parameters and results are the agent's own business.

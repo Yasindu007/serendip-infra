@@ -16,7 +16,11 @@ import (
 const (
 	MinWorkerMemory       int64 = 2 << 30
 	MinControlPlaneMemory int64 = 4 << 30
-	MinFreeDisk           int64 = 20 << 30
+	// MinPlatformMemory is for a machine kept for the platform's services:
+	// about 1 GB of them on top of the 1.2 GB every machine runs, and room
+	// for builds and logs (spec 041, measured on staging).
+	MinPlatformMemory int64 = 4 << 30
+	MinFreeDisk       int64 = 20 << 30
 )
 
 // Finding codes: stable, for clients. Each check reports one finding,

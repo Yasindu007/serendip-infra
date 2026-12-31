@@ -60,6 +60,9 @@ type EnvironmentSpec struct {
 	// (spec 035). Turning it on takes an Owner, turning it off an ordinary
 	// write, so a client that leaves it out turns it off, never on.
 	Terminals bool `json:"terminals,omitempty"`
+	// Pool is the NodePool for apps that what's deployed here runs in,
+	// unless a Component asks for another (spec 041). Empty: the apps pool.
+	Pool string `json:"pool,omitempty"`
 }
 
 // AvailabilityLevel is the honest, never-silently-upgraded description of

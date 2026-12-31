@@ -104,5 +104,9 @@
   {
     "reason": "The privacy and terms links are set once, with the CLI (serendip signin settings set): two links aren't worth a settings page. Everyone sees them, from GET /v1/session.",
     "operations": ["GET /v1/signin/settings", "PUT /v1/signin/settings"]
+  },
+  {
+    "reason": "Node pools (spec 041): the Nodes page shows and changes them once its task (T012) is built.",
+    "operations": ["DELETE /v1/nodepools/{id}", "GET /v1/nodepools", "GET /v1/nodepools/{id}", "POST /v1/nodepools", "PUT /v1/nodepools/{id}"]
   }
 ]

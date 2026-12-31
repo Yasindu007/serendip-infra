@@ -887,7 +887,7 @@ tools.
 | `serendip approvals get <id>` | `approvals_get` | `GET /v1/approvals/{id}` | One approval, with its decision and what it removed |
 | `serendip approvals list` | `approvals_list` | `GET /v1/approvals` | Approvals the caller may read, newest first, a page at a time |
 | `serendip approvals reject <id>` | — | `POST /v1/approvals/{id}/reject` | Reject a request |
-| `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete, a Node's drain or remove, a topology plan's apply, or a restore over a volume, that needs a person's approval. A person decides it; the requester never can |
+| `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete, a Node's drain, remove or move to another pool, a topology plan's apply, or a restore over a volume, that needs a person's approval. A person decides it; the requester never can |
 | `serendip availability` | `availability_get` | `GET /v1/availability` | The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, and what that makes of every Environment; unknown names what couldn't be read |
 | `serendip backup delete <id>` | — | `DELETE /v1/recoverypoints/{id}` | Delete a backup that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval |
 | `serendip backup get <id>` | `recoverypoints_get` | `GET /v1/recoverypoints/{id}` | One backup: its phase, size, times, whether it's consistent, and why it failed |
@@ -1040,6 +1040,12 @@ tools.
 | `serendip node drain <id>` | — | `POST /v1/approvals` | Move every pod off a joined Node, and keep it cordoned. Recorded as an Approval with what it moves; decided at once for an Owner at /, otherwise a person decides |
 | `serendip node get <id>` | — | `GET /v1/nodes/{id}` | Get one Node |
 | `serendip node list` | — | `GET /v1/nodes` | List nodes the caller may read |
+| `serendip node move-pool <id>` | — | `POST /v1/approvals` | Put a worker in another NodePool; what runs on it moves to its own pool's machines. Recorded as an Approval with what moves; decided at once for an Owner at /, otherwise a person decides |
+| `serendip node pool create` | — | `POST /v1/nodepools` | Create a NodePool |
+| `serendip node pool delete <id>` | — | `DELETE /v1/nodepools/{id}` | Delete a NodePool. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
+| `serendip node pool get <id>` | — | `GET /v1/nodepools/{id}` | Get one NodePool |
+| `serendip node pool list` | — | `GET /v1/nodepools` | List nodepools the caller may read |
+| `serendip node pool update <id>` | — | `PUT /v1/nodepools/{id}` | Replace a NodePool's spec (send the version read, for a conflict check) |
 | `serendip node reject-join <id>` | — | `POST /v1/nodes/{id}/rejectJoin` | Turn down a machine's join request: nothing is installed on it, its agent's credential is refused, and a pending join approval is rejected with it. Only an Owner at / |
 | `serendip node remove <id>` | — | `POST /v1/approvals` | Take a Node out of the cluster and uninstall the cluster from its machine. Copies of replicated volumes are made on other Nodes first. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides |
 | `serendip node revoke-credential <id>` | — | `POST /v1/nodes/{id}/revokeCredential` | Revoke a Node's agent credential: its agent's next call is refused. The machine stays in the cluster. Not the primary's. Only an Owner at / |
@@ -1175,6 +1181,7 @@ tools.
 | `DELETE /v1/groups/{id}` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `DELETE /v1/heartbeat` | MCP | a platform-wide setting, changed by people |
 | `DELETE /v1/nodes/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `DELETE /v1/nodepools/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/notificationchannels/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `DELETE /v1/organizations/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/people/{id}` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
@@ -1221,6 +1228,7 @@ tools.
 | `POST /v1/nodes/{id}/revokeCredential` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/nodes/{id}/uncordon` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/nodes` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `POST /v1/nodepools` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `POST /v1/notificationchannels/{id}/test` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `POST /v1/notificationchannels` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `POST /v1/organizations` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
@@ -1240,6 +1248,7 @@ tools.
 | `PUT /v1/heartbeat` | MCP | a platform-wide setting, changed by people |
 | `PUT /v1/insights/settings` | MCP | the insights settings price every Project's costs; an Owner at / changes them |
 | `PUT /v1/nodes/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `PUT /v1/nodepools/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `PUT /v1/notificationchannels/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `PUT /v1/organizations/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `PUT /v1/projects/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |

@@ -550,6 +550,8 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	envStore := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).SetBus(bus).SetDeleteGuard(sqlite.EnvironmentDeleteGuard)
 	projectStore := sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject).SetBus(bus)
 	appStore := sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication).SetBus(bus)
+	nodeStores := sqlite.NewNodeStores(db, bus)
+	pools := poolChecker{pools: nodeStores.Pools}
 	// A Project's pipeline names only its own Environments (spec 020).
 	NewResourceHandler[resource.ProjectSpec, resource.ProjectStatus](projectStore, "projects").WithValidate(projectValidator(envStore)).Register(apiMux)
 	// An Environment's availability is the server's (spec 031 T023,
@@ -557,12 +559,22 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").WithServerStatus().
 		WithAuthorize(resource.KindEnvironment, func(ctx context.Context, kind resource.Kind, resourceID, decision string) error {
 			return sqlite.RecordDenied(ctx, db, kind, resourceID, decision)
-		}, environmentTerminals).Register(apiMux)
+		}, func(ctx context.Context, env resource.Environment, current *resource.Environment) (context.Context, error) {
+			was := ""
+			if current != nil {
+				was = current.Spec.Pool
+			}
+			ctx, err := pools.check(ctx, env.Spec.Pool, was)
+			if err != nil {
+				return ctx, err
+			}
+			return environmentTerminals(ctx, env, current)
+		}).Register(apiMux)
 	mountResource[resource.SiteSpec, resource.SiteStatus](apiMux, db, bus, resource.KindSite, "sites")
 	mountResource[resource.ClusterSpec, resource.ClusterStatus](apiMux, db, bus, resource.KindCluster, "clusters")
 	// Nodes, invitations, plans and availability (spec 031).
-	nodeStores := sqlite.NewNodeStores(db, bus)
 	newNodeHandler(db, bus, nodeStores).Register(apiMux)
+	newNodePoolHandler(nodeStores).Register(apiMux)
 	newInvitationHandler(nodeStores, time.Now, opts.agentChannel).Register(apiMux)
 	(&PlanHandler{NewResourceHandler[resource.TopologyPlanSpec, resource.TopologyPlanStatus](nodeStores.Plans, "topologyplans")}).Register(apiMux)
 	(&AvailabilityHandler{nodes: nodeStores.Nodes, cluster: opts.nodeCluster, platformBackup: opts.platformBackupHealth}).Register(apiMux)
@@ -599,6 +611,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		recordDenied:     recordDeniedIn(db),
 		source:           sourceChecker{ready: buildReady},
 		secretEnv:        secretEnv,
+		pools:            pools,
 		deployments:      deployStore,
 		view:             workloads,
 		dependents:       workloadGraph.Dependents,
@@ -917,7 +930,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 			return sqlite.ResourceHead(ctx, db, kind, id)
 		},
 		now: time.Now,
-		nodes: &approvalNodes{nodes: nodeStores.Nodes, plans: nodeStores.Plans, cluster: opts.nodeCluster,
+		nodes: &approvalNodes{nodes: nodeStores.Nodes, plans: nodeStores.Plans, pools: nodeStores.Pools, cluster: opts.nodeCluster,
 			points:       sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint),
 			volumes:      sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
 			components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),

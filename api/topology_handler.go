@@ -42,6 +42,8 @@ type ComponentHandler struct {
 	// deployments are checked for clashes with them (spec 026).
 	secretEnv   secretEnvChecker
 	deployments store.Store[resource.DeploymentSpec, resource.DeploymentStatus]
+	// pools checks the pool it asks for (spec 041).
+	pools poolChecker
 	// view is what admission reads (storedView); a template's create
 	// admits through a pendingView instead (spec 027).
 	view workloadView
@@ -96,8 +98,13 @@ func (h *ComponentHandler) admit(ctx context.Context, v workloadView, c resource
 		return ctx, err
 	}
 	var wasFiles *resource.SecretFiles
+	var wasPool string
 	if current != nil {
+		wasPool = current.Spec.Pool
 		wasFiles = current.Spec.SecretFiles
+	}
+	if ctx, err = h.pools.check(ctx, c.Spec.Pool, wasPool); err != nil {
+		return ctx, err
 	}
 	if err := (secretFilesChecker{}).check(ctx, v, "secretFiles", c.Spec.SecretFiles, wasFiles,
 		func(ctx context.Context) (string, error) { return projectOf(ctx, v, c) }); err != nil {

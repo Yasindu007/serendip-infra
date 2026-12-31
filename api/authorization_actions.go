@@ -20,7 +20,7 @@ type actionView struct {
 var handlerActions = []string{
 	policy.ActionAllowPrivateDestination,
 	policy.ActionEnvironmentAllowTerminals,
-	policy.ActionNodeJoin, policy.ActionNodeDrain, policy.ActionNodeRemove, policy.ActionTopologyPlanApply,
+	policy.ActionNodeJoin, policy.ActionNodeDrain, policy.ActionNodeRemove, policy.ActionNodeMovePool, policy.ActionTopologyPlanApply,
 	policy.ActionVolumesRestore,
 	policy.ActionSetupRead,
 }
