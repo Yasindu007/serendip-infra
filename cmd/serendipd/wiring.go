@@ -767,6 +767,7 @@ func platformPackages() map[string][]string {
 		{"local-model", []string{llamacpp.Namespace}},
 		{capSecretFiles, []string{openbao.FilesNamespace}},
 		{capReplicatedStorage, []string{longhorn.Namespace}},
+		{"backup", []string{restic.JobsNamespace}},
 	} {
 		// Two packages may share a namespace (secrets and storage do).
 		for _, ns := range p.nss {
@@ -795,6 +796,7 @@ var (
 func newCompute(client *kubernetes.Client, registry *provider.Registry) *computekube.Provider {
 	c := computekube.NewProvider(client, computekube.Config{
 		PlatformNamespaces: platformPackages(),
+		AppsNamespaces:     []string{buildplane.RunNamespace},
 		ManagedLabels:      openchoreo.ManagedLabels,
 		ComponentLabel:     openchoreo.ComponentLabel,
 	})
@@ -926,7 +928,10 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		UseRestoredImages(restoredImages).UseRestoredReleases(restoredReleases).
 		NumberReleases(sqlite.NewReleaseNumbers(db)).
 		// Spec 035 T040: each app gets an address of its own.
-		UseAddresses(sqlite.NewAppAddresses(db), projects, openchoreo.PlatformLabel)
+		UseAddresses(sqlite.NewAppAddresses(db), projects, openchoreo.PlatformLabel).
+		// Spec 041: an app runs in the pool it asks for.
+		UsePools(sqlite.NewStore[resource.NodePoolSpec, resource.NodePoolStatus](db, resource.KindNodePool),
+			sqlite.NewStore[resource.NodeSpec, resource.NodeStatus](db, resource.KindNode))
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
 		// Spec 036: a value that moved without a write through Serendip,

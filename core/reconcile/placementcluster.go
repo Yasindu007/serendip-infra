@@ -1,0 +1,81 @@
+package reconcile
+
+import (
+	"context"
+	"time"
+
+	"github.com/serendip-infra/serendip-infra/core/topology"
+)
+
+// Placer is the Compute capability's part of node pools (spec 041 plan
+// decisions 2, 3, 13 and 14; ADR 0038): the rules inside the cluster that
+// send work to its pool, and how each machine is set up for its own. Like
+// NodeCluster it takes the cluster's names for machines, and pools' names.
+type Placer interface {
+	// ReadPlacement answers how the machines are set up and where work
+	// runs. It changes nothing.
+	ReadPlacement(ctx context.Context) (PlacementInCluster, error)
+	// Rules answers what the cluster holds of the rules, against those
+	// strict asks for (topology.Placement.Strict). It changes nothing.
+	Rules(ctx context.Context, strict bool) (PlacementRules, error)
+	// EnsureRules makes the cluster hold the rules; those already right
+	// aren't written. ErrProtectionNotAllowed when it isn't let.
+	EnsureRules(ctx context.Context, strict bool) error
+	// RemoveRules takes them away, for a cluster whose machines all do the
+	// same work again. Rules already gone are fine.
+	RemoveRules(ctx context.Context) error
+	// SetMachine sets one machine up, and writes only what differs; changed
+	// says it wrote. It leaves everything that isn't its own.
+	SetMachine(ctx context.Context, m topology.MachineSetup) (changed bool, err error)
+	// EvictOthers makes one pass at asking the work of other pools than
+	// pools to leave the machine, by the cluster's eviction rules. Work with
+	// a volume on the machine stays, and so does what was sent to this very
+	// machine. remaining are those still leaving or held back.
+	EvictOthers(ctx context.Context, machine string, pools []string) (remaining []PodRef, err error)
+}
+
+// PlacementRules is what the cluster holds of the rules.
+type PlacementRules string
+
+const (
+	RulesInPlace PlacementRules = "InPlace"
+	RulesMissing PlacementRules = "Missing"
+	RulesChanged PlacementRules = "Changed"
+	// RulesNotAvailable: this cluster can't have such rules.
+	RulesNotAvailable PlacementRules = "NotAvailable"
+	// RulesNotNeeded: every machine does the same work, so there are none.
+	RulesNotNeeded PlacementRules = "NotNeeded"
+)
+
+// PlacementInCluster is what ReadPlacement answers.
+type PlacementInCluster struct {
+	// Machines are how the machines are set up now.
+	Machines []topology.MachineSetup
+	// Volumes are, by machine, the pools whose work has a volume on its
+	// disk, sorted.
+	Volumes map[string][]string
+	Work    []PlacedWork
+}
+
+// PlacedWork is one pod that a pool is for: not the cluster's own, nor one
+// that runs on every machine.
+type PlacedWork struct {
+	Namespace, Name string
+	// Component names the Component it runs, as the application platform
+	// does; "" for the platform's own and for builds.
+	Component string
+	// Pool is the name of the pool it's for.
+	Pool string
+	// Machine is where it runs, "" while it waits, and Waiting then says
+	// what the cluster waits for.
+	Machine, Waiting string
+	// Volume: it uses a volume. Fixed: it was sent to one machine by name.
+	Volume, Fixed bool
+	// Placed: it was given its pool when it was made; Prioritized: its
+	// priority too.
+	Placed, Prioritized bool
+	Created             time.Time
+}
+
+// String is namespace/name.
+func (w PlacedWork) String() string { return w.Namespace + "/" + w.Name }

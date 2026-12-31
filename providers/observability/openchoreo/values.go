@@ -103,6 +103,10 @@ var releases = []release{
 			"fluent-bit.hostNetwork=false",
 			"fluent-bit.dnsPolicy=ClusterFirst",
 			"fluent-bit.existingConfigMap=" + fluentBitConfigName,
+			// On every machine, those closed to other work too (spec 041):
+			// their apps have logs as well.
+			"fluent-bit.tolerations[0].operator=Exists",
+			"fluent-bit.tolerations[0].effect=NoSchedule",
 		},
 		strings: []string{
 			fmt.Sprintf("openobserve-standalone.config.ZO_COMPACT_DATA_RETENTION_DAYS=%d", logRetentionDays),

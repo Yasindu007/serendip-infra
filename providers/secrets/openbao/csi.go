@@ -251,6 +251,12 @@ func filesReleases(s fileSettings) []filesRelease {
 				// No agent sidecar: the provider talks to OpenBao itself.
 				"csi.agent.enabled=false",
 				"csi.daemonSet.providersDir=" + filesProvidersDir,
+				// On every machine, those closed to other work too (spec
+				// 041), like the driver. It uses 8 MiB (2026-12-31).
+				"csi.pod.tolerations[0].operator=Exists",
+				"csi.pod.tolerations[0].effect=NoSchedule",
+				"csi.resources.requests.cpu=10m",
+				"csi.resources.requests.memory=16Mi",
 				"csi.volumes[0].name=" + filesCAVolume,
 				"csi.volumes[0].configMap.name=" + CAConfigMapName,
 				"csi.volumeMounts[0].name=" + filesCAVolume,

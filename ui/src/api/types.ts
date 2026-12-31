@@ -1201,7 +1201,7 @@ export interface CountCondition {
   windowMinutes: number;
 }
 export interface AlertCondition {
-  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors" | "nodeHealth" | "backupHealth" | "platformBackupHealth" | "certificateHealth";
+  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors" | "nodeHealth" | "backupHealth" | "platformBackupHealth" | "certificateHealth" | "placementHealth";
   metric?: MetricCondition;
   restarts?: CountCondition;
   logMatch?: CountCondition & { text: string };
@@ -1219,6 +1219,8 @@ export interface AlertCondition {
   platformBackupHealth?: Record<string, never>;
   /** Spec 034: a served certificate can't be renewed, nears its end or ended. No settings. */
   certificateHealth?: Record<string, never>;
+  /** Spec 041: work runs without the pool or the priority it should have had. No settings. */
+  placementHealth?: Record<string, never>;
 }
 
 export interface AlertRuleSpec {

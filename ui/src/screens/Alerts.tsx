@@ -301,6 +301,8 @@ function toCondition(s: RuleState): AlertCondition {
       return { type: "platformBackupHealth", platformBackupHealth: {} };
     case "certificateHealth":
       return { type: "certificateHealth", certificateHealth: {} };
+    case "placementHealth":
+      return { type: "placementHealth", placementHealth: {} };
   }
 }
 
@@ -322,7 +324,7 @@ export function validateRule(s: RuleState, creating: boolean): Record<string, st
   if (s.summary.trim() === "") e.summary = "Enter a summary: it's the notification's headline.";
   else if (s.summary.length > 200) e.summary = "At most 200 characters.";
   const above = Number(s.above);
-  if (s.type === "nodeHealth" || s.type === "backupHealth" || s.type === "platformBackupHealth" || s.type === "certificateHealth") {
+  if (s.type === "nodeHealth" || s.type === "backupHealth" || s.type === "platformBackupHealth" || s.type === "certificateHealth" || s.type === "placementHealth") {
     // No threshold: the server decides what unhealthy, overdue and expiring mean.
   } else if (s.above.trim() === "" || !Number.isFinite(above) || above < 0) e.above = "Enter a number, 0 or more.";
   else if ((s.type === "restarts" || s.type === "logMatch" || s.type === "traceErrors") && (!Number.isInteger(above) || above > 999)) e.above = "A whole number up to 999.";
@@ -333,7 +335,7 @@ export function validateRule(s: RuleState, creating: boolean): Record<string, st
     const v = dnsLabelError(s.volume.trim(), "volume");
     if (v) e.volume = v;
   }
-  if (s.type !== "packageDisk" && s.type !== "platformBackupHealth" && s.type !== "certificateHealth") {
+  if (s.type !== "packageDisk" && s.type !== "platformBackupHealth" && s.type !== "certificateHealth" && s.type !== "placementHealth") {
     const m = Number(s.minutes);
     if (s.type !== "backupHealth" && (!Number.isInteger(m) || m < 1 || m > 60)) e.minutes = "Whole minutes, 1 to 60.";
     if (s.environmentId === "" && s.type !== "nodeHealth") e.environmentId = "Choose an Environment.";
@@ -421,6 +423,7 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
     backupHealth: "",
     platformBackupHealth: "",
     certificateHealth: "",
+    placementHealth: "",
   };
   return (
     <form className="panel form" onSubmit={submit} noValidate aria-label={creating ? "New alert rule" : `Edit ${rule.metadata.name}`}>
@@ -450,10 +453,12 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
             { value: "nodeHealth", label: "A node stays unhealthy" },
             { value: "platformBackupHealth", label: "Serendip's own backup fails or is overdue" },
             { value: "certificateHealth", label: "A certificate can't be renewed or nears its end" },
+            { value: "placementHealth", label: "Work runs outside its node pool" },
           ]}
         />
       )}
       {platform && s.type === "certificateHealth" && <p className="field-hint">Fires when a platform certificate has ended, can't be renewed, or nears its end without renewing.</p>}
+      {platform && s.type === "placementHealth" && <p className="field-hint">Fires when work has run for 10 minutes without its pool or its priority.</p>}
       {platform && s.type === "platformBackupHealth" && <p className="field-hint">Fires while Serendip's own backup failed, is overdue, or needs a person to save its recovery kit.</p>}
       {platform && s.type === "nodeHealth" && (
         <SelectField
@@ -517,8 +522,8 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
       {s.type === "logMatch" && <TextField id={id("text")} label="Containing" hint="Plain text, matched as a phrase. Alerts record the count, never the lines." value={s.text} maxLength={200} onChange={(e) => update({ text: e.target.value })} {...err("text")} />}
       {s.type === "backupHealth" && <TextField id={id("volume")} label="Volume" hint="Its name in the component. Empty: any of them." value={s.volume} maxLength={63} onChange={(e) => update({ volume: e.target.value })} {...err("volume")} />}
       <div className="form-row">
-        {s.type !== "nodeHealth" && s.type !== "backupHealth" && s.type !== "platformBackupHealth" && s.type !== "certificateHealth" && <TextField id={id("above")} label={aboveLabel[s.type]} inputMode="decimal" value={s.above} onChange={(e) => update({ above: e.target.value })} {...err("above")} />}
-        {s.type !== "packageDisk" && s.type !== "backupHealth" && s.type !== "platformBackupHealth" && s.type !== "certificateHealth" && (
+        {s.type !== "nodeHealth" && s.type !== "backupHealth" && s.type !== "platformBackupHealth" && s.type !== "certificateHealth" && s.type !== "placementHealth" && <TextField id={id("above")} label={aboveLabel[s.type]} inputMode="decimal" value={s.above} onChange={(e) => update({ above: e.target.value })} {...err("above")} />}
+        {s.type !== "packageDisk" && s.type !== "backupHealth" && s.type !== "platformBackupHealth" && s.type !== "certificateHealth" && s.type !== "placementHealth" && (
           <TextField id={id("minutes")} label={s.type === "nodeHealth" ? "Unhealthy for, minutes" : s.type === "metric" ? "For, minutes" : "Within, minutes"} inputMode="numeric" value={s.minutes} onChange={(e) => update({ minutes: e.target.value })} {...err("minutes")} />
         )}
         {s.type === "requestErrorRate" && (

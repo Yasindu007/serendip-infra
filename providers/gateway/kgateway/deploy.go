@@ -54,14 +54,25 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 	); err != nil {
 		return fmt.Errorf("kgateway: install crds: %w", err)
 	}
-	if err := helm.Install(ctx, d.run, "kgateway", Namespace, "5m",
+	if err := helm.Install(ctx, d.run, "kgateway", Namespace, "5m", controllerArgs()...); err != nil {
+		return fmt.Errorf("kgateway: install controller: %w", err)
+	}
+	return nil
+}
+
+// controllerArgs install the controller beside the gateway, on the primary:
+// with the controller on a machine that dies, nobody tells the gateway which
+// copies are gone (spec 041 plan decision 12). Its requests are what it uses
+// on edge-1 (49 MiB, 2 m; 2026-12-31).
+func controllerArgs() []string {
+	args := []string{
 		"upgrade", "--install", "kgateway", chart,
 		"--version", Version,
 		"--namespace", Namespace, "--create-namespace",
 		"--set", "controller.extraEnv.KGW_ENABLE_EXPERIMENTAL_GATEWAY_API_FEATURES=false",
 		"--wait", "--timeout", "5m",
-	); err != nil {
-		return fmt.Errorf("kgateway: install controller: %w", err)
 	}
-	return nil
+	args = append(args, helm.SetJSON("affinity", kubernetes.OnPrimary())...)
+	args = append(args, helm.SetJSON("tolerations", kubernetes.ToleratesControlPlane())...)
+	return append(args, helm.SetJSON("resources", helm.Requests("10m", "64Mi"))...)
 }

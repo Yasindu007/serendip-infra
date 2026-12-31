@@ -80,6 +80,14 @@ address; Serendip checks the person on each request and passes it on under their
 14. **Borrowed apps can't starve the platform** *(the user, 2026-12-31)*. Two Kubernetes priority classes: `serendip-platform` for the platform's services, below Kubernetes' own
     system classes, and `serendip-apps`, which never pushes anything out. A platform service that doesn't fit takes the place of borrowed apps, never the other way. Every app has
     requests and limits already (OpenChoreo's type), so one can't take the machine's memory. A platform pod without requests fails a test.
+    **As built in T004** (2026-12-31), where it's more exact than decisions 2, 13 and 14:
+    - The control plane's taint goes on once the platform pool has a machine and nothing on that control-plane machine has a volume: a service with its files there couldn't start again behind it (T009 moves them first).
+      Until then the validating policy is on, whatever `borrows` says, so apps stay off. With no platform machine at all, the platform's services run beside the control plane, which lends nothing.
+    - Work with a volume has a label of its own (`keeps-<pool>`), so it never borrows. A named pool's work starts on that pool's machines only, wherever its files are. So an app isn't given a pool its files aren't in: what runs is left as it is, and its page says why. A machine that holds files can't be moved into a named pool.
+    - The priority class comes from the policy only, not from a service's own template: Kubernetes refuses a pod whose class is gone.
+    - Kubernetes before 1.36 has no such policy: named pools still hold, the control plane isn't closed, and readiness says so.
+    - Built images could be pulled on the registry's machine only. Each other machine now has a relay to it, on the machine's own address only; one machine has none.
+    - The alert is a rule a person adds (`placementHealth`), like the ones for backups and certificates.
 15. **Three things called availability are kept apart** *(the user, 2026-12-31)*: **Kubernetes control plane** (members, how many may fail), **apps** (each app: copies and machines) and
     **platform** (sign-in, secrets, Serendip, the gateway: one copy each in this spec). They're the layers `GET /v1/availability` has since spec 031. No page, alert or document says "high availability" or
     "HA" without saying which. Three control-plane members never make the other two look better.

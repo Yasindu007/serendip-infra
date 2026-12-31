@@ -29,6 +29,21 @@ func RepoChart(url string) []string {
 	return []string{"--repo", url, "--repository-config", noRepositories()}
 }
 
+// SetJSON is the flags that set key to v, whatever its shape.
+func SetJSON(key string, v any) []string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(fmt.Sprintf("helm: encode %s: %v", key, err)) // only maps, lists and strings
+	}
+	return []string{"--set-json", key + "=" + string(b)}
+}
+
+// Requests is a container's requests, from what was measured, so the
+// scheduler keeps room for it (spec 041 plan decision 14).
+func Requests(cpu, memory string) map[string]any {
+	return map[string]any{"requests": map[string]string{"cpu": cpu, "memory": memory}}
+}
+
 // noRepositories is a repository list that doesn't exist, in a directory
 // only this process may write (MkdirTemp makes it 0700), so no other user
 // of the host can put one there for Helm to read.

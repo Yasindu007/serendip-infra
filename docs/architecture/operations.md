@@ -624,6 +624,11 @@ no generic write or delete route.
   engine resync (30 s), and logs a `CertificateRenewed`,
   `CertificateRenewalFailed`, `CertificateExpiring` or `CertificateExpired`
   line once per change (`specs/034-https/plan.md` decision 5).
+- **`placementHealth` (spec 041):** platform-wide, `{}`. It reads the node
+  pools' status: the value is how many running copies have been without the
+  pool or the priority they should have had for 10 minutes, plus one when
+  the rules that give them couldn't be put back. It fires above 0. Work that
+  borrows, or started before machines had pools, doesn't count.
 - **Retention:** resolved Alerts older than 30 days are removed hourly,
   at most 500 a pass, through one policy-decided Approval per rule
   (RP-071).

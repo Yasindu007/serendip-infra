@@ -307,8 +307,8 @@ func TestInstall_MatchingFingerprintAndHealthyRunsNoHelm(t *testing.T) {
 	if n := e.api.count("APPLY"); n != 0 {
 		t.Errorf("applies = %d, want none", n)
 	}
-	if n := e.api.count("GET"); n != 50 {
-		t.Errorf("GETs = %d, want 5 per resync", n)
+	if n := e.api.count("GET"); n != 60 {
+		t.Errorf("GETs = %d, want 6 per resync", n)
 	}
 }
 

@@ -74,7 +74,7 @@ func (p *Provider) reading(ctx context.Context, a reconcile.BackupAccess, j plat
 	if err := p.removed(ctx, j.id); err != nil {
 		return err
 	}
-	if j.place == forgetNamespace {
+	if j.place == JobsNamespace {
 		if err := p.ownNamespace(ctx); err != nil {
 			return err
 		}
@@ -155,7 +155,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 // hostReader is the Job that reads install's snapshots and host files.
 func hostReader(install string) platformJob {
 	id := "read-" + install
-	return platformJob{name: platformName(resource.PartHost, id), place: forgetNamespace, id: id,
+	return platformJob{name: platformName(resource.PartHost, id), place: JobsNamespace, id: id,
 		install: install, part: resource.PartHost}
 }
 

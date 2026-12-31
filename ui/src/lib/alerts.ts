@@ -44,7 +44,7 @@ const metricWord = { cpu: "CPU", memory: "Memory" } as const;
 const minutes = (n: number) => (n === 1 ? "1 minute" : `${n} minutes`);
 
 /** Conditions that watch the platform, not an app: their rules have no owner and no Environment. */
-export const platformConditions: ReadonlyArray<AlertCondition["type"]> = ["nodeHealth", "platformBackupHealth", "certificateHealth"];
+export const platformConditions: ReadonlyArray<AlertCondition["type"]> = ["nodeHealth", "platformBackupHealth", "certificateHealth", "placementHealth"];
 export const isPlatformCondition = (t: AlertCondition["type"]) => platformConditions.includes(t);
 
 /** The value's unit for a condition: millicores, MiB or a percentage. */
@@ -103,6 +103,8 @@ export function conditionText(c: AlertCondition, nodeNames?: Map<string, string>
       return "Serendip's own backup failed, is overdue, or needs a person";
     case "certificateHealth":
       return "A certificate the platform serves can't be renewed, is near its end, or has ended";
+    case "placementHealth":
+      return "Work runs outside its node pool, or without its priority";
     default:
       return String((c as { type: string }).type);
   }

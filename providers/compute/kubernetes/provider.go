@@ -41,6 +41,9 @@ type Config struct {
 	// that own it (kube-system's name included). Workloads there are the
 	// platform's.
 	PlatformNamespaces map[string][]string
+	// AppsNamespaces are those of them whose pods are apps' work all the
+	// same: builds. Node pools send them where apps go (spec 041).
+	AppsNamespaces []string
 	// ManagedLabels are label keys that mark an object Serendip manages
 	// outside the platform namespaces (a Component's workloads). A
 	// namespace carrying one makes everything inside it Serendip's.

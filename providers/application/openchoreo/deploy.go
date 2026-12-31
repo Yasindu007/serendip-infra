@@ -91,17 +91,17 @@ func NewDeployer(client *kubernetes.Client, kubeconfigPath string) (*Deployer, e
 // gateway.tls.hostname ("*.openchoreoapis.invalid") tripping the
 // check.
 func (d *Deployer) Ensure(ctx context.Context) error {
-	if err := helm.Install(ctx, d.run, "cert-manager", CertManagerNamespace, "5m",
+	if err := helm.Install(ctx, d.run, "cert-manager", CertManagerNamespace, "5m", append([]string{
 		"upgrade", "--install", "cert-manager", certManagerChart,
 		"--version", certManagerVersion,
 		"--namespace", CertManagerNamespace, "--create-namespace",
 		"--set", "crds.enabled=true",
 		"--wait", "--timeout", "5m",
-	); err != nil {
+	}, certManagerRequests()...)...); err != nil {
 		return fmt.Errorf("openchoreo: install cert-manager: %w", err)
 	}
 
-	if err := helm.Install(ctx, d.run, "openchoreo-control-plane", ControlPlaneNamespace, "10m",
+	if err := helm.Install(ctx, d.run, "openchoreo-control-plane", ControlPlaneNamespace, "10m", append([]string{
 		"upgrade", "--install", "openchoreo-control-plane", controlPlaneChart,
 		"--version", openChoreoVersion,
 		"--namespace", ControlPlaneNamespace, "--create-namespace",
@@ -109,7 +109,7 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 		"--set", "backstage.enabled=false",
 		"--set", "gateway.enabled=false",
 		"--wait", "--timeout", "10m",
-	); err != nil {
+	}, controllersPlaced("controllerManager", "openchoreoApi", "clusterGateway", "eventForwarder")...)...); err != nil {
 		return fmt.Errorf("openchoreo: install control plane: %w", err)
 	}
 
@@ -117,14 +117,14 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 		return fmt.Errorf("openchoreo: %w", err)
 	}
 
-	if err := helm.Install(ctx, d.run, "openchoreo-data-plane", DataPlaneNamespace, "10m",
+	if err := helm.Install(ctx, d.run, "openchoreo-data-plane", DataPlaneNamespace, "10m", append([]string{
 		"upgrade", "--install", "openchoreo-data-plane", dataPlaneChart,
 		"--version", openChoreoVersion,
 		"--namespace", DataPlaneNamespace, "--create-namespace",
 		"--set", "gateway.enabled=false",
 		"--set", "gateway.tls.enabled=false",
 		"--wait", "--timeout", "10m",
-	); err != nil {
+	}, controllersPlaced("clusterAgent")...)...); err != nil {
 		return fmt.Errorf("openchoreo: install data plane: %w", err)
 	}
 
@@ -208,4 +208,28 @@ func ensureNamespace(ctx context.Context, client *kubernetes.Client, namespace s
 		Metadata:   kubernetes.ObjectMeta{Name: namespace},
 	})
 	return err
+}
+
+// controllersPlaced keep the platform's own controllers off apps' machines:
+// on the platform's or the primary, so either can be off (spec 041 plan
+// decision 12).
+func controllersPlaced(keys ...string) []string {
+	var out []string
+	for _, k := range keys {
+		out = append(out, helm.SetJSON(k+".affinity", kubernetes.OnPlatformOrPrimary())...)
+		out = append(out, helm.SetJSON(k+".tolerations", kubernetes.ToleratesControlPlane())...)
+	}
+	return out
+}
+
+// certManagerRequests are what it uses on edge-1 (29, 15 and 33 MiB, under
+// 2 m each; 2026-12-31): its chart asks for nothing.
+func certManagerRequests() []string {
+	var out []string
+	for _, r := range []struct{ key, memory string }{
+		{"resources", "32Mi"}, {"webhook.resources", "24Mi"}, {"cainjector.resources", "40Mi"}, {"startupapicheck.resources", "16Mi"},
+	} {
+		out = append(out, helm.SetJSON(r.key, helm.Requests("10m", r.memory))...)
+	}
+	return out
 }

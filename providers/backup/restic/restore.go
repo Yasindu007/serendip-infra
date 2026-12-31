@@ -101,6 +101,7 @@ func restoreSpec(a reconcile.BackupAccess, run reconcile.RestoreRun, labels map[
 		}},
 	}
 	if len(run.Nodes) > 0 {
+		pod["tolerations"] = anyPool()
 		term := object{"matchExpressions": []object{{"key": "kubernetes.io/hostname", "operator": "In", "values": run.Nodes}}}
 		if run.OnlyNodes {
 			pod["affinity"] = object{"nodeAffinity": object{"requiredDuringSchedulingIgnoredDuringExecution": object{"nodeSelectorTerms": []object{term}}}}

@@ -290,7 +290,7 @@ func TestEnsureGateway_FreshAppliesParametersAndGateway(t *testing.T) {
 	if params.Kind != "GatewayParameters" || params.APIVersion != "gateway.kgateway.dev/v1alpha1" {
 		t.Errorf("parameters kind/apiVersion = %s/%s", params.Kind, params.APIVersion)
 	}
-	if got := string(params.Spec); got != `{"kube":{"service":{"type":"NodePort","ports":[{"port":80,"nodePort":30080}]}}}` {
+	if got := string(params.Spec); got != `{"kube":{"service":{"type":"NodePort","ports":[{"port":80,"nodePort":30080}]},`+onPrimaryJSON+`}}` {
 		t.Errorf("parameters spec = %s", got)
 	}
 
@@ -397,3 +397,7 @@ func TestEnsureGateway_APIErrorPropagates(t *testing.T) {
 		t.Error("EnsureGateway() = nil error, want the API failure")
 	}
 }
+
+// onPrimaryJSON is where the proxy runs and what it asks for (spec 041): the
+// machine the platform's names point at, once machines have pools.
+const onPrimaryJSON = `"podTemplate":{"affinity":{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"serendip.dev/pool","operator":"DoesNotExist"}]},{"matchExpressions":[{"key":"serendip.dev/primary","operator":"Exists"}]}]}}},"tolerations":[{"effect":"NoSchedule","key":"node-role.kubernetes.io/control-plane","operator":"Exists"}]},"envoyContainer":{"resources":{"requests":{"cpu":"10m","memory":"48Mi"}}}`

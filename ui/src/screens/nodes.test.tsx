@@ -450,7 +450,7 @@ describe("platform health rules", () => {
     // Platform conditions only, a node's health first.
     const cond = within(form).getByLabelText("Condition") as HTMLSelectElement;
     expect(cond.value).toBe("nodeHealth");
-    expect([...cond.options].map((o) => o.value)).toEqual(["nodeHealth", "platformBackupHealth", "certificateHealth"]);
+    expect([...cond.options].map((o) => o.value)).toEqual(["nodeHealth", "platformBackupHealth", "certificateHealth", "placementHealth"]);
     const node = within(form).getByLabelText("Node");
     // A machine asking to join isn't watched.
     expect(within(node).queryByText("zenbook")).toBeNull();

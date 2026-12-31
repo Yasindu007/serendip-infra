@@ -203,6 +203,10 @@ func (i *Installer) Install(ctx context.Context, inst resource.ProviderInstance)
 		return reconcile.PackageState{}, err
 	}
 	if p == nil {
+		// Machines come and go after the install (spec 041).
+		if err := ensureRelay(ctx, i.client); err != nil {
+			return reconcile.PackageState{}, fmt.Errorf("openchoreo builds: %w", err)
+		}
 		i.mu.Lock()
 		i.repairs = 0
 		i.mu.Unlock()
@@ -335,7 +339,8 @@ func (i *Installer) recoverPending(ctx context.Context) error {
 	return err
 }
 
-// check runs the quick checks (plan decision 8), about 5 GETs: the
+// check runs the quick checks (plan decision 8), about 5 GETs
+// (and one more for the machines, in ensureRelay): the
 // plane's two Deployments and the registry are ready, the agent is
 // connected, and the workflow exists. It returns nil when all is well;
 // err is for a failed request.
@@ -439,6 +444,9 @@ func (i *Installer) Uninstall(ctx context.Context, instanceID string) error {
 		"--ignore-not-found", "--wait", "--timeout", helmUninstallTimeout,
 	); err != nil {
 		return fmt.Errorf("openchoreo builds: uninstall the workflow plane: %w", err)
+	}
+	if err := deleteIfExists(ctx, i.client, daemonSetsPath(BuildsNamespace)+"/"+relayName); err != nil {
+		return fmt.Errorf("openchoreo builds: %w", err)
 	}
 	if err := removeRegistry(ctx, i.client); err != nil {
 		return fmt.Errorf("openchoreo builds: %w", err)

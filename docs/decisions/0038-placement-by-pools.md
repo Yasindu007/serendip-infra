@@ -30,6 +30,8 @@ makes the apps' pods. T001 tried the ways on the Kubernetes version Serendip ins
 - **Each change is in the audit log:** lending, taking back, restarting an app to go back, and putting a policy back.
 - One machine alone is every pool: no label, taint or policy is written for it.
 
+- **The control plane's taint waits** until the platform pool has a machine and nothing with files is on the control-plane machine. The refusing policy is on until then (T004).
+
 ## Rejected
 
 - **A preference alone,** as first planned. In T001, 3 of 6 borrowed apps went to a machine kept for a named pool.

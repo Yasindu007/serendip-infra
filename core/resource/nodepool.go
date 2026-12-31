@@ -3,6 +3,7 @@ package resource
 import (
 	"regexp"
 	"strings"
+	"time"
 )
 
 // KindNodePool is a group of machines that run the same sort of work (spec
@@ -51,8 +52,74 @@ type NodePoolSpec struct {
 	Borrows bool `json:"borrows,omitempty"`
 }
 
+// NodePoolStatus is what the cluster has of the pool (spec 041 plan
+// decisions 3, 13 and 14), kept by the placement reconciler.
 type NodePoolStatus struct {
 	Status
+	// Machines counts the machines in the pool, and On those that are ready
+	// and take new work.
+	Machines int `json:"machines,omitempty"`
+	On       int `json:"on,omitempty"`
+	// Lenders are the Nodes that run the pool's apps while none of its own
+	// is on.
+	Lenders []string `json:"lenders,omitempty"`
+	// Waits says why the pool's work can't start now, "" when it can.
+	Waits string `json:"waits,omitempty"`
+	// Waiting and Outside are work that found no machine, and work that
+	// runs outside its pool; at most MaxPoolWork of each.
+	Waiting []PoolWork `json:"waiting,omitempty"`
+	Outside []PoolWork `json:"outside,omitempty"`
+	// Rules is what the cluster holds of the rules that place work: they're
+	// the whole cluster's, and said on the apps pool only.
+	Rules string `json:"rules,omitempty"`
+	// Strict: an app that wasn't given its pool is refused, on the apps
+	// pool only.
+	Strict bool `json:"strict,omitempty"`
+	// PlacedSince is when machines first had different work, on the apps
+	// pool only: what started before it was never given a pool.
+	PlacedSince *time.Time `json:"placedSince,omitempty"`
+}
+
+// MaxPoolWork is how many pieces of work a pool's status names.
+const MaxPoolWork = 20
+
+// PoolWork is one running copy of an app or a service that isn't where its
+// pool would have it.
+type PoolWork struct {
+	// Name is the cluster's: namespace/name.
+	Name string `json:"name"`
+	// Node is the machine it's on, "" while it waits.
+	Node    string    `json:"node,omitempty"`
+	Reason  string    `json:"reason"`
+	Message string    `json:"message"`
+	Started time.Time `json:"started"`
+}
+
+// Why work is outside its pool, or waits.
+const (
+	// PoolWorkBorrowed: it ran on a machine that lent, and hasn't gone back.
+	PoolWorkBorrowed = "Borrowed"
+	// PoolWorkEarlier: it started before machines had pools.
+	PoolWorkEarlier = "StartedBeforePools"
+	// PoolWorkUnplaced: it started while the rules that place work failed or
+	// were gone.
+	PoolWorkUnplaced = "StartedWithoutItsPool"
+	// PoolWorkNoPriority: it's in its pool, without its priority.
+	PoolWorkNoPriority = "WithoutItsPriority"
+	// PoolWorkMoved: its machine changed pool, and it stayed.
+	PoolWorkMoved = "PoolChanged"
+	// PoolWorkWaiting: no machine takes it.
+	PoolWorkWaiting = "Waiting"
+)
+
+// PoolWorkAlertAfter is how long work may be without its pool or its
+// priority before an alert says so.
+const PoolWorkAlertAfter = 10 * time.Minute
+
+// NeedsAttention reports work that should have been placed and wasn't, for
+// longer than PoolWorkAlertAfter.
+func (w PoolWork) NeedsAttention(now time.Time) bool {
+	return (w.Reason == PoolWorkUnplaced || w.Reason == PoolWorkNoPriority) && now.Sub(w.Started) >= PoolWorkAlertAfter
 }
 
 type NodePool = Resource[NodePoolSpec, NodePoolStatus]

@@ -147,7 +147,7 @@ func platformName(part resource.PlatformPart, id string) string {
 // partOf is run's part, and the namespace its Job goes in.
 func partOf(run reconcile.PlatformRun, part resource.PlatformPart) (reconcile.PlatformService, string, error) {
 	if part == resource.PartHost {
-		return reconcile.PlatformService{Part: part}, forgetNamespace, nil
+		return reconcile.PlatformService{Part: part}, JobsNamespace, nil
 	}
 	for _, s := range run.Services {
 		if s.Part == part {
@@ -469,7 +469,7 @@ func (p *Provider) SendPlatformHost(ctx context.Context, run reconcile.PlatformR
 		}
 	}
 	// Last, so an upload never starts with a file missing.
-	if err := p.partExec(ctx, forgetNamespace, run.ID, resource.PartHost,
+	if err := p.partExec(ctx, JobsNamespace, run.ID, resource.PartHost,
 		kubernetes.ExecIO{Stdin: strings.NewReader(tag), StdinBytes: int64(len(tag))}, aboutScript, strconv.Itoa(len(tag))); err != nil {
 		return fmt.Errorf("restic: say what the backup is: %w", err)
 	}
@@ -487,7 +487,7 @@ func (p *Provider) sendFile(ctx context.Context, id string, f reconcile.Platform
 		at = "/private/state/"
 	}
 	var out bytes.Buffer
-	if err := p.partExec(ctx, forgetNamespace, id, resource.PartHost,
+	if err := p.partExec(ctx, JobsNamespace, id, resource.PartHost,
 		kubernetes.ExecIO{Stdin: in, StdinBytes: f.SizeBytes, Stdout: &out},
 		receiveScript, at+f.Name, strconv.FormatInt(f.SizeBytes, 10)); err != nil {
 		return err

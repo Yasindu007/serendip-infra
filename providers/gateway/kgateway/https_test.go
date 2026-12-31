@@ -112,7 +112,7 @@ func TestEnsureHTTPS_OnAppliesTheShape(t *testing.T) {
 	mustHTTPS(t, p, onTLS())
 
 	if got := string(api.objects[parametersPath+"/"+GatewayName].Spec); got !=
-		`{"kube":{"service":{"type":"LoadBalancer","ports":[{"port":80,"nodePort":30080},{"port":443,"nodePort":30443}]}}}` {
+		`{"kube":{"service":{"type":"LoadBalancer","ports":[{"port":80,"nodePort":30080},{"port":443,"nodePort":30443}]},`+onPrimaryJSON+`}}` {
 		t.Errorf("parameters = %s", got)
 	}
 	gw := gatewayOf(t, api)
@@ -176,7 +176,7 @@ func TestEnsureHTTPS_NodePortAndIPv6(t *testing.T) {
 	tls.Console.Address = "fd00::5"
 	mustHTTPS(t, p, tls)
 	if got := string(api.objects[parametersPath+"/"+GatewayName].Spec); got !=
-		`{"kube":{"service":{"type":"NodePort","ports":[{"port":80,"nodePort":30080},{"port":443,"nodePort":31443}]}}}` {
+		`{"kube":{"service":{"type":"NodePort","ports":[{"port":80,"nodePort":30080},{"port":443,"nodePort":31443}]},`+onPrimaryJSON+`}}` {
 		t.Errorf("parameters = %s", got)
 	}
 	var slice endpointSlice
@@ -567,7 +567,7 @@ func TestEnsureHTTPS_ExternalAddresses(t *testing.T) {
 	}
 	if got := string(api.objects[parametersPath+"/"+GatewayName].Spec); got !=
 		`{"kube":{"service":{"type":"LoadBalancer","ports":[{"port":80,"nodePort":30080},{"port":443,"nodePort":30443}]},`+
-			`"serviceOverlay":{"spec":{"externalIPs":["100.64.0.53","192.168.1.22"]}}}}` {
+			`"serviceOverlay":{"spec":{"externalIPs":["100.64.0.53","192.168.1.22"]}},`+onPrimaryJSON+`}}` {
 		t.Errorf("parameters = %s", got)
 	}
 	// kgateway merges the overlay into its Service (in its own order).
@@ -602,7 +602,7 @@ func TestEnsureHTTPS_ExternalAddresses(t *testing.T) {
 	o.Spec = json.RawMessage(`{"type":"NodePort"}`)
 	api.objects[svc] = o
 	mustHTTPS(t, p, reconcile.GatewayTLS{})
-	if got := string(api.objects[parametersPath+"/"+GatewayName].Spec); got != `{"kube":{"service":{"type":"NodePort","ports":[{"port":80,"nodePort":30080}]}}}` {
+	if got := string(api.objects[parametersPath+"/"+GatewayName].Spec); got != `{"kube":{"service":{"type":"NodePort","ports":[{"port":80,"nodePort":30080}]},`+onPrimaryJSON+`}}` {
 		t.Errorf("parameters with HTTPS off = %s", got)
 	}
 }

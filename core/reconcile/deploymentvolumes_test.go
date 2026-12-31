@@ -220,3 +220,59 @@ func TestVolumeCleanup_ReleasesThePlaceOnceGone(t *testing.T) {
 		t.Error("a failed release must be retried")
 	}
 }
+
+// An app that asks for a pool its files aren't in keeps running where it is,
+// and says why (spec 041 plan decision 13).
+func TestDeploymentVolumes_PoolWithoutItsFiles(t *testing.T) {
+	ctx := context.Background()
+	w := newVolumesWorld(t)
+	ns := sqlite.NewNodeStores(w.db, nil)
+	w.r.UsePools(ns.Pools, ns.Nodes)
+	gpu, err := ns.Pools.Create(ctx, resource.NodePool{Metadata: resource.Metadata{Name: "gpu"}, Spec: resource.NodePoolSpec{Role: resource.PoolRoleApps}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err := ns.Nodes.Create(ctx, resource.Node{Metadata: resource.Metadata{Name: "w1"}, Spec: resource.NodeSpec{Role: resource.NodeRoleWorker, Pool: resource.PoolApps},
+		Status: resource.NodeStatus{Phase: resource.NodeJoined, ClusterName: "w1-cluster"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same machine's record from before it was removed says nothing.
+	if _, err := ns.Nodes.Create(ctx, resource.Node{Metadata: resource.Metadata{Name: "w1-before"}, Spec: resource.NodeSpec{Role: resource.NodeRoleWorker, Pool: "gone"},
+		Status: resource.NodeStatus{Phase: resource.NodeRemoved, ClusterName: "w1-cluster"}}); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t, false)
+	w.setVolume(t, func(s *resource.VolumeStatus) { s.Claim, s.Nodes = "c-0", []string{"w1-cluster"} })
+	setPool := func(id string) {
+		t.Helper()
+		c, err := w.components.Get(ctx, w.comp.Metadata.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Spec.Pool = id
+		if _, err := w.components.Update(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setPool(gpu.Metadata.ID)
+	w.pass(t, false)
+	if vols, ready := w.cond(t); len(w.p.extras) != 1 || vols != "False VolumesElsewhere" || ready != "VolumesElsewhere" {
+		t.Errorf("deploys %d, VolumesReady %q, Ready %q", len(w.p.extras), vols, ready)
+	}
+	// The machine joins that pool: now it can.
+	node.Spec.Pool = gpu.Metadata.ID
+	if _, err := ns.Nodes.Update(ctx, node); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t, false)
+	if len(w.p.extras) != 2 || w.p.extras[1].Pool != "gpu" {
+		t.Errorf("deploys %+v", w.p.extras)
+	}
+	// And back to the apps pool it can't, for the same reason.
+	setPool("")
+	w.pass(t, false)
+	if _, ready := w.cond(t); len(w.p.extras) != 2 || ready != "VolumesElsewhere" {
+		t.Errorf("deploys %d, Ready %q", len(w.p.extras), ready)
+	}
+}

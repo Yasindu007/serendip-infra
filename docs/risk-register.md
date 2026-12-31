@@ -426,6 +426,8 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-387 | A Kubernetes credential an Owner makes outlives their role: blocking them ends access through Serendip only | Security | Open, **blocks GA**: 041's T010, the rest 039 (S14) | Spec 041 ADR 0039, 2026-12-31 |
 | RP-388 | Borrowing, Serendip and the gateway need machine 1 | Availability | Accepted for spec 041 only | Spec 041 plan decision 16, 2026-12-31 |
 | RP-389 | A few requests between apps fail when the called one is replaced | Availability (low) | Accepted | Spec 041 T001, 2026-12-31 |
+| RP-390 | Replicated storage doesn't run on a named pool's machines | Correctness (low) | Open | Spec 041 T004, 2026-12-31 |
+| RP-391 | Each machine after the first runs a small relay to the image registry | Performance (low) | Accepted | Spec 041 T004, 2026-12-31 |
 
 ---
 
@@ -8974,3 +8976,17 @@ The text below is the T013 record.
 - **What:** an app that calls another directly keeps connections open. When the called app is replaced (a deploy, going back after borrowing, a drain), a request on such a connection can fail: 2 of 561 with one copy, 3 of 560 with two. Through the gateway none did. Long-lived connections, such as WebSockets, end once.
 - **Why accepted:** only the called app can finish what it has when it's told to stop, or the caller try again. Sending every call through the gateway would slow all of them.
 - **Revisit when:** a service mesh or the network's own proxy is considered for another reason.
+
+## RP-390 — Replicated storage doesn't run on a named pool's machines
+
+- **Kind:** correctness (low). **Status:** Open, 2026-12-31 (spec 041 T004).
+- **What:** Longhorn's own pods don't tolerate a named pool's taint, nor were they tried behind the control plane's. An app with a replicated volume may not start in a named pool.
+- **Why not fixed here:** Longhorn changes its tolerations only while every volume is detached, so it's an interruption the user must agree to. T009 moves volumes and is the place for it.
+- **Revisit when:** T009 starts, or a named pool is wanted beside replicated storage.
+
+## RP-391 — Each machine after the first runs a small relay to the image registry
+
+- **Kind:** performance (low). **Status:** Accepted, 2026-12-31 (spec 041 T004).
+- **What:** workloads pull built images from `localhost:5000`, which only the registry's machine answered. On the others a relay does: it asks for 32 MiB and 10 m, may use 256 MiB, and keeps up to 5 GiB of images for a while. While the registry's machine is off, only images it still keeps can be pulled.
+- **Why accepted:** without it no built app starts on an apps machine. The other ways change each machine's container settings, or serve the registry on the network.
+- **Revisit when:** the registry moves (T009) or gets TLS.

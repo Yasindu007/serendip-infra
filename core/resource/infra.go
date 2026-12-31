@@ -198,6 +198,20 @@ type NodeMembership struct {
 // NodeStatus is recorded by the server: the agent's reports, the
 // cluster's view, and the Node's place in its lifecycle. The hardware
 // fields are spec 001's and keep their names.
+// NodePlacement is a machine's set-up in the cluster.
+type NodePlacement struct {
+	// Serves are the names of the pools whose work it takes.
+	Serves []string `json:"serves,omitempty"`
+	// Keeps are those whose work may run there with its files.
+	Keeps []string `json:"keeps,omitempty"`
+	// Closed: other work is kept off by the machine itself.
+	Closed bool `json:"closed,omitempty"`
+	// RepairedAt is when Serendip last put back what somebody changed.
+	RepairedAt *time.Time `json:"repairedAt,omitempty"`
+	// Leaving counts the running copies asked to leave as it changes pool.
+	Leaving int `json:"leaving,omitempty"`
+}
+
 type NodeStatus struct {
 	Status
 	CPUCores              int    `json:"cpuCores,omitempty"`
@@ -211,6 +225,9 @@ type NodeStatus struct {
 	// Pool is the pool the cluster has the machine set up for, as last
 	// seen. Empty until it's set up for one.
 	Pool string `json:"pool,omitempty"`
+	// Placement is how the machine was last set up for its work, nil while
+	// every machine does the same (spec 041).
+	Placement *NodePlacement `json:"placement,omitempty"`
 	// Primary marks the machine that runs Serendip's control plane.
 	Primary        bool                   `json:"primary,omitempty"`
 	Report         *NodeReport            `json:"report,omitempty"`

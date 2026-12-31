@@ -16,8 +16,9 @@ import (
 // namespace may be gone, so it runs in one of Serendip's own.
 
 const (
-	forgetNamespace = "serendip-backups"
-	forgetLabel     = "serendip.dev/backup-forget"
+	// JobsNamespace is where jobs run that belong to no app.
+	JobsNamespace = "serendip-backups"
+	forgetLabel   = "serendip.dev/backup-forget"
 	// volumeLabel is on everything that works in a volume's repository.
 	volumeLabel = "serendip.dev/backup-volume"
 	forgetLimit = time.Hour
@@ -130,7 +131,7 @@ func (p *Provider) forget(ctx context.Context, a reconcile.BackupAccess, folder,
 	if p.cluster == nil {
 		return false, reconcile.ErrBackupsUnsupported
 	}
-	name, path := forgetName(id), jobsPath(forgetNamespace)+"/"+forgetName(id)
+	name, path := forgetName(id), jobsPath(JobsNamespace)+"/"+forgetName(id)
 	job, err := p.cluster.Get(ctx, path)
 	if err == nil {
 		done, ok, at, err := finished(job)
@@ -140,7 +141,7 @@ func (p *Provider) forget(ctx context.Context, a reconcile.BackupAccess, folder,
 		if !ok && time.Since(at) < forgetRetry {
 			return false, fmt.Errorf("restic: deleting backup %s from the vault failed, and is tried again after %s", id, forgetRetry)
 		}
-		for _, o := range []string{secretsPath(forgetNamespace) + "/" + name, path + "?propagationPolicy=Background"} {
+		for _, o := range []string{secretsPath(JobsNamespace) + "/" + name, path + "?propagationPolicy=Background"} {
 			if err := p.cluster.Delete(ctx, o); err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
 				return false, fmt.Errorf("restic: remove %s: %w", name, err)
 			}
@@ -168,7 +169,7 @@ func (p *Provider) startOwn(ctx context.Context, a reconcile.BackupAccess, name,
 		return err
 	}
 	maps.Copy(managed, labels)
-	meta := kubernetes.ObjectMeta{Name: name, Namespace: forgetNamespace, Labels: managed}
+	meta := kubernetes.ObjectMeta{Name: name, Namespace: JobsNamespace, Labels: managed}
 	if err := p.applyAccess(ctx, a, meta, folder); err != nil {
 		return err
 	}
@@ -197,7 +198,7 @@ func (p *Provider) startOwn(ctx context.Context, a reconcile.BackupAccess, name,
 	if err != nil {
 		return fmt.Errorf("restic: encode %s: %w", name, err)
 	}
-	if _, err := p.cluster.Create(ctx, jobsPath(forgetNamespace), kubernetes.Object{
+	if _, err := p.cluster.Create(ctx, jobsPath(JobsNamespace), kubernetes.Object{
 		APIVersion: "batch/v1", Kind: "Job", Metadata: meta, Spec: spec}); err != nil {
 		return fmt.Errorf("restic: start %s: %w", name, refused(err))
 	}
@@ -206,10 +207,10 @@ func (p *Provider) startOwn(ctx context.Context, a reconcile.BackupAccess, name,
 
 // ownNamespace makes the namespace for Jobs that aren't an app's.
 func (p *Provider) ownNamespace(ctx context.Context) error {
-	if _, err := p.cluster.Apply(ctx, "/api/v1/namespaces/"+forgetNamespace, kubernetes.Object{APIVersion: "v1", Kind: "Namespace",
-		Metadata: kubernetes.ObjectMeta{Name: forgetNamespace, Labels: map[string]string{
+	if _, err := p.cluster.Apply(ctx, "/api/v1/namespaces/"+JobsNamespace, kubernetes.Object{APIVersion: "v1", Kind: "Namespace",
+		Metadata: kubernetes.ObjectMeta{Name: JobsNamespace, Labels: map[string]string{
 			"app.kubernetes.io/managed-by": "serendip", "pod-security.kubernetes.io/enforce": "restricted"}}}, kubernetes.FieldManager); err != nil {
-		return fmt.Errorf("restic: make the namespace %s: %w", forgetNamespace, err)
+		return fmt.Errorf("restic: make the namespace %s: %w", JobsNamespace, err)
 	}
 	return nil
 }

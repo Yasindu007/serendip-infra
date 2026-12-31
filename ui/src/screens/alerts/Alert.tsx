@@ -81,13 +81,14 @@ export function useAlertPlace(alert: Alert): AlertPlace | undefined {
 const useRule = (id: string) => usePoll((s) => apiFetch<AlertRule>("GET", `/v1/alertrules/${enc(id)}`, undefined, s), 60_000, `alert-rule-${id}`).data;
 
 /** Conditions that are simply true or not: their value says nothing. */
-const measured = (c: AlertCondition | undefined) => !c || !["backupHealth", "platformBackupHealth", "certificateHealth"].includes(c.type);
+const measured = (c: AlertCondition | undefined) => !c || !["backupHealth", "platformBackupHealth", "certificateHealth", "placementHealth"].includes(c.type);
 
 /** Where to go about it: the app in its environment, or the part of the platform. */
 function destination(a: Alert, place: AlertPlace | undefined, rule: AlertRule | undefined): { to: string; label: string } | undefined {
   if (a.spec.nodeId) return { to: `/nodes/${enc(a.spec.nodeId)}`, label: "Open machine" };
   if (rule?.spec.condition.type === "platformBackupHealth") return { to: "/backup", label: "Open backup" };
   if (rule?.spec.condition.type === "certificateHealth") return { to: "/settings/domain", label: "Open certificates" };
+  if (rule?.spec.condition.type === "placementHealth") return { to: "/nodes", label: "Open machines" };
   if (!a.spec.componentId || !place?.component || !place.application) return undefined;
   const path = appPath(place.project || undefined, place.application, a.spec.componentId);
   return { to: a.spec.environmentId ? inEnv(path, a.spec.environmentId) : path, label: `Open ${place.component}` };

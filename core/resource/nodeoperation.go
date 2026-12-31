@@ -71,7 +71,10 @@ var nodeOpParams = map[NodeOperationType][]string{
 	// them: a new member must share them as server flags (plan decision
 	// 10); a worker takes only the host settings its network needs from
 	// them (bug #527).
-	OpJoinWorker:               {"version", "server", "address", "settings"},
+	// pool is the worker's pool, by name; dedicated "true" closes the
+	// machine to other work from its first moment in the cluster (spec 041
+	// plan decision 13).
+	OpJoinWorker:               {"version", "server", "address", "settings", "pool", "dedicated"},
 	OpJoinServer:               {"version", "server", "address", "settings"},
 	OpBackupDatastore:          nil,
 	OpConvertDatastore:         {"backup"},
@@ -164,6 +167,10 @@ func validParam(k, v string) bool {
 		return NodeRole(v).Valid()
 	case "settings":
 		return validSettings(v)
+	case "pool":
+		return poolNameRE.MatchString(v)
+	case "dedicated":
+		return v == "true"
 	}
 	return false
 }

@@ -69,6 +69,9 @@ type NodeJoin struct {
 	// Copies is the storage package that keeps volumes' copies on several
 	// machines; nil: none.
 	Copies VolumeCopies
+	// Pools names the pool a worker joins (spec 041). Nil: none but the
+	// built-in ones.
+	Pools store.Store[resource.NodePoolSpec, resource.NodePoolStatus]
 }
 
 // WithJoin turns the join and leave flows on.
@@ -753,6 +756,20 @@ func (r *NodeReconciler) joiningWorker(ctx context.Context, n *resource.Node, op
 			return err
 		}
 		maps.Copy(params, more)
+		if r.join.Pools != nil {
+			id := n.Spec.PoolID()
+			pool, err := PoolForNode(ctx, r.join.Pools, id)
+			if errors.Is(err, ErrPoolRefused) {
+				return r.failJoin(ctx, n, ops, err.Error(), now)
+			}
+			if err != nil {
+				return err
+			}
+			params["pool"] = pool.Metadata.Name
+			if !resource.BuiltInPool(id) {
+				params["dedicated"] = "true"
+			}
+		}
 		if err := r.createOp(ctx, *n, resource.OpJoinWorker, params, approval.Metadata.ID); err != nil {
 			return err
 		}

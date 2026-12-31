@@ -16,7 +16,7 @@ import (
 // The package's registry (plan decision 2, T001 item 2): a registry:2 on
 // the node's network, so workloads pull built images as localhost:5000/...
 // (containerd uses plain HTTP for localhost with no node configuration),
-// while builds push over its Service. That's single-node only.
+// while builds push over its Service. Other machines get a relay (relay.go).
 const (
 	registryName  = "serendip-registry"
 	registryImage = "registry:2.8.3"
@@ -188,7 +188,8 @@ func registryPortHolder(ctx context.Context, client *kubernetes.Client) (string,
 		if p.Status.Phase == "Succeeded" || p.Status.Phase == "Failed" {
 			continue
 		}
-		if p.Metadata.Namespace == BuildsNamespace && p.Metadata.Labels["app.kubernetes.io/name"] == registryName {
+		if p.Metadata.Namespace == BuildsNamespace && (p.Metadata.Labels["app.kubernetes.io/name"] == registryName ||
+			p.Metadata.Labels["app.kubernetes.io/name"] == relayName) {
 			continue
 		}
 		for _, c := range p.Spec.Containers {

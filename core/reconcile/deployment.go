@@ -66,6 +66,67 @@ type DeploymentReconciler struct {
 	addresses AddressBook
 	reserved  func(label string) bool // the platform's own form, never an app's
 	projects  store.Store[resource.ProjectSpec, resource.ProjectStatus]
+	// pools are where an app may ask to run (UsePools; spec 041).
+	pools store.Store[resource.NodePoolSpec, resource.NodePoolStatus]
+	nodes store.Store[resource.NodeSpec, resource.NodeStatus]
+}
+
+// UsePools runs each app in the pool it asks for, and says when that pool
+// has no machine for it. Without it every app runs in the apps pool.
+func (r *DeploymentReconciler) UsePools(pools store.Store[resource.NodePoolSpec, resource.NodePoolStatus],
+	nodes store.Store[resource.NodeSpec, resource.NodeStatus]) *DeploymentReconciler {
+	r.pools, r.nodes = pools, nodes
+	return r
+}
+
+// appPool is the pool the app runs in; its name is "" without pools.
+func (r *DeploymentReconciler) appPool(ctx context.Context, comp resource.Component, env resource.Environment) (resource.NodePool, error) {
+	if r.pools == nil {
+		return resource.NodePool{}, nil
+	}
+	id := resource.AppPool(comp.Spec, env.Spec)
+	p, err := r.pools.Get(ctx, id)
+	if errors.Is(err, store.ErrNotFound) && id == resource.PoolApps {
+		return resource.NodePool{}, nil
+	}
+	return p, err
+}
+
+// filesOutside says why the app couldn't start in its pool with the files it
+// has: a named pool's work starts on that pool's machines only, and nothing
+// else does (spec 041 plan decision 13). "" when it can. holders are the
+// cluster's names for the machines with its files.
+func (r *DeploymentReconciler) filesOutside(ctx context.Context, pool resource.NodePool, holders []string) (string, error) {
+	if r.nodes == nil || pool.Metadata.ID == "" || len(holders) == 0 {
+		return "", nil
+	}
+	nodes, err := r.nodes.List(ctx, store.ListOptions{})
+	if err != nil {
+		return "", err
+	}
+	for _, n := range nodes {
+		if n.Status.Phase == resource.NodeRemoved || n.Status.Phase == resource.NodeRejected {
+			continue // a record kept of a machine that may be back under its name
+		}
+		at := n.Spec.PoolID()
+		if !slices.Contains(holders, n.Status.ClusterName) || at == pool.Metadata.ID || resource.BuiltInPool(at) && resource.BuiltInPool(pool.Metadata.ID) {
+			continue
+		}
+		return fmt.Sprintf("its files are on %s, which isn't in the %s pool, so it couldn't start there. What runs now is left as it is: set its pool back, or move its files", n.Metadata.Name, pool.Metadata.Name), nil
+	}
+	return "", nil
+}
+
+// waitsForPool says so when an app that doesn't run can't: its pool has no
+// machine on, or its files are on one that's off.
+func waitsForPool(obs DeploymentObservation, pool resource.NodePool, volumes bool) string {
+	switch {
+	case obs.Ready || obs.Reason != ReasonProgressing:
+		return ""
+	case volumes && pool.Status.Machines > 0 && pool.Status.On == 0:
+		return VolumeWaits(pool.Metadata.Name)
+	}
+	return pool.Status.Waits
 }
 
 // ReleaseNumberer gives a release its number within its Component, once
@@ -273,6 +334,22 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: vols.cond.Reason, Message: vols.cond.Message}), nil
 	}
+	pool, err := r.appPool(ctx, comp, env)
+	if errors.Is(err, store.ErrNotFound) {
+		files = files.notDeployed()
+		return settle(DeploymentObservation{Reason: ReasonInvalidSpec, Message: "the node pool it asks for doesn't exist: " + resource.AppPool(comp.Spec, env.Spec)}), nil
+	}
+	if err != nil {
+		return DeploymentObservation{}, err
+	}
+	if why, err := r.filesOutside(ctx, pool, vols.local); err != nil {
+		return DeploymentObservation{}, err
+	} else if why != "" {
+		// Deployed now, the running copy would stop and none could start.
+		vols = vols.hold(ReasonVolumesElsewhere, why)
+		files = files.notDeployed()
+		return settle(DeploymentObservation{Reason: ReasonVolumesElsewhere, Message: why}), nil
+	}
 	// The files' source is given to the platform only now, when Deploy
 	// runs: pods held back keep what they mount.
 	if files = r.applySecretFiles(ctx, run, env, d, files); !files.deploy {
@@ -288,8 +365,15 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	if err != nil {
 		return DeploymentObservation{}, err
 	}
-	obs, err := r.provider.Deploy(ctx, app, run, env, d, DeployExtras{SecretEnvVersion: sec.deployVersion, Identity: pod,
-		Volumes: vols.mounts, DetachClaims: vols.claims(), Addresses: addresses})
+	extras := DeployExtras{SecretEnvVersion: sec.deployVersion, Identity: pod,
+		Volumes: vols.mounts, DetachClaims: vols.claims(), Addresses: addresses}
+	if !resource.BuiltInPool(pool.Metadata.ID) {
+		extras.Pool = pool.Metadata.Name
+	}
+	obs, err := r.provider.Deploy(ctx, app, run, env, d, extras)
+	if why := waitsForPool(obs, pool, len(vols.mounts) > 0); why != "" && err == nil {
+		obs.Message = "waiting for a machine: " + why
+	}
 	if err != nil {
 		vols.resolved = false // what the pods mount isn't known
 	}

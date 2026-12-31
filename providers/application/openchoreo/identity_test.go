@@ -96,6 +96,14 @@ func TestComponentType_IdentityUnsetRendersTodaysPod(t *testing.T) {
 		t.Errorf("securityContext = %q, want %q", pod["securityContext"], want)
 	}
 	delete(pod, "securityContext")
+	// Spec 041: where a named pool's app runs. An app of the apps pool has
+	// none of it.
+	for _, k := range []string{"nodeSelector", "tolerations", "affinity"} {
+		if v, _ := pod[k].(string); !strings.HasPrefix(v, `${environmentConfigs.serendipPool != "" ? dyn(`) || !strings.HasSuffix(v, " : oc_omit()}") {
+			t.Errorf("%s = %q, want it omitted without a named pool", k, v)
+		}
+		delete(pod, k)
+	}
 	replaced(container, "env", "${dyn(dependencies.toContainerEnvs()) + ("+idOn+" ? "+idConfig+".env : [])}", "${dependencies.toContainerEnvs()}")
 	// The selector labels win over the capability's.
 	replaced(podTpl["metadata"].(map[string]any), "labels", "${"+idOn+" ? oc_merge("+idConfig+".labels, metadata.podSelectors) : metadata.podSelectors}", "${metadata.podSelectors}")

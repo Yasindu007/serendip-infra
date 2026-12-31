@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
+	"github.com/serendip-infra/serendip-infra/providers/internal/helm"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
@@ -130,6 +131,15 @@ type parametersSpec struct {
 		// (strategic merge): with HTTPS on, the addresses the gateway
 		// takes connections on itself (GatewayTLS.Addresses).
 		ServiceOverlay *serviceOverlay `json:"serviceOverlay,omitempty"`
+		// PodTemplate keeps the proxy on the primary, where the platform's
+		// names point (spec 041 plan decision 13).
+		PodTemplate struct {
+			Affinity    map[string]any `json:"affinity"`
+			Tolerations []any          `json:"tolerations"`
+		} `json:"podTemplate"`
+		EnvoyContainer struct {
+			Resources map[string]any `json:"resources"`
+		} `json:"envoyContainer"`
 	} `json:"kube"`
 }
 
@@ -207,6 +217,10 @@ func (p *Provider) desiredParameters(tls reconcile.GatewayTLS) parametersSpec {
 	var s parametersSpec
 	s.Kube.Service.Type = ServiceNodePort
 	s.Kube.Service.Ports = []servicePort{{Port: listenerPort, NodePort: p.nodePort}}
+	s.Kube.PodTemplate.Affinity = kubernetes.OnPrimary()
+	s.Kube.PodTemplate.Tolerations = kubernetes.ToleratesControlPlane()
+	// 32 MiB and 5 m on edge-1 (2026-12-31).
+	s.Kube.EnvoyContainer.Resources = helm.Requests("10m", "48Mi")
 	if tls.On() {
 		s.Kube.Service.Type = p.exposure.ServiceType
 		s.Kube.Service.Ports = append(s.Kube.Service.Ports, servicePort{Port: tlsPort, NodePort: p.exposure.TLSNodePort})

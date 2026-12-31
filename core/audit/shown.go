@@ -123,8 +123,9 @@ var shownFields = map[resource.Kind][]string{
 		"spec.nodeLinks[].nodeName", "spec.nodeLinks[].from", "spec.nodeLinks[].until"},
 	resource.KindBudget: {"spec.amount", "spec.thresholds[].percent", "spec.thresholds[].type", "spec.channelIds[] ref:NotificationChannel"},
 
-	resource.KindNode:           {"spec.role", "spec.address", "spec.pool ref:NodePool", "spec.schedulable", "spec.drain", "spec.remove", "status.phase"},
-	resource.KindNodePool:       {"spec.role", "spec.borrows"},
+	resource.KindNode: {"spec.role", "spec.address", "spec.pool ref:NodePool", "spec.schedulable", "spec.drain", "spec.remove", "status.phase",
+		"status.pool ref:NodePool", "status.placement.serves[]", "status.placement.keeps[]", "status.placement.closed", "status.placement.repairedAt", "status.placement.leaving"},
+	resource.KindNodePool:       {"spec.role", "spec.borrows", "status.lenders[] ref:Node", "status.rules", "status.strict"},
 	resource.KindJoinInvitation: {"spec.expiresAt", "spec.role", "status.phase", "status.usedBy ref:Node"},
 	resource.KindTopologyPlan:   {"spec.goal", "spec.steps[].action", "spec.steps[].nodeId ref:Node", "status.phase", "status.current"},
 	// Its parameters and results are the agent's own business.

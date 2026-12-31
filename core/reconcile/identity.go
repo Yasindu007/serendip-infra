@@ -39,6 +39,10 @@ type DeployExtras struct {
 	// Addresses are the names the open ports are reached at (spec 035
 	// T040); a port without one keeps the platform's own address.
 	Addresses []AppAddress
+	// Pool is the name of the named pool the app asks for: it runs there
+	// only, by its own template (spec 041 plan decision 13). "" is the apps
+	// pool, which the cluster's rules give it.
+	Pool string
 }
 
 // PodIdentity is what the platform puts in a Deployment's pods.

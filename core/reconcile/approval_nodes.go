@@ -172,6 +172,34 @@ func CheckMovePool(n resource.Node, to resource.NodePool) error {
 	return nil
 }
 
+// CheckMoveVolumes refuses a named pool to a machine that holds files: only
+// that pool's work may start on its machines, so what has its files there
+// could never start again (spec 041 plan decision 13).
+func CheckMoveVolumes(ctx context.Context, n resource.Node, to resource.NodePool, volumes LocalVolumesFunc) error {
+	if resource.BuiltInPool(to.Metadata.ID) {
+		return nil
+	}
+	if volumes == nil {
+		return fmt.Errorf("%w: the cluster's volumes can't be read, so what %s holds is unknown", ErrPoolRefused, n.Metadata.Name)
+	}
+	bound, err := volumes(ctx, n.Metadata.ID)
+	if err != nil {
+		return fmt.Errorf("reading %s's local volumes: %w", n.Metadata.Name, err)
+	}
+	var held []string
+	for _, v := range bound {
+		if !v.Replicated {
+			held = append(held, v.ClaimNamespace+"/"+v.Claim)
+		}
+	}
+	if len(held) == 0 {
+		return nil
+	}
+	slices.Sort(held)
+	return fmt.Errorf("%w: %s holds files (%s), and only the %s pool's work may start on its machines: what uses them couldn't start again",
+		ErrPoolRefused, n.Metadata.Name, strings.Join(held, ", "), to.Metadata.Name)
+}
+
 // notApplicable is a target that can't take the verb: the approval
 // fails, and nothing is written.
 type notApplicable struct{ reason, msg string }
@@ -287,6 +315,9 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 		pool, err := PoolForNode(ctx, r.nodes.Pools, act.Pool)
 		if err == nil {
 			err = CheckMovePool(n, pool)
+		}
+		if err == nil {
+			err = CheckMoveVolumes(ctx, n, pool, r.nodes.LocalVolumes)
 		}
 		if errors.Is(err, ErrPoolRefused) {
 			return nil, "", notNow(ReasonRefused, "%s", err.Error())

@@ -18,7 +18,7 @@ import (
 func TestPlatformPackages(t *testing.T) {
 	got := costPlatformNamespaces()
 	want := []string{"cert-manager", "kgateway-system", "kube-system", "longhorn-system", "openchoreo-control-plane", "openchoreo-data-plane",
-		"openchoreo-observability-plane", "openchoreo-workflow-plane", "serendip-builds", "serendip-identity", "serendip-llm",
+		"openchoreo-observability-plane", "openchoreo-workflow-plane", "serendip-backups", "serendip-builds", "serendip-identity", "serendip-llm",
 		"serendip-secretfiles", "serendip-system", "workflows-serendip-builds"}
 	if !slices.Equal(got, want) {
 		t.Errorf("costPlatformNamespaces = %v\nwant %v", got, want)

@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/serendip-infra/serendip-infra/agent/bootstrap"
@@ -21,7 +22,14 @@ type joinParams struct {
 	// cni is the cluster's network plugin, from the settings parameter
 	// ("" when the primary reported none).
 	cni string
+	// pool is the worker's pool; dedicated: the machine joins closed to
+	// other work.
+	pool      string
+	dedicated bool
 }
+
+// poolRE is a pool's name, as it may go on K3s's command line.
+var poolRE = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$`)
 
 func readJoinParams(p map[string]string) (joinParams, error) {
 	var w joinParams
@@ -44,6 +52,10 @@ func readJoinParams(p map[string]string) (joinParams, error) {
 			return w, errors.New("the address parameter isn't an IP address")
 		}
 	}
+	if w.pool = p["pool"]; w.pool != "" && !poolRE.MatchString(w.pool) {
+		return w, errors.New("the pool parameter isn't a pool's name")
+	}
+	w.dedicated = w.pool != "" && p["dedicated"] == "true"
 	set, err := parseSettings(p["settings"])
 	if err != nil {
 		return w, err
@@ -51,6 +63,11 @@ func readJoinParams(p map[string]string) (joinParams, error) {
 	w.cni = set["cni"]
 	return w, nil
 }
+
+// poolKey is the label and the taint of a machine's pool, as the control
+// plane's placement writes them (providers/kubernetes LabelPool; a test
+// keeps the two the same).
+const poolKey = "serendip.dev/pool"
 
 // hostSettings applies the kernel settings the cluster's network plugin
 // needs before K3s starts, as bootstrap does on the first machine: with
@@ -73,6 +90,12 @@ func workerEnv(w joinParams, token string) []string {
 	exec := "agent"
 	if w.address != "" {
 		exec += " --node-ip=" + w.address
+	}
+	if w.pool != "" {
+		exec += " --node-label=" + poolKey + "=" + w.pool
+	}
+	if w.dedicated {
+		exec += " --node-taint=" + poolKey + "=" + w.pool + ":NoSchedule"
 	}
 	return []string{
 		"INSTALL_K3S_VERSION=" + w.version,

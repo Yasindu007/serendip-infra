@@ -387,9 +387,16 @@ func TestBindingConfig(t *testing.T) {
 		{"reserved without a version", map[string]any{secretEnvProperty: "x"}, "", nil},
 		{"reserved replaced", map[string]any{secretEnvProperty: "x", "replicas": 2}, "v1", map[string]any{secretEnvProperty: ref, "replicas": 2}},
 	} {
-		got := bindingConfig(tc.config, componentName(testCompID), tc.version, nil, nil)
+		got := bindingConfig(tc.config, componentName(testCompID), tc.version, nil, nil, "")
 		if !jsonEqual(mustJSON(got), mustJSON(tc.want)) || (got == nil) != (tc.want == nil) {
 			t.Errorf("%s: bindingConfig = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+	// The pool is Serendip's to set, never the caller's.
+	if got := bindingConfig(map[string]any{poolProperty: "theirs"}, componentName(testCompID), "", nil, nil, "gpu"); got[poolProperty] != "gpu" {
+		t.Errorf("a named pool: %v", got)
+	}
+	if got := bindingConfig(map[string]any{poolProperty: "theirs"}, componentName(testCompID), "", nil, nil, ""); got != nil {
+		t.Errorf("the apps pool: %v, want nothing", got)
 	}
 }

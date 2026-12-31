@@ -92,7 +92,7 @@ func TestValidateCondition(t *testing.T) {
 		{"trace errors window", traceErrs(1, 61), false, "1 to 60"},
 		{"error rate type without block", resource.AlertCondition{Type: resource.ConditionTypeRequestErrorRate, TraceErrors: &resource.TraceErrorsCondition{WindowMinutes: 1}}, false, "requestErrorRate is required"},
 		{"two new blocks", resource.AlertCondition{Type: resource.ConditionTypeTraceErrors, TraceErrors: &resource.TraceErrorsCondition{WindowMinutes: 1}, RequestLatency: &resource.RequestLatencyCondition{Percentile: 95, AboveMs: 1, WindowMinutes: 1}}, false, "exactly one"},
-		{"unknown type", resource.AlertCondition{Type: "slo", TraceErrors: &resource.TraceErrorsCondition{WindowMinutes: 1}}, false, "platformBackupHealth or certificateHealth"},
+		{"unknown type", resource.AlertCondition{Type: "slo", TraceErrors: &resource.TraceErrorsCondition{WindowMinutes: 1}}, false, "certificateHealth or placementHealth"},
 		{"platform backups", resource.AlertCondition{Type: resource.ConditionTypePlatformBackupHealth, PlatformBackupHealth: &resource.PlatformBackupHealthCondition{}}, false, ""},
 		{"platform backups without block", resource.AlertCondition{Type: resource.ConditionTypePlatformBackupHealth, BackupHealth: &resource.BackupHealthCondition{}}, false, "platformBackupHealth is required"},
 		{"certificates", resource.AlertCondition{Type: resource.ConditionTypeCertificateHealth, CertificateHealth: &resource.CertificateHealthCondition{}}, false, ""},

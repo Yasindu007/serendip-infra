@@ -88,6 +88,8 @@ type AlertStores struct {
 	// last saw them, for certificateHealth rules (spec 034). Nil refuses
 	// them.
 	Certificates func(context.Context) ([]resource.CertificateStatus, error)
+	// Pools are read by placementHealth rules (spec 041). Nil refuses them.
+	Pools store.Store[resource.NodePoolSpec, resource.NodePoolStatus]
 }
 
 // alertWriter serialises the evaluator's and delivery loop's writes to
@@ -434,6 +436,15 @@ func (e *AlertEvaluator) Tick(ctx context.Context) error {
 		}
 		if r.Spec.Condition.CertificateHealth != nil {
 			j, reason, msg := e.certificateJob(ctx, r)
+			if reason != "" {
+				e.setRule(ctx, r, true, "", resource.ConditionFalse, reason, msg, now)
+				continue
+			}
+			local = append(local, j)
+			continue
+		}
+		if r.Spec.Condition.PlacementHealth != nil {
+			j, reason, msg := e.placementJob(ctx, r, now)
 			if reason != "" {
 				e.setRule(ctx, r, true, "", resource.ConditionFalse, reason, msg, now)
 				continue
@@ -797,6 +808,24 @@ func (e *AlertEvaluator) certificateJob(ctx context.Context, r resource.AlertRul
 	return j, "", ""
 }
 
+// placementJob is a placementHealth rule's one job, its answer already in:
+// how much work runs without the pool or the priority it should have had
+// (PlacementAttention). reason is set when nothing can be watched.
+func (e *AlertEvaluator) placementJob(ctx context.Context, r resource.AlertRule, now time.Time) (j *evalJob, reason, msg string) {
+	if e.s.Pools == nil {
+		return nil, resource.ReasonConditionRefused, "this server has no node pools"
+	}
+	j = &evalJob{rule: r, fp: resource.AlertFingerprint(r.Metadata.ID, "", "")} // one per rule, naming nothing
+	pools, err := e.s.Pools.List(ctx, store.ListOptions{})
+	if err != nil {
+		j.err = err
+		return j, "", ""
+	}
+	n := float64(PlacementAttention(pools, now))
+	j.value = ConditionValue{Value: n, Current: n}
+	return j, "", ""
+}
+
 // CertificatesNeedingAttention names the certificates whose
 // RenewalFailed, Expiring or Expired condition is True.
 func CertificatesNeedingAttention(certs []resource.CertificateStatus) []string {
@@ -980,7 +1009,7 @@ func Threshold(c resource.AlertCondition) float64 {
 		return float64(c.TraceErrors.Above)
 	case c.NodeHealth != nil:
 		return float64(c.NodeHealth.ForMinutes)
-	case c.BackupHealth != nil, c.PlatformBackupHealth != nil, c.CertificateHealth != nil:
+	case c.BackupHealth != nil, c.PlatformBackupHealth != nil, c.CertificateHealth != nil, c.PlacementHealth != nil:
 		return 0
 	}
 	return math.Inf(1)
@@ -1493,6 +1522,12 @@ func conditionDetail(c resource.AlertCondition, event string, current, threshold
 			return "Healthy again after " + lastedWords(lasted)
 		}
 		return fmt.Sprintf("Unhealthy for %s min (alerts after %d min)", num(current), c.NodeHealth.ForMinutes)
+	}
+	if c.PlacementHealth != nil {
+		if event == resource.DeliveryEventResolved {
+			return "Work is in its pool again after " + lastedWords(lasted)
+		}
+		return fmt.Sprintf("Work that runs without the pool or the priority it should have, or rules that couldn't be put back: %s (GET /v1/nodepools says which)", num(current))
 	}
 	if c.CertificateHealth != nil {
 		if event == resource.DeliveryEventResolved {

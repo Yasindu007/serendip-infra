@@ -28,6 +28,9 @@ const (
 	// ReasonVolumesPending: the storage isn't made yet, or another
 	// Deployment still holds it; retried.
 	ReasonVolumesPending = "VolumesPending"
+	// ReasonVolumesElsewhere: the files are on a machine the app's node
+	// pool doesn't use.
+	ReasonVolumesElsewhere = "VolumesElsewhere"
 	// ReasonVolumesDetaching: a removed volume is still in a pod; retried.
 	ReasonVolumesDetaching = "Detaching"
 )
@@ -55,6 +58,8 @@ type volumesResult struct {
 	mounts    []PodVolume
 	detaching []resource.Volume
 	deploy    bool
+	// local are the machines whose own disks hold the mounted files.
+	local []string
 	// restored are attached Volumes whose app hasn't been seen serving with
 	// what was restored into them.
 	restored []resource.Volume
@@ -174,6 +179,9 @@ func (r *DeploymentReconciler) resolveVolumes(ctx context.Context, comp resource
 		}
 		if s := v.Status.Restore; s != nil && s.AppReadyAt == nil && (s.SwitchedAt != nil || (s.Phase.Done() && len(s.Replaced) > 0)) {
 			res.restored = append(res.restored, v)
+		}
+		if !v.Spec.Storage.Replicated() {
+			res.local = append(res.local, v.Status.Nodes...)
 		}
 		res.mounts = append(res.mounts, PodVolume{Name: w.Name, Claim: claimOf(v), MountPath: w.MountPath, OwnFilesystem: v.Spec.Storage.Replicated()})
 	}

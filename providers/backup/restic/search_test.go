@@ -163,7 +163,7 @@ func TestObserveSearch(t *testing.T) {
 		t.Fatalf("no Job: %+v %v", obs, err)
 	}
 	const jobPath = "/apis/batch/v1/namespaces/serendip-backups/jobs/search-s1"
-	meta := kubernetes.ObjectMeta{Name: "search-s1", Namespace: forgetNamespace, Labels: map[string]string{searchLabel: "s1"}}
+	meta := kubernetes.ObjectMeta{Name: "search-s1", Namespace: JobsNamespace, Labels: map[string]string{searchLabel: "s1"}}
 	f.objects[jobPath] = kubernetes.Object{Kind: "Job", Metadata: meta}
 	pod := func(state string) {
 		m := meta

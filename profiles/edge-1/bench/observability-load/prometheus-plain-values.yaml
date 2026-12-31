@@ -31,6 +31,11 @@ configmapReload:
   prometheus:
     image:
       tag: v0.94.2
+    # 10 MiB in use (2026-12-31).
+    resources:
+      requests:
+        cpu: 5m
+        memory: 16Mi
 
 alertmanager:
   enabled: false
@@ -42,6 +47,11 @@ prometheus-pushgateway:
 kube-state-metrics:
   enabled: true
   fullnameOverride: kube-state-metrics
+  # 18 MiB in use (2026-12-31).
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
   image:
     tag: v2.20.0
   collectors:

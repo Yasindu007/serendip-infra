@@ -44,6 +44,12 @@ Reading a pool is needed to ask for it, so a person with a role on one Project o
   A machine joining a named pool has its taint from its first moment. Each lending, taking back and repair of a policy has its entry in the audit log.
   Criteria 23 to 25: each row of decision 13's table with the placement policy working, failing and deleted; a platform service restarted on a machine full of borrowed apps.
 
+**Built, not finished** (2026-12-31). Plan decision 14 has what differs from the plan. Seen on a throwaway kind cluster of four machines (Kubernetes 1.36.4), with stand-in pods in the platform's, builds' and apps' namespaces:
+`TestPlacementLive` (each pool, borrowing, waiting, the policy or a class deleted, refusing, a service taking the place of borrowed apps), `TestPlacementReconcilerLive` (lending, taking back, repairs and moves, each with its audit entry; back to one machine),
+`TestRelayLive` (an image only the registry has, started on all four). A real K3s agent joined with the join's own flags had the pool's label and taint in its first record. Every chart's pods have requests (`SERENDIP_CHARTS_LIVE=1`).
+The contract review found eight bugs of medium weight or more (a moved lender evicted its apps forever, a failed clean-up wasn't tried again), all fixed.
+**Still to do before it's done:** the same with a real platform: ThunderID, OpenBao, OpenChoreo, an app that asks for a named pool through its own template, and a build. It needs `serendipd` started on the throwaway cluster, which waits for the user's yes.
+
 ### T005: Apps that move without an interruption
 - **Do:** decisions 4 and 5.
 - **Files:** `core/reconcile/poolreturn.go`, `providers/application/openchoreo/`.

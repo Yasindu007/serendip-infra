@@ -131,7 +131,7 @@ func (p *Provider) StartSearch(ctx context.Context, a reconcile.BackupAccess, id
 		}
 	}
 	name := searchName(id)
-	_, err := p.cluster.Get(ctx, jobsPath(forgetNamespace)+"/"+name)
+	_, err := p.cluster.Get(ctx, jobsPath(JobsNamespace)+"/"+name)
 	if err == nil {
 		return skipped, nil
 	}
@@ -194,19 +194,19 @@ func (p *Provider) ObserveSearch(ctx context.Context, id string) (reconcile.Sear
 		return reconcile.SearchObservation{}, reconcile.ErrBackupsUnsupported
 	}
 	label := labelled(searchLabel, id)
-	run, err := p.observe(ctx, forgetNamespace, searchName(id), label, searchOutcome)
+	run, err := p.observe(ctx, JobsNamespace, searchName(id), label, searchOutcome)
 	obs := reconcile.SearchObservation{BackupObservation: run}
 	if err != nil || !run.Done || run.Reason != "" {
 		return obs, err
 	}
-	pods, err := p.cluster.List(ctx, "/api/v1/namespaces/"+forgetNamespace+"/pods"+label)
+	pods, err := p.cluster.List(ctx, "/api/v1/namespaces/"+JobsNamespace+"/pods"+label)
 	if err != nil {
 		return obs, fmt.Errorf("restic: find the search's pod: %w", err)
 	}
 	if len(pods) == 0 {
 		return reconcile.SearchObservation{}, nil
 	}
-	body, err := p.cluster.Stream(ctx, "/api/v1/namespaces/"+forgetNamespace+"/pods/"+url.PathEscape(pods[0].Metadata.Name)+
+	body, err := p.cluster.Stream(ctx, "/api/v1/namespaces/"+JobsNamespace+"/pods/"+url.PathEscape(pods[0].Metadata.Name)+
 		"/log?container=search&limitBytes="+strconv.Itoa(maxFound+1))
 	if errors.Is(err, kubernetes.ErrNotFound) {
 		return reconcile.SearchObservation{}, nil

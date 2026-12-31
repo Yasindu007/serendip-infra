@@ -5,7 +5,13 @@ import (
 	"net/http"
 
 	"github.com/serendip-infra/serendip-infra/core/provider"
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
+	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store"
 )
+
+// PlacementCapability is the entry that says whether work is in its pool.
+const PlacementCapability = "placement"
 
 // ReadinessHandler serves GET /v1/readiness: each capability's live setup
 // state as the composition root reports it (core/provider.Readiness). Read
@@ -19,6 +25,9 @@ type ReadinessHandler struct {
 	// agentChannel, when set, adds the agent channel's entry (spec 034
 	// plan decision 9): whether it serves TLS, and why not.
 	agentChannel func(ctx context.Context) provider.Readiness
+	// pools, when set, adds the placement's entry once machines have
+	// different work (spec 041 plan decision 13).
+	pools store.Store[resource.NodePoolSpec, resource.NodePoolStatus]
 }
 
 // NewReadinessHandler returns a handler over registry. A nil registry
@@ -43,6 +52,16 @@ func (h *ReadinessHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.agentChannel != nil {
 		out[AgentChannelCapability] = h.agentChannel(r.Context())
+	}
+	if h.pools != nil {
+		pools, err := h.pools.List(r.Context(), store.ListOptions{})
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		if rd, ok := reconcile.PlacementReadiness(pools); ok {
+			out[PlacementCapability] = rd
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

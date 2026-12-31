@@ -759,12 +759,19 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 		ClusterAPIPort: clusterAPIPort,
 		LocalVolumes:   volumes,
 		Copies:         copies,
+		Pools:          nodes.Pools,
 	}
 	if channel != nil {
 		join.TokenHeld = channel.JoinTokenHeld
 	}
 	engine.Register(resource.KindNode, reconcile.NewNodeReconciler(nodes.Nodes, nodes.Operations, opsFor, compute, heartbeats).WithJoin(join),
 		lister(nodes.Nodes, resource.KindNode))
+	// Where work runs (spec 041): one pass over every pool.
+	placer, _ := compute.(reconcile.Placer) // nil without a cluster
+	engine.Register(resource.KindNodePool, reconcile.NewPlacementReconciler(nodes.Pools, nodes.Nodes, placer),
+		func(context.Context) ([]graph.ResourceRef, error) {
+			return []graph.ResourceRef{reconcile.PlacementRef}, nil
+		})
 	// The topology planner and the plan runner (spec 031 T020).
 	engine.Register(resource.KindTopologyPlan, reconcile.NewTopologyReconciler(reconcile.TopologyConfig{
 		Plans: nodes.Plans, Nodes: nodes.Nodes, Operations: nodes.Operations, OpsFor: opsFor,

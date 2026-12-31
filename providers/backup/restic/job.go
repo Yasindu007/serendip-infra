@@ -264,7 +264,7 @@ func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, about, node stri
 		}},
 	}
 	if node != "" {
-		pod["affinity"] = onNode(node)
+		pod["affinity"], pod["tolerations"] = onNode(node), anyPool()
 	}
 	return object{
 		// Never tried again by the cluster: Serendip decides that.
@@ -273,6 +273,12 @@ func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, about, node stri
 		"ttlSecondsAfterFinished": int64(keptFor / time.Second),
 		"template":                object{"metadata": object{"labels": labels}, "spec": pod},
 	}
+}
+
+// anyPool lets a job run on a named pool's machine: it goes where the files
+// are, and only for as long as it takes (spec 041).
+func anyPool() []object {
+	return []object{{"key": kubernetes.LabelPool, "operator": "Exists", "effect": "NoSchedule"}}
 }
 
 func onNode(node string) object {

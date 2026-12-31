@@ -105,6 +105,11 @@ func (a *approvalNodes) preview(ctx context.Context, act resource.ApprovalAction
 		if err := reconcile.CheckMovePool(n, pool); err != nil {
 			return nil, refuseVerb("%s", err.Error())
 		}
+		if err := reconcile.CheckMoveVolumes(ctx, n, pool, a.cluster.LocalVolumes); errors.Is(err, reconcile.ErrPoolRefused) {
+			return nil, refuseVerb("%s", err.Error())
+		} else if err != nil {
+			return nil, err
+		}
 		a.pods(ctx, n, out)
 		a.drainVolumes(ctx, n, out)
 		out.Consequence, err = a.moveConsequence(ctx, n, all, pool)

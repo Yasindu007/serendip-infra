@@ -219,6 +219,8 @@ func componentTypeSpec() map[string]any {
 				// And the app's volumes (volumes.go).
 				volumesProperty:     volumesPropertySchema(),
 				volumeGroupProperty: map[string]any{"type": "integer", "default": 0},
+				// And the named node pool it asks for (pool.go).
+				poolProperty: map[string]any{"type": "string", "default": ""},
 			},
 		}},
 		"resources": []any{
@@ -410,6 +412,9 @@ func deploymentTemplate() map[string]any {
 					"automountServiceAccountToken": idAutomount,
 					"securityContext":              podSecurity,
 					"volumes":                      podVolumes,
+					"nodeSelector":                 podNodeSelector,
+					"tolerations":                  podTolerations,
+					"affinity":                     podAffinity,
 					"containers": []any{map[string]any{
 						"name":            "main",
 						"image":           "${workload.container.image}",

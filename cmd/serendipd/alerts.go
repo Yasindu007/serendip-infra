@@ -74,6 +74,8 @@ func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider
 			s, err := sqlite.NewHTTPS(db).GetHTTPS(ctx)
 			return s.Status.Certificates, err
 		},
+		// Spec 041: placementHealth rules read the pools' status.
+		Pools: sqlite.NewStore[resource.NodePoolSpec, resource.NodePoolStatus](db, resource.KindNodePool),
 	}
 	instances := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
 	client := notify.NewClient(notify.Options{})

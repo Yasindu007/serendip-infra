@@ -942,6 +942,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	if opts.agentChannel != nil {
 		readiness.agentChannel = opts.agentChannel.Readiness
 	}
+	readiness.pools = sqlite.NewStore[resource.NodePoolSpec, resource.NodePoolStatus](db, resource.KindNodePool)
 	readiness.Register(apiMux)
 	signInSettings := &signInSettingsHandler{
 		settings: sqlite.NewStore[resource.SignInSettingsSpec, resource.SignInSettingsStatus](db, resource.KindSignInSettings).SetBus(bus),

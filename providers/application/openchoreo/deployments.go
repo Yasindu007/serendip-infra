@@ -387,6 +387,13 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	if obs, old := releaseTooOld(releaseObj, d, secretEnvVersion != "", extras.Identity != nil, extras.Volumes); old {
 		return obs, nil
 	}
+	if extras.Pool != "" && !releaseHasProperty(releaseObj, poolProperty) {
+		msg := typeNeedsUpdatePoolMessage
+		if d.Spec.Release != "" {
+			msg = releaseNeedsNewPoolMessage
+		}
+		return reconcile.DeploymentObservation{Reason: reconcile.ReasonNeedsNewRelease, Message: msg, ReleaseLacksOnlyIdentity: releaseTakesSecretEnv(releaseObj)}, nil
+	}
 	if len(extras.Volumes) > 0 {
 		// Before the binding: the platform can't switch a running workload
 		// itself (spec 032 plan decision 5).
@@ -402,7 +409,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		State:       "Active",
 	}
 	o := d.Spec.Overrides
-	spec.ComponentTypeEnvironmentConfigs = bindingConfig(o.Config, name, secretEnvVersion, extras.Identity, extras.Volumes)
+	spec.ComponentTypeEnvironmentConfigs = bindingConfig(o.Config, name, secretEnvVersion, extras.Identity, extras.Volumes, extras.Pool)
 	if len(o.Traits) > 0 {
 		spec.TraitEnvironmentConfigs = o.Traits
 	}
