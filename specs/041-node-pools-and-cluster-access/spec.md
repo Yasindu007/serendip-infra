@@ -71,8 +71,8 @@ with Azure RBAC for Kubernetes.
 10. **One command,** such as `serendip kubeconfig`, sets up `kubectl` on a person's own PC. Nobody logs in to a machine for it, and one
     sign-in shows the whole cluster. *Azure:* `az aks get-credentials`.
 11. **As themselves.** `kubectl` signs in through the same sign-in page. No shared administrator file leaves the server.
-12. **Rights follow Serendip's roles** at the whole platform: a Reader reads, without Secrets' values; an Owner may do what
-    a cluster administrator may, still held by the rules that keep the platform's objects Serendip's (ADR 0035). Nobody else gets in.
+12. **Rights follow Serendip's roles** at the whole platform: a Reader reads, without Secrets' values; an Owner may change
+    apps' objects and their own, nothing of the platform's and nothing that belongs to the whole cluster (ADR 0039, narrowed 2026-12-31). Nobody else gets in.
 13. **Blocking, signing out everywhere or taking the role away** ends it, within minutes that the spec's tests measure.
 14. **On a private network only.** The address used is one the PC already reaches, by LAN, VPN or Tailscale. Serendip opens nothing to
     the internet, and says when the address can't be reached. Tailscale is one way to do it, never a requirement.
@@ -131,7 +131,7 @@ The script and the scaling by use (`scripts/staging-idle.py`) learn these three 
 
 1. On staging, the seven machines end up as in the table, starting from one member and six workers, without reinstalling Serendip.
 2. After that, platform services run on machine 4 and apps on machine 5. Machines 1 to 3 run only the control plane, Serendip itself, the
-   gateway and what every machine needs.
+   gateway with its controller, and what every machine needs. After machine 4 was off, OpenChoreo's controllers may be on machine 1 until their next restart.
 3. With one control-plane machine other than the first off, `kubectl`, the console and the apps keep working.
 4. With machine 5 off, its apps start on machine 4 if borrowing is on. If it's off, or an app has a volume on machine 5, it's shown as waiting, with the reason.
 5. With machine 4 off, running apps still answer, and the console says what doesn't work.
@@ -153,6 +153,26 @@ The script and the scaling by use (`scripts/staging-idle.py`) learn these three 
     what a sudden loss costs is measured.
 21. An app's page says what happens if its machine fails, and while it's down says why and when it should be back.
 22. The user has walked through the Nodes page and `kubectl` on their own PC, and accepts them.
+
+Added by the user, 2026-12-31:
+
+23. With a platform machine full of borrowed apps, a platform service that restarts there starts, and a borrowed app makes room. One that started while the placement policy failed or was gone, without its priority, is reported. A borrowed app that uses all it may doesn't slow
+    sign-in or secrets measurably.
+24. An app never runs on a named pool's machine it didn't ask for, nor on a control-plane machine, with the placement policy working, failing and deleted. A named pool borrows only
+    after a person sets it, and nothing but the platform pool ever lends.
+25. With the placement policy failing or deleted, work outside its pool is reported within 10 minutes, and with borrowing off no app starts on a platform machine.
+26. A new version of a two-copy app ends with its copies on two machines: also when the first try never became ready, when one machine has no room, and when a third version comes
+    before the second is done. No request fails in any of them.
+27. No request reaches an app twice because of the gateway: with a copy killed before, during and after it answers, for `GET`, `POST`, `PUT` and `DELETE`, each request's number is seen at most once.
+28. Borrowing, going back, a drain and a machine that dies are repeated on staging with Cilium, and the gateway's times are set from those results. **Going back fails no request through the gateway,** whatever
+    a sudden loss costs.
+29. Every text about failure says which of the three it means: the Kubernetes control plane, an app, or the platform.
+30. The console, the CLI and the docs say that blocking a person ends their access through Serendip, and that a credential they made in the cluster stays until spec 039.
+
+**Limits, said in the docs and not part of criteria 19 and 28:** an app calling another directly keeps connections open past the gateway, and a few requests on them can fail when the called app is
+replaced (2 or 3 of 560 in T001); long-lived connections (WebSockets, streams) end once when their copy moves.
+
+**Accepted for this spec only:** Serendip, the gateway and borrowing depend on machine 1.
 
 ## Answered by the user, 2026-12-30
 

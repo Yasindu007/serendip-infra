@@ -15,34 +15,41 @@ Status: Approved by the user, 2026-12-30, with `plan.md`.
 - **Verify:** each has a result with numbers. No request fails while an app goes back. A decision that fails is changed and brought to the user before any building.
 
 **Done as** (2026-12-31): `testdata/t001-results.md`. Through the real gateway, no request failed while an app went back, three times. Decisions 3 and 6 are changed and 12 is new;
-they wait for the user, and nothing is built before that.
+the user approved them the same day, with ten requirements that are now in `plan.md` (13 to 16), `spec.md` (criteria 23 to 30) and the tasks below.
 
 ### T002: Two ADRs [P] [A]
 - **Do:** ADR 0038, placement by admission policy; ADR 0039, cluster access through Serendip.
 - **Files:** `docs/decisions/0038-*.md`, `0039-*.md`, `docs/build-vs-adopt.md`.
 - **Verify:** `contract-guardian` finds no conflict with the constitution.
 
+**Done as** (2026-12-31): both written, with the user's ten requirements. The third review passed; the first two found that `kubectl` could still have changed the platform's own objects (now refused), that only the
+platform pool should ever lend, and two gaps against constitution 5 that the user must accept before T010.
+
 ## Pools
 
 ### T003: The model and the API
-- **Do:** `NodePool`, a Node's pool, the migration, which pool Serendip recommends at a join and choosing another, changing it with an Approval that lists what moves, and a Component or an Environment asking for a named pool.
+- **Do:** `NodePool` with whether it borrows from the platform pool (off for a named pool until set; nothing else ever lends), a Node's pool, the migration, which pool Serendip recommends at a join and choosing another, changing it with an Approval that lists what moves, and a Component or an Environment asking for a named pool.
 - **Files:** `core/resource/`, `core/store/sqlite/`, `core/policy/`, `core/reconcile/approval_nodes.go`, `api/`.
-- **Verify:** table tests; an install from the last release comes up with its machines in the right pools; one machine alone has nothing to set.
+- **Verify:** table tests; an install from the last release comes up with its machines in the right pools; one machine alone has nothing to set; the control-plane and platform pools can't be set to borrow, nothing can be made a lender, and a new named pool doesn't borrow.
 
 ### T004: Placement
-- **Do:** decisions 1 to 3: labels, taints, the policy, borrowing or waiting, named pools, and what waits and why.
+- **Do:** decisions 1 to 3, 13 and 14: labels, taints, both policies, priorities and requests, borrowing or waiting, named pools, what waits and why, and what runs outside its pool.
 - **Files:** `core/reconcile/`, `providers/compute/kubernetes/`.
 - **Verify:** on kind with 4 nodes, platform pods, apps and builds land in their pools and none of them on a control-plane machine; an app that asks for a named pool runs only there; with the apps machine off they borrow or wait as set; with the policy removed, pods still start.
+  A machine joining a named pool has its taint from its first moment. Each lending, taking back and repair of a policy has its entry in the audit log.
+  Criteria 23 to 25: each row of decision 13's table with the placement policy working, failing and deleted; a platform service restarted on a machine full of borrowed apps.
 
 ### T005: Apps that move without an interruption
 - **Do:** decisions 4 and 5.
 - **Files:** `core/reconcile/poolreturn.go`, `providers/application/openchoreo/`.
-- **Verify:** criterion 19 at 20 requests a second, three times; a new copy that never becomes ready leaves the old one serving; a machine that flaps isn't used.
+- **Verify:** criterion 19 at 20 requests a second, three times, **zero failed through the gateway**, on kind and then on staging with Cilium; a new copy that never becomes ready leaves the old one serving; a machine that flaps isn't used.
 
 ### T006: Two copies, and saying what a failure does
 - **Do:** decisions 6, 7 and 12, in the API, Home's list and the alert.
 - **Files:** `core/resource/`, `core/topology/`, `providers/application/openchoreo/`, `core/notify/`.
 - **Verify:** table tests for the default and for the text; on kind, either machine is drained and no request to a two-copy app fails; a sudden loss is measured.
+  Criterion 26: a rolling deploy, one whose copies never become ready, one without room, and two overlapping. Criterion 27: an app that writes down each request's number, killed at each point, every method.
+  An app that answers 500 by itself isn't left out. The gateway's own configuration is read back: no other retry condition, from us or by default.
 
 ### T007: CLI and MCP [P]
 - **Do:** pools, copies and what a failure does, in the CLI and to assistants, who may read and propose.
@@ -64,9 +71,10 @@ they wait for the user, and nothing is built before that.
 ## Cluster access
 
 ### T010: The proxy
+- **Before it starts:** the user accepts the two gaps against constitution 5 that ADR 0039 names.
 - **Do:** decisions 10 and 11, with the entries in Activity.
 - **Files:** `api/cluster_access.go`, `core/reconcile/`, `providers/compute/kubernetes/`, `core/policy/`.
-- **Verify:** criteria 12 to 16, on kind; a test for each refusal, with scaling to zero tried by scale, patch, apply and edit; no write when the record can't be made; reading only while protection is on `report`; a blocked person's open watch ends in the time written down.
+- **Verify:** criteria 12 to 16 and 30, on kind; a test for each refusal, with scaling to zero tried by scale, patch, apply and edit, and writes to each kind without a namespace (a `NoExecute` taint too) and to the platform's namespaces; no write when the record can't be made; reading only while protection is on `report`; a blocked person's open watch ends in the time written down.
 
 ### T011: `serendip kubeconfig`
 - **Do:** the command and the credential helper, on Windows, macOS and Linux.
@@ -76,7 +84,7 @@ they wait for the user, and nothing is built before that.
 ## The console
 
 ### T012: The mockup
-- **Do:** a clickable mockup of the Nodes page, the pool of a machine, two copies, and the failure texts.
+- **Do:** a clickable mockup of the Nodes page, the pool of a machine, two copies, and the failure texts, with the three kinds of availability apart (decision 15).
 - **Files:** `mockup.html`.
 - **Verify:** the user accepts it. T013 waits for that.
 
@@ -90,13 +98,13 @@ they wait for the user, and nothing is built before that.
 ### T014: Cost and docs [A]
 - **Do:** idle memory and CPU of one machine before and after; the docs the spec names; the risks.
 - **Files:** `docs/`.
-- **Verify:** criterion 10 with numbers; the docs match the code.
+- **Verify:** criterion 10 with numbers; the docs match the code; criterion 29 by a search of every page, alert, CLI text and document for "HA" and "available".
 
 ### T015: Staging
 - **Do:** a fresh backup; the seven machines into their pools; three members; the services on machine 4; machines 2 and 3 tried at 4 GB; the script and the scaling by use with the new least of three machines.
 - **Files:** `scripts/staging.sh`, `scripts/staging-idle.py`, `docs/guides/staging.md`.
-- **Verify:** criteria 1 to 9, 19 and 20 on staging, and each state in the spec's table.
+- **Verify:** criteria 1 to 9, 19, 20, 23 to 28 on staging with Cilium, the gateway's times decided from them, and each state in the spec's table.
 
 ### T016: Acceptance
 - **Do:** all criteria in `verification.md`; the user's walk; one PR.
-- **Verify:** 22 of 22 pass, and the user accepts the pages.
+- **Verify:** 30 of 30 pass, and the user accepts the pages.

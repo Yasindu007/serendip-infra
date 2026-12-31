@@ -1,7 +1,7 @@
 # Plan: spec 041, Node pools and cluster access
 
-Status: Approved by the user, 2026-12-30. **Changed by T001 (2026-12-31), waiting for the user's yes:** decisions 3 and 6, and the new 12. The reasons and
-numbers are in `testdata/t001-results.md`.
+Status: Approved by the user, 2026-12-30. Decisions 3, 6 and 12 as T001 changed them approved 2026-12-31 (`testdata/t001-results.md`), with ten
+requirements of the user's: decisions 2, 3, 6, 9, 11 and 12 are extended for them, and 13 to 16 are new.
 
 ## Approach in one paragraph
 
@@ -14,19 +14,21 @@ address; Serendip checks the person on each request and passes it on under their
 1. **Three pools and named ones.** `NodePool` is a resource; the control-plane, platform and apps pools are built in. A Node names exactly
    one. On an update, existing workers become apps machines. One machine alone is in all three, and nothing is written for it.
 2. **Placement by a MutatingAdmissionPolicy** (stable in the Kubernetes we install, 1.36). ThunderID's chart has no setting for it, so chart
-   values alone can't do it. It sets a preference and tolerations by namespace, never on DaemonSets. If the policy fails, pods still start
-   (`failurePolicy: Ignore`). Not chosen: a scheduler of our own, or editing each release.
+   values alone can't do it. It sets the pool, a preference and the priority by namespace, never on DaemonSets. If the policy fails, pods still start
+   (`failurePolicy: Ignore`), and what must hold anyway doesn't rest on it (decision 13). Not chosen: a scheduler of our own, or editing each release.
    Control-plane machines get a `NoSchedule` taint once a cluster has machines in the other pools, so apps never land there; what must run there
-   tolerates it. A cluster of one machine gets no taint. The policy itself is one of the platform's protected objects.
+   tolerates it. A cluster of one machine gets no taint. Serendip puts the policy back when it's changed or gone; `kubectl` through Serendip refuses to touch it (decision 11).
 3. **Borrowing is a label on the lender** *(changed by T001)*. Each machine has a label for every pool it takes work from. A pod must match it, and prefers its own
    pool's machines. Serendip puts a borrowing pool's label on the platform machines only while that pool has no machine on, and takes it away before apps go
    back. Not a preference alone, as first planned: borrowed apps then also went to machines of a named pool. Pods with a volume are bound to its machine by the volume.
+   **Only the platform pool ever lends.** `borrows` is a yes or no on a pool for apps: on for the built-in one, off for a named pool until a person turns it on. So no setting can make
+   the control-plane pool or a named pool a lender.
 4. **Going back overlaps.** A reconciler sees a pool's machine well for 10 minutes and restarts its borrowed apps, one at a time, with one
    copy more and none fewer. If the new copy isn't ready in time, the old one stays and the app says so. A machine that failed
    three times in an hour waits until it has been well for an hour.
 5. **Ready means the port answers.** Serendip adds a readiness check to each app's port, and a short wait before a copy stops, so requests
    end first. An app can name a health path. An app already running gets both at its next deploy, never by a restart of ours.
-6. **Two copies.** `replicas` exists on a Deployment; what's new is the default (2 for a production app made while two apps machines are
+6. **Two copies.** Kubernetes' own spreading does it (`topologySpreadConstraints`, never a hard rule, so a full or missing machine doesn't stop a copy). `replicas` exists on a Deployment; what's new is the default (2 for a production app made while two apps machines are
    ready, without a volume) and spreading over machines, counting only copies of the same version *(added by T001)*. Apps that exist keep theirs; the console suggests it. The form says that an app keeping
    sign-ins in memory or running timed jobs should stay at one.
 7. **What a failure does is said** on the app's page, when making a production app, on Home and in the alert. One function in `core`
@@ -37,6 +39,7 @@ address; Serendip checks the person on each request and passes it on under their
 9. **Moving platform services** to the platform pool: a platform backup, then one at a time stop, copy the volume, start, check. The old
    volume is kept until the user confirms. Serendip and the gateway stay on machine 1. A person asks for it on the platform pool; it's a plan
    like the promotion, with one Approval that lists every service and its interruption. Deleting the old volumes is a second Approval.
+   Each platform service has requests for memory and processor from what was measured, so it's promised its share before any app borrows (decision 14).
 10. **`kubectl` through Serendip.** `serendip kubeconfig` writes a context whose address is Serendip's and whose credential is
     `serendip` itself. Serendip checks the token, the block list and the role on each request, then forwards with impersonation. Chosen over OIDC at the
     API server, which would skip Approvals, Activity and a prompt block. It costs this: no Serendip, no such `kubectl`. This is an API handler
@@ -44,14 +47,44 @@ address; Serendip checks the person on each request and passes it on under their
     record in Activity is written first; no record, no write. Open watches and shells are checked again every 30 s, and end when the person is
     blocked or loses the role.
 11. **Rights.** Reader at `/`: read, without Secrets. Owner at `/`: create and change, still under ADR 0035's protection, which must be on
-    `enforce`: an updated install still on `report` gets reading only, and is told why. Refused for everyone, because the constitution asks for an
+    `enforce`: an updated install still on `report` gets reading only, and is told why. Also refused for everyone: any write to what Serendip itself keeps in the cluster, which ADR 0035's rules don't cover: everything that belongs to no namespace
+    (Nodes, so no draining by a taint; priority classes, admission policies and webhooks, cluster roles, definitions, storage classes, volumes), except making a namespace; and everything in the platform's own namespaces. So a person changes apps' objects and their own, nothing of the platform's. Refused, because the constitution asks for an
     Approval even from people: deleting anything but a pod that its controller replaces, scaling to zero by any verb, evicting, draining, and
     impersonation. The refusal names where to do it in Serendip. Restarting a
     Deployment, scaling to one or more, editing, applying, logs and rolling back all work (the user asked, 2026-12-30). A shell or a port-forward needs a password from the last 5 minutes. Assistants
     and Workload Identities: nothing.
 12. **The gateway goes around a machine that died** *(new, from T001)*. It gives up connecting after 1 s, tries another copy only when no connection was made, and leaves
     out a copy that failed twice for 30 s. Without it, half of a two-copy app's requests fail for about 50 s; with it, 6 and 25 requests in all.
-    The gateway's and OpenChoreo's controllers run in the platform pool or on machine 1, never on an apps machine.
+    **Never sent twice:** the only condition is Envoy's `connect-failure`, whatever the method, `GET` included. Not `5xx`, `reset`, `gateway-error` or a timeout for each try: after a
+    connection, nobody can know what the app did. **Leaving out must not punish an app's own errors:** the gateway's setting counts 5xx answers too, so it's used only for
+    apps with two or more copies, and T006 finds the number an app that answers 500 by itself doesn't reach, or drops this half and keeps the other.
+    The values are from a cluster without Cilium: they're a start, and staging decides them (T005, T006, T015).
+    The gateway's and OpenChoreo's controllers never run on an apps machine. The gateway's is on the primary, beside the gateway: they stop together. OpenChoreo's may run in the platform pool or on the primary,
+    and prefers the pool, so either machine can be off.
+13. **What fails open, and what doesn't** *(the user, 2026-12-31)*. A failed policy may cost a preference, never an isolation, and it's never silent:
+
+    | What must hold | What holds it | If the placement policy fails or is gone |
+    |---|---|---|
+    | Nothing but the control plane's own on its machines | A `NoSchedule` taint | Holds |
+    | A named pool's machines run only its work | A `NoSchedule` taint with the pool's name | Holds: a pod without the pool's toleration can't land there |
+    | An app that asks for a named pool runs only there | The selector and the toleration are in the app's own template, not added on the way | Holds |
+    | Apps stay off the platform machines while borrowing is off | A second, validating policy that **refuses** an app's pod without its pool (`failurePolicy: Fail`), only while `borrows` is off | Holds: the app waits, and its page says why |
+    | Apps go to the apps pool while borrowing is on | The placement policy (`Ignore`) | May start on a platform machine: reported |
+    | A platform service outranks borrowed apps (decision 14) | The priority class, from the policy; in the service's own template where Serendip writes it | A pod started meanwhile may lack it: reported, and corrected at its next start |
+    | The gateway's and OpenChoreo's controllers aren't on an apps machine (decision 12) | A required rule in their own templates (the primary; the platform pool or the primary), there only once machines have pools | Holds |
+    | A new machine takes no work before it's in its pool | It joins with its taint, given to K3s at the join, and an apps machine without one | Holds |
+
+    Both policies are read back on each pass, so one that's missing or changed is put back within a minute. They aren't protected by ADR 0035: Kubernetes doesn't check changes to policies with policies. Whoever has the
+    machine's own administrator file can change them, and until the next pass the change holds. A pod outside its pool, or without its priority, is found on the same pass and shown on
+    the Nodes page and in readiness, with an alert when it lasts 10 minutes. The validating policy never covers platform services: a mistake in it can't stop sign-in or secrets.
+14. **Borrowed apps can't starve the platform** *(the user, 2026-12-31)*. Two Kubernetes priority classes: `serendip-platform` for the platform's services, below Kubernetes' own
+    system classes, and `serendip-apps`, which never pushes anything out. A platform service that doesn't fit takes the place of borrowed apps, never the other way. Every app has
+    requests and limits already (OpenChoreo's type), so one can't take the machine's memory. A platform pod without requests fails a test.
+15. **Three things called availability are kept apart** *(the user, 2026-12-31)*: **Kubernetes control plane** (members, how many may fail), **apps** (each app: copies and machines) and
+    **platform** (sign-in, secrets, Serendip, the gateway: one copy each in this spec). They're the layers `GET /v1/availability` has since spec 031. No page, alert or document says "high availability" or
+    "HA" without saying which. Three control-plane members never make the other two look better.
+16. **Machine 1 is a limit accepted for this spec, not a design to keep** *(the user, 2026-12-31)*: Serendip, the gateway and so borrowing need it. Nothing built here may assume it for good: which
+    machine has them is read from the Node's `primary` mark, never from a name or a number.
 
 ## Interfaces and types
 
@@ -72,7 +105,8 @@ address; Serendip checks the person on each request and passes it on under their
 - **OpenChoreo owns the Deployments.** Readiness, spreading and restarts must go through what it renders, or it puts them back. T001 tries this first.
   Seen on staging, 2026-12-30: a restart by `kubectl` isn't refused or undone, and one request in 40 failed (503) while it ran, with no readiness check.
 - **Two members for some minutes** during promotion: losing either then stops Kubernetes. Said before the Approval.
-- **An Owner can make a Kubernetes credential** that outlives their role. In the risk register, and seen in Activity.
+- **An Owner can make a Kubernetes credential** that outlives their role (a service account's token, a role binding). RP-387, and S14 for spec 039. Until then, blocking somebody ends
+  their access *through Serendip*, and every text says it that way, never "access to the cluster is revoked".
 - **Long watches** through Serendip cost memory for each open `kubectl`. Measured in T001: 280 KiB each. At most 50 open streams, 10 a person.
 - **One processor and 4 GB** on staging's machines 6 and 7: fine for test apps.
 

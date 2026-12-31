@@ -423,6 +423,9 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-384 | Two apps' names can join up to the same address | Correctness, security (low) | Accepted | Spec 040 T019 review, 2026-12-30 |
 | RP-385 | The sign-in service still tells an unknown person from a wrong password, to a program | Security (low) | Accepted | Spec 040 T019, 2026-12-30 |
 | RP-386 | A custom role with a wildcard gains the rights over people and groups when Serendip is updated | Security (low) | Accepted | Spec 040 security review, 2026-12-30 |
+| RP-387 | A Kubernetes credential an Owner makes outlives their role: blocking them ends access through Serendip only | Security | Open, for spec 039 (S14) | Spec 041 ADR 0039, 2026-12-31 |
+| RP-388 | Borrowing, Serendip and the gateway need machine 1 | Availability | Accepted for spec 041 only | Spec 041 plan decision 16, 2026-12-31 |
+| RP-389 | A few requests between apps fail when the called one is replaced | Availability (low) | Accepted | Spec 041 T001, 2026-12-31 |
 
 ---
 
@@ -8949,3 +8952,25 @@ The text below is the T013 record.
 - **Why accepted:** an Owner wrote the wildcard, and Azure's custom roles work the same way. Owners, and whoever manages access or people, stay out of reach of such a role, and nobody gives more than they may (RP-378 has what remains).
 - **How to see it:** the guide `docs/guides/people-and-groups.md` says what to add to such a role.
 - **Revisit when:** new actions of this weight come: an update could list the custom roles that gain them.
+
+## RP-387 — A Kubernetes credential an Owner makes outlives their role
+
+- **Kind:** security. **Status:** Open, 2026-12-31 (spec 041, ADR 0039). To be closed in spec 039: S14 in `docs/hardening-backlog.md`.
+- **What:** spec 041 lets an Owner change things with `kubectl` through Serendip. With that they can make a service account's token, a certificate or a role binding, which the API server takes without asking Serendip. Blocking the person, signing them out everywhere or taking the role away ends their access **through Serendip**, within 30 seconds. It doesn't end that credential. Such a credential, or a workload made to hold one, can also delete at the API server without an Approval (constitution 5).
+- **What limits it:** only an Owner at `/` can do it, each change is in Activity with their name, and the API server is on the private network only.
+- **Until it's closed:** no page, command, alert or document may say that blocking somebody ends their access to the cluster. After blocking an Owner, look in Activity for the tokens, certificates and role bindings they made, and delete those.
+- **Revisit when:** spec 039 starts.
+
+## RP-388 — Borrowing, Serendip and the gateway need machine 1
+
+- **Kind:** availability. **Status:** Accepted for spec 041 only, 2026-12-31 (plan decision 16). Not a design to keep.
+- **What:** Serendip runs on the primary, and the domain's names point there (RP-171, RP-309). Lending is a label Serendip sets. So with machine 1 off, no app answers by name and nothing new is lent; with machine 1 and the apps machine off together, apps wait until one is back.
+- **Why accepted:** a second Serendip and an address that moves are a spec of their own. Kubernetes and what already runs go on without machine 1 when there are three control-plane members.
+- **Revisit when:** the spec for platform services that run twice is written.
+
+## RP-389 — A few requests between apps fail when the called one is replaced
+
+- **Kind:** availability (low). **Status:** Accepted, 2026-12-31 (spec 041 T001).
+- **What:** an app that calls another directly keeps connections open. When the called app is replaced (a deploy, going back after borrowing, a drain), a request on such a connection can fail: 2 of 561 with one copy, 3 of 560 with two. Through the gateway none did. Long-lived connections, such as WebSockets, end once.
+- **Why accepted:** only the called app can finish what it has when it's told to stop, or the caller try again. Sending every call through the gateway would slow all of them.
+- **Revisit when:** a service mesh or the network's own proxy is considered for another reason.
