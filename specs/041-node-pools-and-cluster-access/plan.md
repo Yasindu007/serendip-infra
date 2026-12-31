@@ -1,6 +1,7 @@
 # Plan: spec 041, Node pools and cluster access
 
-Status: Approved by the user, 2026-12-30.
+Status: Approved by the user, 2026-12-30. **Changed by T001 (2026-12-31), waiting for the user's yes:** decisions 3 and 6, and the new 12. The reasons and
+numbers are in `testdata/t001-results.md`.
 
 ## Approach in one paragraph
 
@@ -17,15 +18,16 @@ address; Serendip checks the person on each request and passes it on under their
    (`failurePolicy: Ignore`). Not chosen: a scheduler of our own, or editing each release.
    Control-plane machines get a `NoSchedule` taint once a cluster has machines in the other pools, so apps never land there; what must run there
    tolerates it. A cluster of one machine gets no taint. The policy itself is one of the platform's protected objects.
-3. **Borrowing is a preference, waiting is a requirement.** A pool that may borrow gives its pods a preference for its machines; one that
-   may not gives a requirement. Pods with a volume are bound to its machine by the volume.
+3. **Borrowing is a label on the lender** *(changed by T001)*. Each machine has a label for every pool it takes work from. A pod must match it, and prefers its own
+   pool's machines. Serendip puts a borrowing pool's label on the platform machines only while that pool has no machine on, and takes it away before apps go
+   back. Not a preference alone, as first planned: borrowed apps then also went to machines of a named pool. Pods with a volume are bound to its machine by the volume.
 4. **Going back overlaps.** A reconciler sees a pool's machine well for 10 minutes and restarts its borrowed apps, one at a time, with one
    copy more and none fewer. If the new copy isn't ready in time, the old one stays and the app says so. A machine that failed
    three times in an hour waits until it has been well for an hour.
 5. **Ready means the port answers.** Serendip adds a readiness check to each app's port, and a short wait before a copy stops, so requests
    end first. An app can name a health path. An app already running gets both at its next deploy, never by a restart of ours.
 6. **Two copies.** `replicas` exists on a Deployment; what's new is the default (2 for a production app made while two apps machines are
-   ready, without a volume) and spreading over machines. Apps that exist keep theirs; the console suggests it. The form says that an app keeping
+   ready, without a volume) and spreading over machines, counting only copies of the same version *(added by T001)*. Apps that exist keep theirs; the console suggests it. The form says that an app keeping
    sign-ins in memory or running timed jobs should stay at one.
 7. **What a failure does is said** on the app's page, when making a production app, on Home and in the alert. One function in `core`
    works it out, so the console, the CLI and assistants say the same.
@@ -47,6 +49,9 @@ address; Serendip checks the person on each request and passes it on under their
     impersonation. The refusal names where to do it in Serendip. Restarting a
     Deployment, scaling to one or more, editing, applying, logs and rolling back all work (the user asked, 2026-12-30). A shell or a port-forward needs a password from the last 5 minutes. Assistants
     and Workload Identities: nothing.
+12. **The gateway goes around a machine that died** *(new, from T001)*. It gives up connecting after 1 s, tries another copy only when no connection was made, and leaves
+    out a copy that failed twice for 30 s. Without it, half of a two-copy app's requests fail for about 50 s; with it, 6 and 25 requests in all.
+    The gateway's and OpenChoreo's controllers run in the platform pool or on machine 1, never on an apps machine.
 
 ## Interfaces and types
 
@@ -61,12 +66,14 @@ address; Serendip checks the person on each request and passes it on under their
 
 ## Risks
 
-- **The preference is only that:** the scheduler may still place a pod elsewhere on a full machine. The Nodes page shows it.
+- **While machines are lent, the preference is only that:** an app may stay on the lender until it goes back. The Nodes page shows it.
+- **Lending needs Serendip running,** as it sets the label. With machine 1 and the apps machine off together, apps wait.
+- **App to app:** a few requests on connections kept open can fail when the called app is replaced, unless it finishes them when told to stop. The docs say so.
 - **OpenChoreo owns the Deployments.** Readiness, spreading and restarts must go through what it renders, or it puts them back. T001 tries this first.
   Seen on staging, 2026-12-30: a restart by `kubectl` isn't refused or undone, and one request in 40 failed (503) while it ran, with no readiness check.
 - **Two members for some minutes** during promotion: losing either then stops Kubernetes. Said before the Approval.
 - **An Owner can make a Kubernetes credential** that outlives their role. In the risk register, and seen in Activity.
-- **Long watches** through Serendip cost memory for each open `kubectl`. Measured in T001 and limited.
+- **Long watches** through Serendip cost memory for each open `kubectl`. Measured in T001: 280 KiB each. At most 50 open streams, 10 a person.
 - **One processor and 4 GB** on staging's machines 6 and 7: fine for test apps.
 
 ## Not done here

@@ -1,0 +1,43 @@
+# Trial T001: placement by an admission policy (plan decisions 2 and 3).
+# A namespace says its pool; a pod's label may name another. A machine has the label trial/pool (its own) and
+# trial/serves-<pool> for each pool it takes work from: borrowing is a label on the lender, not a rule in the pod.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata: {name: serendip-placement}
+spec:
+  failurePolicy: Ignore
+  reinvocationPolicy: IfNeeded
+  matchConstraints:
+    namespaceSelector: {matchExpressions: [{key: trial/pool, operator: Exists}]}
+    resourceRules: [{apiGroups: [""], apiVersions: [v1], operations: [CREATE], resources: [pods]}]
+  matchConditions:
+  - name: not-a-daemonset
+    expression: "!has(object.metadata.ownerReferences) || !object.metadata.ownerReferences.exists(o, o.kind == 'DaemonSet')"
+  - name: not-placed-yet
+    expression: "!has(object.metadata.annotations) || !('trial/placed' in object.metadata.annotations)"
+  variables:
+  - {name: pool, expression: "has(object.metadata.labels) && 'trial/pool' in object.metadata.labels ? object.metadata.labels['trial/pool'] : namespaceObject.metadata.labels['trial/pool']"}
+  - {name: aff, expression: "has(object.spec.affinity)"}
+  - {name: naff, expression: "variables.aff && has(object.spec.affinity.nodeAffinity)"}
+  - {name: pref, expression: "variables.naff && has(object.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)"}
+  mutations:
+  - patchType: JSONPatch
+    jsonPatch:
+      expression: |
+        (has(object.metadata.annotations) ? [] : [JSONPatch{op: "add", path: "/metadata/annotations", value: {}}]) +
+        [JSONPatch{op: "add", path: "/metadata/annotations/" + jsonpatch.escapeKey("trial/placed"), value: variables.pool}] +
+        (has(object.spec.nodeSelector) ? [] : [JSONPatch{op: "add", path: "/spec/nodeSelector", value: {}}]) +
+        [JSONPatch{op: "add", path: "/spec/nodeSelector/" + jsonpatch.escapeKey("trial/serves-" + variables.pool), value: "yes"}] +
+        (variables.aff ? [] : [JSONPatch{op: "add", path: "/spec/affinity", value: Object.spec.affinity{}}]) +
+        (variables.naff ? [] : [JSONPatch{op: "add", path: "/spec/affinity/nodeAffinity", value: Object.spec.affinity.nodeAffinity{}}]) +
+        (variables.pref ? [] : [JSONPatch{op: "add", path: "/spec/affinity/nodeAffinity/preferredDuringSchedulingIgnoredDuringExecution", value: []}]) +
+        [JSONPatch{op: "add", path: "/spec/affinity/nodeAffinity/preferredDuringSchedulingIgnoredDuringExecution/-",
+          value: Object.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution{weight: 100,
+            preference: Object.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution.preference{
+              matchExpressions: [Object.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution.preference.matchExpressions{
+                key: "trial/pool", operator: "In", values: [variables.pool]}]}}}]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata: {name: serendip-placement}
+spec: {policyName: serendip-placement}

@@ -23,7 +23,8 @@ issues closed). 39 of 39 criteria PASS, the ten journeys accepted by the user. D
 and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027. Cleaned up: its copies in `~/.serendip-t018` are deleted.
 - **Spec 040, People and sign-in, merged** (PR #741, `59f09580`, 2026-12-30, by `serendipinfra` with a merge commit; epic #704 and its 19 tasks closed): 22 of 22 criteria PASS, the pages accepted, the security review with nothing to fix (`verification.md`). ADR 0037; RP-368 to RP-386;
   migrations 0028 to 0031.
-- **NEXT:** spec 041's T001, the trials, on branch `spec-041` (made from `main` after the merge, nothing done yet); beside it spec 042's `plan.md` and `tasks.md`, for the user's approval. Then platform updates (no spec yet, before GA), the code clean-up,
+- **NEXT:** the user's yes on what spec 041's T001 changed in its `plan.md` (decisions 3 and 6, new 12), then T002 and T003, on branch `spec-041`. T001 is done
+  (`specs/041-node-pools-and-cluster-access/testdata/t001-results.md`). Order: 041, then 042 (its plan is drafted on branch `spec-042`, not approved yet), then 039. Then platform updates (no spec yet, before GA), the code clean-up,
   and spec 039. The order of the last ones is a suggestion the user has seen.
 - **Small, not started:** the GitHub job "Label external contributions" fails to start on every pull request, since spec 035 at least.
 - **Staging** (2026-12-30): `https://stage.serendipinfra.com`, guide in `docs/guides/staging.md`; local files (SSH config, `admin`'s password) in `D:\t040\stage`. **Delete it by 2027-03-05**

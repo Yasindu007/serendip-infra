@@ -1,0 +1,15 @@
+# Trial T001: what the gateway can do about a machine that dies. SERVICE, NAMESPACE and GATEWAY are filled in by the caller.
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: BackendConfigPolicy
+metadata: {name: trial-loss, namespace: NAMESPACE}
+spec:
+  targetRefs: [{group: "", kind: Service, name: SERVICE}]
+  connectTimeout: 1s
+  outlierDetection: {consecutive5xx: 2, interval: 2s, baseEjectionTime: 30s, maxEjectionPercent: 50}
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: TrafficPolicy
+metadata: {name: trial-loss, namespace: kgateway-system}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: GATEWAY}]
+  retry: {attempts: 2, retryOn: [connect-failure]}

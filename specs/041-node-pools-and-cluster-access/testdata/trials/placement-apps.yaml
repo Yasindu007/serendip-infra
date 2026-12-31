@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: t-apps, labels: {trial/pool: apps}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: t-wait, labels: {trial/pool: apps}}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: t-platform, labels: {trial/pool: platform}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: many, namespace: t-apps}
+spec:
+  replicas: 6
+  selector: {matchLabels: {a: many}}
+  template:
+    metadata: {labels: {a: many}}
+    spec: {terminationGracePeriodSeconds: 1, containers: [{name: c, image: nginxinc/nginx-unprivileged:1.29-alpine, imagePullPolicy: Never}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: named, namespace: t-apps}
+spec:
+  replicas: 3
+  selector: {matchLabels: {a: named}}
+  template:
+    metadata: {labels: {a: named, trial/pool: special}}
+    spec: {terminationGracePeriodSeconds: 1, containers: [{name: c, image: nginxinc/nginx-unprivileged:1.29-alpine, imagePullPolicy: Never}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: waits, namespace: t-wait}
+spec:
+  replicas: 2
+  selector: {matchLabels: {a: waits}}
+  template:
+    metadata: {labels: {a: waits}}
+    spec: {terminationGracePeriodSeconds: 1, containers: [{name: c, image: nginxinc/nginx-unprivileged:1.29-alpine, imagePullPolicy: Never}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: service, namespace: t-platform}
+spec:
+  replicas: 3
+  selector: {matchLabels: {a: service}}
+  template:
+    metadata: {labels: {a: service}}
+    spec: {terminationGracePeriodSeconds: 1, containers: [{name: c, image: nginxinc/nginx-unprivileged:1.29-alpine, imagePullPolicy: Never}]}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: everywhere, namespace: t-platform}
+spec:
+  selector: {matchLabels: {a: everywhere}}
+  template:
+    metadata: {labels: {a: everywhere}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      tolerations: [{operator: Exists}]
+      containers: [{name: c, image: nginxinc/nginx-unprivileged:1.29-alpine, imagePullPolicy: IfNotPresent}]

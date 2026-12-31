@@ -14,6 +14,9 @@ Status: Approved by the user, 2026-12-30, with `plan.md`.
 - **Files:** `testdata/trials/`, `testdata/t001-results.md`.
 - **Verify:** each has a result with numbers. No request fails while an app goes back. A decision that fails is changed and brought to the user before any building.
 
+**Done as** (2026-12-31): `testdata/t001-results.md`. Through the real gateway, no request failed while an app went back, three times. Decisions 3 and 6 are changed and 12 is new;
+they wait for the user, and nothing is built before that.
+
 ### T002: Two ADRs [P] [A]
 - **Do:** ADR 0038, placement by admission policy; ADR 0039, cluster access through Serendip.
 - **Files:** `docs/decisions/0038-*.md`, `0039-*.md`, `docs/build-vs-adopt.md`.
@@ -37,7 +40,7 @@ Status: Approved by the user, 2026-12-30, with `plan.md`.
 - **Verify:** criterion 19 at 20 requests a second, three times; a new copy that never becomes ready leaves the old one serving; a machine that flaps isn't used.
 
 ### T006: Two copies, and saying what a failure does
-- **Do:** decisions 6 and 7, in the API, Home's list and the alert.
+- **Do:** decisions 6, 7 and 12, in the API, Home's list and the alert.
 - **Files:** `core/resource/`, `core/topology/`, `providers/application/openchoreo/`, `core/notify/`.
 - **Verify:** table tests for the default and for the text; on kind, either machine is drained and no request to a two-copy app fails; a sudden loss is measured.
 
