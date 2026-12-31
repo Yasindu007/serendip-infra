@@ -1,0 +1,18 @@
+== return 1
+back after 32 s: steady-3bce-check-8780-8bbe81fb-547797b986-tgr9v 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 298 ms;  1001
+== return 2
+back after 40 s: steady-3bce-check-8780-8bbe81fb-687fd8c8bf-llzks 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 257 ms;  1000
+== return 3
+back after 33 s: steady-3bce-check-8780-8bbe81fb-5576b475c9-wfgh4 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 253 ms;  1001
+== return 4
+back after 32 s: steady-3bce-check-8780-8bbe81fb-5855f967f8-5nrvx 1/1 Running stage-3;
+1001 requests, 1 failed (new connection 1, kept 0), slowest 5000 ms;  1000
+  began 10:45:36.4; failures, seconds after the start: first 43.5 Timeout exceeded while awaiting headers), last 43.5 Timeout exceeded while awaiting headers)
+  43.5 Timeout exceeded while awaiting headers)
+== return 5
+back after 33 s: steady-3bce-check-8780-8bbe81fb-f84cfd5d7-9k87j 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 260 ms;  1000
+ALL-DONE

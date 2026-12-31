@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,8 +41,15 @@ func call(url, long string) {
 	if err != nil {
 		panic(err)
 	}
-	fresh := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
-	kept := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{MaxIdleConnsPerHost: 20}}
+	// DIAL sends every connection to one address, whatever the name says: to try each step of the way in.
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, network, cmp.Or(os.Getenv("DIAL"), addr))
+	}
+	fresh := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DialContext: dial, DisableKeepAlives: true}}
+	kept := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DialContext: dial, MaxIdleConnsPerHost: 20}}
+	if os.Getenv("DIAL") != "" {
+		kept = fresh
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	by, fails := map[string]int{}, map[string]int{}
@@ -47,6 +57,7 @@ func call(url, long string) {
 	began, when := time.Now(), []string{}
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
+	ctx0 := context.Background()
 	t := time.NewTicker(50 * time.Millisecond)
 	for ctx.Err() == nil {
 		<-t.C
@@ -60,7 +71,25 @@ func call(url, long string) {
 			defer wg.Done()
 			at := time.Now()
 			// POST: Go quietly tries a failed GET again on a kept connection, and a browser's form wouldn't.
-			r, err := c.Post(url, "text/plain", nil)
+			got, far := http.NewRequest("POST", url, nil)
+			if far != nil {
+				panic(far)
+			}
+			// How far it got, to tell a gateway that isn't reached from an app that doesn't answer.
+			var stage atomic.Value
+			stage.Store("not connected")
+			note := func(s string) { stage.Store(s) }
+			got = got.WithContext(httptrace.WithClientTrace(ctx0, &httptrace.ClientTrace{
+				ConnectDone: func(_, _ string, err error) {
+					if err == nil {
+						note("connected, no TLS")
+					}
+				},
+				GotConn:              func(httptrace.GotConnInfo) { note("connected, not sent") },
+				WroteRequest:         func(httptrace.WroteRequestInfo) { note("sent, no answer") },
+				GotFirstResponseByte: func() { note("answer began") },
+			}))
+			r, err := c.Do(got)
 			var body []byte
 			if err == nil {
 				body, err = io.ReadAll(r.Body)
@@ -74,7 +103,7 @@ func call(url, long string) {
 			slowest = max(slowest, time.Since(at))
 			if err != nil {
 				fails[name]++
-				when = append(when, fmt.Sprintf("%.1f %s", at.Sub(began).Seconds(), short(err)))
+				when = append(when, fmt.Sprintf("%.1f %s, %s: %s", at.Sub(began).Seconds(), name, stage.Load(), short(err)))
 				return
 			}
 			by[string(body)]++
@@ -88,7 +117,10 @@ func call(url, long string) {
 	fmt.Println()
 	if len(when) > 0 {
 		slices.SortFunc(when, func(a, b string) int { return cmp.Compare(num(a), num(b)) })
-		fmt.Printf("  failures, seconds after the start: first %s, last %s\n", when[0], when[len(when)-1])
+		fmt.Printf("  began %s; failures, seconds after the start: first %s, last %s\n", began.UTC().Format("15:04:05.0"), when[0], when[len(when)-1])
+		if len(when) <= 20 {
+			fmt.Println("  " + strings.Join(when, "\n  "))
+		}
 	}
 }
 

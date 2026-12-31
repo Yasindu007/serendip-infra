@@ -1,0 +1,37 @@
+== return 1 10:54:45
+back after 35 s: steady-3bce-check-8780-8bbe81fb-86768955d5-fld4f 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 288 ms;  1001
+== return 2 10:56:27
+back after 34 s: steady-3bce-check-8780-8bbe81fb-65d478f598-hknj6 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 271 ms;  1000
+== return 3 10:57:56
+back after 34 s: steady-3bce-check-8780-8bbe81fb-799749b4b5-ph44z 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 300 ms;  1001
+== return 4 10:59:29
+back after 33 s: steady-3bce-check-8780-8bbe81fb-54bf7bc69c-hs9dw 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 392 ms;  1001
+== return 5 11:00:58
+back after 40 s: steady-3bce-check-8780-8bbe81fb-79c5b98c4b-v8dx7 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 314 ms;  1001
+== return 6 11:02:25
+back after 33 s: steady-3bce-check-8780-8bbe81fb-5dcd64cb9b-fh2k9 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 326 ms;  1001
+== return 7 11:03:59
+back after 57 s: steady-3bce-check-8780-8bbe81fb-79c6f5c95-5wv2m 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 303 ms;  1000
+== return 8 11:05:45
+back after 30 s: steady-3bce-check-8780-8bbe81fb-8d9f597bc-ccqgm 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 293 ms;  1000
+== return 9 11:06:59
+back after 35 s: steady-3bce-check-8780-8bbe81fb-bf587fd96-8xv5q 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 322 ms;  1000
+== return 10 11:08:27
+back after 33 s: steady-3bce-check-8780-8bbe81fb-58b5d98b58-zcx6c 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 281 ms;  1000
+== return 11 11:09:59
+back after 33 s: steady-3bce-check-8780-8bbe81fb-6947678b7-c5v92 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 303 ms;  1001
+== return 12 11:11:31
+back after 31 s: steady-3bce-check-8780-8bbe81fb-6ffd9c4964-6xkfq 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 283 ms;  1001
+ALL-DONE

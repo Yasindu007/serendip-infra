@@ -429,6 +429,9 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-390 | Replicated storage isn't supported in a named pool yet | Correctness (low) | Open | Spec 041 T004, 2026-12-31 |
 | RP-391 | Each machine after the first runs a small relay to the image registry | Performance, availability, security (low) | Accepted | Spec 041 T004, 2026-12-31 |
 | RP-392 | Some apps can't go back after borrowing without a deploy | Availability (low) | Accepted | Spec 041 T005, 2026-12-31 |
+| RP-393 | With more than half of the machines off, Kubernetes moves no app off a machine that died | Availability | Open | Spec 041 T005 on staging, 2026-12-31 |
+| RP-394 | On staging, about one connection in 20,000 to the gateway hangs, with or without a move | Availability (low) | Open | Spec 041 T005 on staging, 2026-12-31 |
+| RP-395 | A machine that refuses apps by a mark Serendip didn't set still counts as room for them | Availability (low) | Open | Spec 041 T005 on staging, 2026-12-31 |
 
 ---
 
@@ -9026,3 +9029,32 @@ The text below is the T013 record.
 - **Long-lived connections** (WebSockets) end once when an app goes back, and apps that call each other directly may see a failed request (RP-389).
 - **Why accepted:** the other ways restart an app without knowing that it goes on answering.
 - **Revisit when:** OpenChoreo lets an app have no port, so an internal one can be told from a worker.
+
+## RP-393 — With more than half of the machines off, Kubernetes moves no app off a machine that died
+
+- **Kind:** availability. **Status:** Open, 2026-12-31 (spec 041 T005, seen on staging).
+- **What:** when at least 55% of the machines, and more than two, are off, Kubernetes takes it for a network fault and stops moving apps. In a cluster of 50 machines or fewer it stops completely.
+- **Seen:** four of staging's seven machines were switched off to save money. A fifth was powered off for a test. Its apps hadn't moved ten minutes later and answered only once it was back. Kubernetes' log said `PartialDisruption` from the start. The platform's machine had been lent after 72 s, for nothing.
+- **Who meets it:** anyone who leaves joined machines switched off. Each one counts, however long it's been off.
+- **What helps now:** switch machines back on, or remove from Serendip those that stay off.
+- **Not built:** nothing in Serendip says that this state is on. Saying it on the Nodes page and in an alert (spec 043) is the likely answer; changing Kubernetes' limit isn't, since it protects against a cut-off control plane.
+- **Revisit when:** spec 043 is planned.
+
+## RP-394 — On staging, about one connection in 20,000 to the gateway hangs, with or without a move
+
+- **Kind:** availability (low). **Status:** Open, 2026-12-31 (spec 041 T005 on staging).
+- **What:** a caller on stage-1 connects, and the encrypted session never starts; it gives up after 5 s. The request hasn't been sent by then, so the app never sees it.
+- **Not caused by a move, as far as seen:** 4 of 65,802 requests to an app that wasn't moved, while another one was, 1 of 38,377 while nothing at all was moving, and 1 of 16,801 to an app 2 min 25 s before it was moved.
+- **Where:** all of them came in by the machine's own address. By the Service's address or straight to the gateway's pod, none of 37,989 did. That points at the port forwarding on the machine, but the numbers are too small to prove it.
+- **Still open:** the two that failed during returns (2 of 37,421 requests in 33 returns) both came close to the moment the copies were switched. The caller didn't yet record where a request got stuck. The 27 returns before the last one had none, and nothing failed at the last one's switch.
+- **Not known:** whether a real visitor, from outside, meets it. The caller ran on the same machine as the control plane, on two shared cores.
+- **Revisit when:** T015 looks at the gateway on staging: a longer run from another machine.
+
+## RP-395 — A machine that refuses apps by a mark Serendip didn't set still counts as room for them
+
+- **Kind:** availability (low). **Status:** Open, 2026-12-31 (spec 041 T005 on staging).
+- **What:** Serendip lends the platform's machine only when no machine of the pool can take work. It looks at whether they're ready and not cordoned, not at taints that someone else put on them. So a pool whose last machines all carry such a taint has no room, borrows nothing, and its apps wait.
+- **Seen:** staging's own helper marks a machine that is off (`node.kubernetes.io/out-of-service`) and clears the mark when it's back. The helper was stopped for a test, so two machines came back still marked. When a third died, its apps waited 5 min, until it was back.
+- **Who meets it:** someone who taints machines by hand, or whose tool does and then stops.
+- **What helps now:** take the taint away, or cordon the machine in Serendip: then it doesn't count.
+- **Likely fix:** the compute provider reports whether a machine refuses ordinary work, and placement counts only those that don't. Small, but it touches `core/` and the provider: with T006, which says what a failure does.

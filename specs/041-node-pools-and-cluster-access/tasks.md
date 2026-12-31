@@ -71,8 +71,9 @@ The contract review found eight bugs of medium weight or more (a moved lender ev
   - **Keep apart, in words and in numbers:** a planned move; going back after borrowing; a drain; a machine that dies; one copy; several copies; an app with files. A sudden failure isn't called zero-downtime unless it's shown.
   - A change of behaviour that comes out of it goes to the user first.
 
-**Built** (2026-12-31), **open until staging has run.** What's more exact than the plan is under its decision 5. Seen on kind with the gateway and OpenChoreo (`verification.md`): three returns at 20 requests a second with 0 failed, and once with the real ten minutes;
+**Done** (2026-12-31). What's more exact than the plan is under its decision 5. Seen on kind with the gateway and OpenChoreo (`verification.md`): three returns at 20 requests a second with 0 failed, and once with the real ten minutes;
 a new copy that never gets ready leaves the old one serving; a machine that failed three times isn't used for an hour; a new version of Serendip restarts nothing.
+**On staging** with Cilium: 33 returns, the last 27 in a row with 0 failed, and one machine powered off for real. Two returns lost one request each; staging loses about one in 20,000 without a move too (RP-394).
 The contract review found two serious bugs: an app without a check was replaced as if it had one, and a copy that never got ready stayed when somebody had changed the number of copies meanwhile. Both fixed with the rest of its findings, and its second pass is clear.
 The study is `testdata/t005-sudden-failure.md`; its question is with the user. Naming a health path has no field in the console yet: T013.
 
@@ -81,6 +82,7 @@ The study is `testdata/t005-sudden-failure.md`; its question is with the user. N
 - **Files:** `core/resource/`, `core/topology/`, `providers/application/openchoreo/`, `core/notify/`.
 - **Verify:** table tests for the default and for the text; on kind, either machine is drained and no request to a two-copy app fails; a sudden loss is measured.
   Criterion 26: a rolling deploy, one whose copies never become ready, one without room, and two overlapping. Criterion 27: an app that writes down each request's number, killed at each point, every method.
+  Also RP-395: a machine that refuses apps by a mark Serendip didn't set isn't room for them.
   An app that answers 500 by itself isn't left out. The gateway's own configuration is read back: no other retry condition, from us or by default.
 
 ### T007: CLI and MCP [P]
@@ -139,6 +141,7 @@ The study is `testdata/t005-sudden-failure.md`; its question is with the user. N
 - **Do:** a fresh backup; the seven machines into their pools; three members; the services on machine 4; machines 2 and 3 tried at 4 GB; the script and the scaling by use with the new least of three machines.
 - **Files:** `scripts/staging.sh`, `scripts/staging-idle.py`, `docs/guides/staging.md`.
 - **Verify:** criteria 1 to 9, 19, 20, 23 to 28 on staging with Cilium, the gateway's times decided from them, and each state in the spec's table.
+- **From T005:** why one connection in 20,000 to the gateway hangs (RP-394), with a caller on another machine; and the gateway's pod, which an update from before pools leaves on an apps machine without its priority until it next starts.
 
 ### T016: Acceptance
 - **Do:** all criteria in `verification.md`; the user's walk; one PR.

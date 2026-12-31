@@ -1,0 +1,35 @@
+pod 10.42.3.29 service 10.43.162.194
+== return 1 11:13:54
+back after 30 s: steady-3bce-check-8780-8bbe81fb-667f5668b-z7twf 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 331 ms;  1000
+== return 2 11:15:31
+back after 39 s: steady-3bce-check-8780-8bbe81fb-955fcf5bf-4sbqr 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 351 ms;  1000
+== return 3 11:16:56
+back after 29 s: steady-3bce-check-8780-8bbe81fb-6f4cb76cfc-tr9vh 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 375 ms;  1001
+== return 4 11:18:30
+back after 31 s: steady-3bce-check-8780-8bbe81fb-646dc464d7-7nllz 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 543 ms;  1001
+== return 5 11:20:02
+back after 32 s: steady-3bce-check-8780-8bbe81fb-5b4787c88b-p5jb4 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 391 ms;  1001
+== return 6 11:21:29
+back after 60 s: steady-3bce-check-8780-8bbe81fb-6cb6b4dc99-9575x 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 411 ms;  1000
+== return 7 11:23:18
+back after 35 s: steady-3bce-check-8780-8bbe81fb-68bb7548-bkpk6 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 382 ms;  1001
+== return 8 11:24:56
+back after 36 s: steady-3bce-check-8780-8bbe81fb-5885fcc497-tsmrg 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 397 ms;  1001
+== return 9 11:26:28
+back after 40 s: steady-3bce-check-8780-8bbe81fb-d996f97cb-fg2pb 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 427 ms;  1001
+== return 10 11:28:00
+back after 38 s: steady-3bce-check-8780-8bbe81fb-5966c7fd67-8jgwv 1/1 Running stage-3;
+1000 requests, 0 failed (new connection 0, kept 0), slowest 515 ms;  1000
+== return 11 11:29:31
+back after 30 s: steady-3bce-check-8780-8bbe81fb-6f965849f4-g4vsh 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 269 ms;  1001
+ALL-DONE

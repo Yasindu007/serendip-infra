@@ -1,0 +1,4 @@
+11:40:07 node=Ready lent=0 g4vsh 1/1 Running stage-3;
+11:41:06 node=NotReady lent=0 g4vsh 1/1 Running stage-3;
+11:41:26 node=NotReady lent=1 g4vsh 1/1 Running stage-3;
+11:51:21 node=Ready lent=1 g4vsh 1/1 Running stage-3;

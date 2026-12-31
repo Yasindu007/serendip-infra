@@ -1,0 +1,6 @@
+9597 requests, 0 failed (new connection 0, kept 0), slowest 3194 ms; Hostname: whoami-25b7-development-1409-37066915-847f49cbdc-hc
+9591 requests, 0 failed (new connection 0, kept 0), slowest 2611 ms; Hostname: whoami-25b7-development-1409-37066915-847f49cbdc-hc
+9594 requests, 0 failed (new connection 0, kept 0), slowest 2368 ms; Hostname: whoami-25b7-development-1409-37066915-847f49cbdc-hc
+9595 requests, 1 failed (new connection 0, kept 1), slowest 5000 ms; Hostname: whoami-25b7-development-1409-37066915-847f49cbdc-hc
+  began 11:31:27.8; failures, seconds after the start: first 121.3 kept, connected, no TLS: Timeout exceeded while awaiting header
+  121.3 kept, connected, no TLS: Timeout exceeded while awaiting headers)

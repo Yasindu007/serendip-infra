@@ -1,0 +1,23 @@
+12:06:05 node=Ready evict=0 lent=0 n5hsc 1/1 Running stage-4;
+12:07:03 node=Ready evict=1 lent=0 n5hsc 1/1 Running stage-4;
+12:07:05 node=NotReady evict=1 lent=0 n5hsc 1/1 Running stage-4;
+12:07:25 node=NotReady evict=1 lent=1 n5hsc 1/1 Running stage-4;
+12:12:05 node=NotReady evict=1 lent=1 8r9nt 0/1 Running stage-2;n5hsc 1/1 Terminating stage-4;
+12:12:10 node=NotReady evict=1 lent=1 8r9nt 1/1 Running stage-2;n5hsc 1/1 Terminating stage-4;
+12:13:23 node=Ready evict=0 lent=1 8r9nt 1/1 Running stage-2;n5hsc 0/1 Terminating stage-4;
+12:13:23 return caller starts
+12:13:36 node=Ready evict=0 lent=1 8r9nt 1/1 Running stage-2;n5hsc 0/1 Unknown stage-4;
+12:13:40 node=Ready evict=0 lent=1 8r9nt 1/1 Running stage-2;
+12:13:47 node=Ready evict=0 lent=0 8r9nt 1/1 Running stage-2;
+12:23:54 node=Ready evict=0 lent=0 6lsrt 0/1 Running stage-4;8r9nt 1/1 Running stage-2;
+12:23:59 node=Ready evict=0 lent=0 6lsrt 1/1 Running stage-4;8r9nt 1/1 Running stage-2;
+12:24:09 node=Ready evict=0 lent=0 6lsrt 1/1 Running stage-4;8r9nt 1/1 Terminating stage-2;
+12:24:14 node=Ready evict=0 lent=0 6lsrt 1/1 Running stage-4;
+OUT
+9600 requests, 7011 failed (new connection 3506, kept 3505), slowest 5003 ms;  2589
+  began 12:06:03.7; failures, seconds after the start: first 14.7 kept, sent, no answer: Timeout exceeded while awaiting headers), last 365.2 new, answer began: status 503
+BACK
+16801 requests, 1 failed (new connection 1, kept 0), slowest 5000 ms;  16800
+  began 12:13:23.9; failures, seconds after the start: first 485.3 new, connected, no TLS: Timeout exceeded while awaiting headers), last 485.3 new, connected, no TLS: Timeout exceeded while awaiting 
+  485.3 new, connected, no TLS: Timeout exceeded while awaiting headers)
+ALL-DONE

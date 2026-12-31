@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-31 (spec 041 T005 built, staging still to run)
+Last updated: 2026-12-31 (spec 041 T005 done, seen on staging)
 
 ## Current phase
 
@@ -24,7 +24,8 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
 - **Spec 040, People and sign-in, merged** (PR #741, `59f09580`, 2026-12-30, by `serendipinfra` with a merge commit; epic #704 and its 19 tasks closed): 22 of 22 criteria PASS, the pages accepted, the security review with nothing to fix (`verification.md`). ADR 0037; RP-368 to RP-386;
   migrations 0028 to 0031.
 - **T004 of spec 041, placement, is done** on branch `spec-041` (#728): ten of ten checks with the real platform on a throwaway kind cluster (`specs/041-node-pools-and-cluster-access/verification.md`). Not seen yet: Cilium and real K3s machines (T016).
-- **T005, moving without an interruption, is built and passes on kind** (#729 stays open): 0 failed in every return, also with the real ten minutes. **Still to do for it:** criterion 19 three times on staging with Cilium, which puts this branch's build there: the user's yes first.
+- **T005, moving without an interruption, is done** (#729): on kind and on staging with Cilium, the last 27 returns there in a row with 0 failed, and one machine powered off for real (away 5 min 50 s). New: RP-393 (most machines off: nothing moves), RP-394 (about one connection in 20,000 to staging's gateway hangs, for T015), RP-395 (a marked machine counts as room, for T006).
+- **Staging** runs this branch's build `preview-20261231-7d2fc33` and is off; backup `platform-20261231-090940` is from before it. stage-2 is back in the apps pool.
 - **With the user:** should an app without files wait 60 s instead of 300 s on a dead machine? `specs/041-node-pools-and-cluster-access/testdata/t005-sudden-failure.md` (a cut-off machine then runs two copies sooner). Nothing is changed until then.
 - **NEXT:** T006, two copies and saying what a failure does. T005 to T009 can go on; T010 waits for the investigation below.
 - **T004's test is cleaned up:** the test `serendipd`, the kind cluster `t041-place` and `D:\t041\t004` with its admin key are gone.

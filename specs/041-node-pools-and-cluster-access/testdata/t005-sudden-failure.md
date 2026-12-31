@@ -8,6 +8,7 @@ Asked for by the user. One apps machine of two was killed (a power cut), then cu
 **A sudden failure is never without an interruption,** not even with two copies: about a quarter of the requests failed until Kubernetes saw that the machine was dead.
 
 **About the times:** they're this PC's. The test cluster's own timers run 10% fast (55.7 s of its time in 50.6 s), so its 300 s took 273. On a real machine, count about a tenth more: near 6 minutes instead of 5 min 17 s. T004's times have the same error.
+**On real machines** (staging, the same day, one run): 5 min 50 s.
 
 ## Where the time goes
 
@@ -63,7 +64,7 @@ A machine that was only cut off keeps running its copies, and Kubernetes can't s
 | Running out of room | Copies that don't fit wait, as today, only sooner. The platform's services go first (decision 14) |
 | Split brain | Nothing here keeps shared state. An app with files is left out |
 | Apps with files | **Must stay at 300 s.** The disk doesn't move, so nothing is won, and with replicated storage two copies could write to it |
-| Many machines gone at once | Kubernetes' documentation says it stops evicting when most of a cluster is unreachable. Not tried |
+| Many machines gone at once | Kubernetes stops evicting when most of a cluster is off. Seen on staging the same day: nothing had moved after ten minutes (RP-393) |
 
 ## For the user to decide
 

@@ -1,0 +1,13 @@
+== return 1
+back after 37 s: steady-3bce-check-8780-8bbe81fb-5b847b47d7-q4gtc 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 280 ms;  1001
+== return 2
+back after 57 s: steady-3bce-check-8780-8bbe81fb-6d584c687b-88fwv 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 266 ms;  1001
+== return 3
+back after 33 s: steady-3bce-check-8780-8bbe81fb-54bbb44fbb-zmldk 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 255 ms;  1001
+== return 4
+back after 35 s: steady-3bce-check-8780-8bbe81fb-f9dbc5c45-slv5m 1/1 Running stage-3;
+1001 requests, 0 failed (new connection 0, kept 0), slowest 283 ms;  1001
+ALL-DONE

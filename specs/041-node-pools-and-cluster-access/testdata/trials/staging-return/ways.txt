@@ -1,0 +1,8 @@
+## machine
+19000 requests, 1 failed (new connection 0, kept 1), slowest 5002 ms; Hostname: whoami-25b7-development-1409-37066915-847f49cbdc-h
+  began 11:13:54.4; failures, seconds after the start: first 454.9 kept, connected, no TLS: Timeout exceeded while awaiting header
+  454.9 kept, connected, no TLS: Timeout exceeded while awaiting headers)
+## service
+18995 requests, 0 failed (new connection 0, kept 0), slowest 2173 ms; Hostname: whoami-25b7-development-1409-37066915-847f49cbdc-h
+## pod
+18994 requests, 0 failed (new connection 0, kept 0), slowest 2505 ms; Hostname: whoami-25b7-development-1409-37066915-847f49cbdc-h

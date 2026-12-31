@@ -1,0 +1,7 @@
+20000 requests, 2 failed (new connection 2, kept 0), slowest 5001 ms; Hostname: whoami-25b7-development-1409-37066915-84
+  began 10:54:45.6; failures, seconds after the start: first 162.5 new, connected, no TLS: Timeout exceeded while awaiti
+  162.5 new, connected, no TLS: Timeout exceeded while awaiting headers)
+  883.9 new, connected, no TLS: Timeout exceeded while awaiting headers)
+20001 requests, 1 failed (new connection 1, kept 0), slowest 5000 ms; Hostname: whoami-25b7-development-1409-37066915-84
+  began 10:54:45.6; failures, seconds after the start: first 162.5 new, connected, no TLS: Timeout exceeded while awaiti
+  162.5 new, connected, no TLS: Timeout exceeded while awaiting headers)
