@@ -1,0 +1,33 @@
+# Verification: Spec 041, Node pools and cluster access
+
+In progress. Only T004 (placement) is here so far. What was seen on kind and what still needs staging are kept apart.
+
+## T004 on kind, with the real platform (2026-12-31)
+
+A throwaway cluster of four machines (`t041-place`, Kubernetes 1.36.4, kindnet), `serendipd` built from this branch, set up through the setup API: ThunderID, OpenBao, kgateway and OpenChoreo, then the builds package.
+Kind has no agents, so the four machines were written into the test store by a small program: one control plane, one each in the platform, apps and `gpu` pools. The apps are nginx, and `octocat/Spoon-Knife` built from source.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ThunderID | **PASS.** In the platform pool; its sign-in configuration answers through the gateway. No person signed in |
+| 2 | OpenBao | **PASS.** In the platform pool; restarted there, ready within 18 s, with the platform's priority. No secret was written |
+| 3 | OpenChoreo | **PASS.** In the platform pool; its API restarted there |
+| 4 | An app that asks for a named pool | **PASS.** Only ever on the `gpu` machine, also while borrowing |
+| 5 | A build, pulled on another machine | **PASS.** Built on the apps machine, kept on the platform machine, pulled back through the relay; the site answers |
+| 6 | Borrowing | **PASS.** Apps machine off at 12:15:31, not ready for Kubernetes at 12:16:00, lent at 12:17:03. Running apps moved at 12:20:48, after Kubernetes' own five minutes |
+| 7 | After it's back | **PASS.** Lending ended within 26 s; new copies went to the apps machine. The copies that had moved stay until they next start (T005) |
+| 8 | Apps with files | **PASS.** Never borrowed: it waited, saying why, and ran 8 s after the machine was back. Asked to go to `gpu`: refused, still running. Two machines that hold files: refused a move into `gpu` |
+| 9 | Placement policies deleted | **PASS.** Back after 13 s. Four apps and the registry were restarted meanwhile: each in its own pool, without its priority, and readiness said so |
+| 10 | Audit entries | **PASS.** Lending, taking back, a rule missing and a rule back, on the pool's own activity. The general list leaves out what Serendip does by itself (spec 035) |
+
+Also, from T004's own list:
+- **PASS:** a platform service on a machine full of borrowed apps (criterion 25). With 99% of the processor asked for, ThunderID pushed one borrowed copy out and was ready in 4 s.
+- **PASS:** with borrowing off, restarted apps waited, nothing was lent, and they ran again once the machine was back.
+- **PASS:** nothing of the platform's, the apps' or the builds' ran on the control-plane machine, except the registry's relay, which every machine has (RP-391), and kind's own storage helper, which was there before.
+
+**With stand-in pods only:** a policy that fails rather than is missing (`TestPlacementLive`), a taint removed by hand, and the refusing policy (`TestPlacementReconcilerLive`). A real K3s agent's label and taint at its join: T004 in `tasks.md`.
+
+## Not seen yet
+
+- **On staging (T016):** Cilium instead of kindnet, real K3s machines that join with their agents, and a machine lost for real.
+- **Replicated storage** with pools: refused until T009 (RP-390), in unit tests only.

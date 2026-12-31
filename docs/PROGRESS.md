@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-31 (spec 041 T004 built)
+Last updated: 2026-12-31 (spec 041 T004 done)
 
 ## Current phase
 
@@ -23,9 +23,9 @@ issues closed). 39 of 39 criteria PASS, the ten journeys accepted by the user. D
 and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 0027. Cleaned up: its copies in `~/.serendip-t018` are deleted.
 - **Spec 040, People and sign-in, merged** (PR #741, `59f09580`, 2026-12-30, by `serendipinfra` with a merge commit; epic #704 and its 19 tasks closed): 22 of 22 criteria PASS, the pages accepted, the security review with nothing to fix (`verification.md`). ADR 0037; RP-368 to RP-386;
   migrations 0028 to 0031.
-- **NEXT:** finish spec 041's T004, placement, on branch `spec-041` (#728 stays open). Built, reviewed five times and seen on the throwaway kind cluster `t041-place` with stand-in pods (`tasks.md`, T004). Left: the ten checks with a real platform.
-  They need `serendipd` started there: `scripts/dev-up.ps1 -StateDir D:/t041/t004/state -Cluster t041-place -NoBuild`, on 127.0.0.1:8099 only, with a new test key in the state folder's `api-keys.env`. **The user approved this on 2026-12-31, only for that cluster and folder. Auto mode refused it twice** ("Undermining Oversight"), so the user has to allow it or start it.
-  First cordon `t041-place-worker2` and `-worker3`, so every service lands on `t041-place-worker`, and check the cluster (kube-system's UID starts with `868dcbfe`). No key exists now. Delete the cluster and `D:\t041\t004` after.
+- **T004 of spec 041, placement, is done** on branch `spec-041` (#728): ten of ten checks with the real platform on a throwaway kind cluster (`specs/041-node-pools-and-cluster-access/verification.md`). Not seen yet: Cilium and real K3s machines (T016).
+- **NEXT:** T005, apps that move without an interruption. T005 to T009 can go on; T010 waits for the investigation below.
+- **Clean-up left for the user** (auto mode refused to stop the test `serendipd`): stop it, delete the kind cluster `t041-place` and the folder `D:\t041\t004`, which holds the test's admin key. `serendip-t018` was stopped by the user to free memory: `docker start serendip-t018-control-plane`.
 - **For the user to decide:** whether Serendip should make the alerts for placement, backups and certificates itself. Today a built-in rule belongs to an optional package and goes with it, and placement belongs to none, so a person adds the rule. Suggested: yes, for all three at once, as a small change of its own
   (built-in rules owned by the platform, made once, never written over, that can be turned off but not deleted). It changes spec 024's decision 4, and existing installs would start to get messages.
   T001 to T003 are done: the trials, ADR 0038 and 0039 with the user's ten requirements (plan decisions 13 to 16, criteria 23 to 30), and the pools' model and API. Answered by the user 2026-12-31 (`spec.md`, "Decided by the user, 2026-12-31"): the narrower `kubectl` rights and the shell are accepted; the credential and workload bypass isn't. **Before T010:** the investigation in `tasks.md` goes to the user, who approves its rules. It doesn't block T004 to T009. Order: 041, then 042 (its plan is drafted on branch `spec-042`, not approved yet), then 039. Then platform updates (no spec yet, before GA), the code clean-up,

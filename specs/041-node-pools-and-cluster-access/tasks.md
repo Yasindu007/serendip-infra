@@ -44,7 +44,7 @@ Reading a pool is needed to ask for it, so a person with a role on one Project o
   A machine joining a named pool has its taint from its first moment. Each lending, taking back and repair of a policy has its entry in the audit log.
   Criteria 23 to 25: each row of decision 13's table with the placement policy working, failing and deleted; a platform service restarted on a machine full of borrowed apps.
 
-**Built, not finished** (2026-12-31). Plan decision 14 has what differs from the plan. Seen on a throwaway kind cluster of four machines (Kubernetes 1.36.4), with stand-in pods in the platform's, builds' and apps' namespaces:
+**Done as** (2026-12-31). Plan decision 14 has what differs from the plan. Seen on a throwaway kind cluster of four machines (Kubernetes 1.36.4), with stand-in pods in the platform's, builds' and apps' namespaces:
 `TestPlacementLive` (each pool, borrowing, waiting, the policy or a class deleted, refusing, a service taking the place of borrowed apps), `TestPlacementReconcilerLive` (lending, taking back, repairs and moves, each with its audit entry; back to one machine),
 `TestRelayLive` (an image only the registry has, started on all four). A real K3s agent joined with the join's own flags had the pool's label and taint in its first record. Every chart's pods have requests (`SERENDIP_CHARTS_LIVE=1`).
 The contract review found eight bugs of medium weight or more (a moved lender evicted its apps forever, a failed clean-up wasn't tried again), all fixed.
@@ -57,8 +57,7 @@ The contract review found eight bugs of medium weight or more (a moved lender ev
   Two failures in four more such runs were in the pages, both older than this task. From spec 040: on People, "Show more" pressed within a quarter of a second of the page opening was undone by the search box's timer. Fixed, with a test that failed before.
   And an open terminal began to ask before the tab is closed a moment after it said "Connected"; now at once. The last full run under that load passed everything; the terminal's fix came after it, and was run six times at once and in the whole console suite.
 
-**Still to do before it's done:** the ten checks with a real platform (ThunderID, OpenBao, OpenChoreo, an app that asks for a named pool, a build pulled on another machine, borrowing and going back, volumes, the policy deleted, the audit entries). They need `serendipd` started on the throwaway cluster.
-The user approved it on 2026-12-31, within limits; auto mode still refused the start. After that, on staging: Cilium and real K3s machines.
+**With the real platform** on the same cluster: ThunderID, OpenBao, OpenChoreo, four apps and a build. All ten checks passed (`verification.md`). Cilium and real K3s machines are T016's, on staging.
 
 ### T005: Apps that move without an interruption
 - **Do:** decisions 4 and 5.
