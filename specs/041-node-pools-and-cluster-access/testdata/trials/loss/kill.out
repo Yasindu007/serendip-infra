@@ -1,0 +1,59 @@
+     -   before: files=t041-place-worker3 one-0=t041-place-worker3 one-30=t041-place-worker3 one-300=t041-place-worker3 one-60=t041-place-worker3 two-30=t041-place-worker3 two-30=t041-place-worker2 two-300=t041-place-worker3 two-300=t041-place-worker2
+   1.0 s the machine is dead (the callers began 5.0 s before)
+  40.0 s MACHINE Ready Unknown
+  40.0 s MACHINE taints unreachable:NoSchedule
+  40.0 s one-0 tpszt on t041-place-worker3: not ready
+  40.0 s files z27xz on t041-place-worker3: not ready
+  40.1 s two-30 2zkq5 on t041-place-worker3: not ready
+  40.1 s one-300 ktld2 on t041-place-worker3: not ready
+  40.1 s MACHINE taints unreachable:NoExecute,unreachable:NoSchedule
+  40.1 s one-60 8w6jb on t041-place-worker3: not ready
+  40.1 s one-30 hlrxg on t041-place-worker3: not ready
+  40.1 s two-300 fwmj2 on t041-place-worker3: not ready
+  40.1 s one-0 tpszt on t041-place-worker3: told to stop, not ready
+  40.2 s one-0 rc2pm on no machine: not ready
+  40.2 s one-0 rc2pm on t041-place-worker2: not ready
+  45.0 s one-0 rc2pm on t041-place-worker2: ready
+  67.4 s two-30 2zkq5 on t041-place-worker3: told to stop, not ready
+  67.4 s files z27xz on t041-place-worker3: told to stop, not ready
+  67.4 s one-30 hlrxg on t041-place-worker3: told to stop, not ready
+  67.4 s two-30 hvk6n on no machine: not ready
+  67.4 s files p8rj9 on no machine: not ready
+  67.4 s one-30 547sj on no machine: not ready
+  67.4 s two-30 hvk6n on t041-place-worker2: not ready
+  67.5 s one-30 547sj on t041-place-worker2: not ready
+  72.3 s two-30 hvk6n on t041-place-worker2: ready
+  72.4 s one-30 547sj on t041-place-worker2: ready
+  94.7 s one-60 8w6jb on t041-place-worker3: told to stop, not ready
+  94.7 s one-60 rf48b on no machine: not ready
+  94.7 s one-60 rf48b on t041-place-worker2: not ready
+  99.7 s one-60 rf48b on t041-place-worker2: ready
+ 312.9 s one-300 ktld2 on t041-place-worker3: told to stop, not ready
+ 312.9 s two-300 fwmj2 on t041-place-worker3: told to stop, not ready
+ 312.9 s one-300 8tdkr on no machine: not ready
+ 312.9 s two-300 xjnv9 on no machine: not ready
+ 312.9 s one-300 8tdkr on t041-place-worker2: not ready
+ 312.9 s two-300 xjnv9 on t041-place-worker2: not ready
+ 317.5 s one-300 8tdkr on t041-place-worker2: ready
+ 317.5 s two-300 xjnv9 on t041-place-worker2: ready
+ 400.7 s the machine is back
+ 402.9 s MACHINE Ready True
+ 402.9 s MACHINE taints unreachable:NoExecute
+ 402.9 s files p8rj9 on t041-place-worker3: not ready
+ 403.9 s MACHINE taints none
+ 404.8 s files z27xz on t041-place-worker3: gone
+ 404.8 s one-300 ktld2 on t041-place-worker3: gone
+ 404.8 s one-30 hlrxg on t041-place-worker3: gone
+ 404.8 s one-60 8w6jb on t041-place-worker3: gone
+ 404.9 s two-300 fwmj2 on t041-place-worker3: gone
+ 404.9 s one-0 tpszt on t041-place-worker3: gone
+ 404.9 s two-30 2zkq5 on t041-place-worker3: gone
+ 409.5 s files p8rj9 on t041-place-worker3: ready
+ 427.5 s callers, in seconds from their start:
+ 427.5 s   files: 9500 requests, 9007 failed (new connection 4504, kept 4503), slowest 5004 ms; -worker3 493   failures, seconds after the start: first 5.4 Post "http://10.96.241.80/": EOF, last 455.7 6.241.80:80: connect: connection refused
+ 427.5 s   one-0: 9501 requests, 1003 failed (new connection 509, kept 494), slowest 5028 ms; -worker2 8394 -worker3 104   failures, seconds after the start: first 5.3 Post "http://10.96.10.15/": EOF, last 159.8 0.96.10.15:80: connect: no route to host
+ 427.5 s   one-30: 9501 requests, 1621 failed (new connection 816, kept 805), slowest 5018 ms; -worker2 7776 -worker3 104   failures, seconds after the start: first 5.3 Post "http://10.96.76.101/": EOF, last 136.8 .96.76.101:80: connect: no route to host
+ 427.5 s   one-300: 9501 requests, 6982 failed (new connection 3491, kept 3491), slowest 5003 ms; -worker2 2416 -worker3 103   failures, seconds after the start: first 5.2 Post "http://10.96.197.184/": EOF, last 354.3 .197.184:80: connect: connection refused
+ 427.5 s   one-60: 9500 requests, 2219 failed (new connection 1124, kept 1095), slowest 5013 ms; -worker2 7177 -worker3 104   failures, seconds after the start: first 5.3 Post "http://10.96.136.19/": EOF, last 149.1 .96.136.19:80: connect: no route to host
+ 427.5 s   two-30: 9501 requests, 239 failed (new connection 237, kept 2), slowest 5002 ms; -worker2 9203 -worker3 59   failures, seconds after the start: first 5.2 Post "http://10.96.44.37/": EOF, last 93.4 0.96.44.37:80: connect: no route to host
+ 427.5 s   two-300: 9500 requests, 247 failed (new connection 245, kept 2), slowest 5002 ms; -worker2 9210 -worker3 43   failures, seconds after the start: first 5.3 Post "http://10.96.199.149/": EOF, last 146.3 96.199.149:80: connect: no route to host

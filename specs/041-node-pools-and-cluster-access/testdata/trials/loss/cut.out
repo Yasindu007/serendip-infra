@@ -1,0 +1,62 @@
+     -   before: files=t041-place-worker3 one-0=t041-place-worker3 one-30=t041-place-worker3 one-300=t041-place-worker3 one-60=t041-place-worker3 two-30=t041-place-worker2 two-30=t041-place-worker3 two-300=t041-place-worker3 two-300=t041-place-worker2
+   1.3 s the machine is cut off (the callers began 5.0 s before)
+  48.6 s MACHINE Ready Unknown
+  48.6 s MACHINE taints unreachable:NoSchedule
+  48.6 s one-30 jd7r6 on t041-place-worker3: not ready
+  48.6 s one-0 c227q on t041-place-worker3: not ready
+  48.6 s files 9rccv on t041-place-worker3: not ready
+  48.7 s two-300 bjnbl on t041-place-worker3: not ready
+  48.7 s two-30 swr26 on t041-place-worker3: not ready
+  48.7 s MACHINE taints unreachable:NoExecute,unreachable:NoSchedule
+  48.7 s one-300 z7pvr on t041-place-worker3: not ready
+  48.7 s one-0 c227q on t041-place-worker3: told to stop, not ready
+  48.8 s one-60 rx88f on t041-place-worker3: not ready
+  48.8 s one-0 4drqz on no machine: not ready
+  48.8 s one-0 4drqz on t041-place-worker2: not ready
+  53.2 s one-0 4drqz on t041-place-worker2: ready
+  76.0 s one-30 jd7r6 on t041-place-worker3: told to stop, not ready
+  76.0 s two-30 swr26 on t041-place-worker3: told to stop, not ready
+  76.0 s files 9rccv on t041-place-worker3: told to stop, not ready
+  76.0 s one-30 dgd4v on no machine: not ready
+  76.0 s two-30 sz8nr on no machine: not ready
+  76.0 s files pffdc on no machine: not ready
+  76.0 s one-30 dgd4v on t041-place-worker2: not ready
+  76.1 s two-30 sz8nr on t041-place-worker2: not ready
+  80.5 s one-30 dgd4v on t041-place-worker2: ready
+  80.6 s two-30 sz8nr on t041-place-worker2: ready
+ 100.6 s still running on it: files one-0 one-30 one-300 one-60 two-30 two-300
+ 101.7 s the machine is back
+ 103.3 s one-60 rx88f on t041-place-worker3: told to stop, not ready
+ 103.3 s one-60 74ncp on no machine: not ready
+ 103.3 s one-60 74ncp on t041-place-worker2: not ready
+ 107.9 s one-60 74ncp on t041-place-worker2: ready
+ 121.0 s MACHINE Ready True
+ 121.0 s MACHINE taints unreachable:NoExecute
+ 121.1 s files pffdc on t041-place-worker3: not ready
+ 121.5 s MACHINE taints none
+ 132.6 s one-60 rx88f on t041-place-worker3: told to stop, ready
+ 132.6 s one-0 c227q on t041-place-worker3: told to stop, ready
+ 132.7 s one-30 jd7r6 on t041-place-worker3: told to stop, ready
+ 132.7 s files 9rccv on t041-place-worker3: told to stop, ready
+ 132.8 s two-30 swr26 on t041-place-worker3: told to stop, ready
+ 133.1 s one-60 rx88f on t041-place-worker3: told to stop, not ready
+ 133.1 s one-30 jd7r6 on t041-place-worker3: told to stop, not ready
+ 133.1 s two-30 swr26 on t041-place-worker3: told to stop, not ready
+ 133.2 s files 9rccv on t041-place-worker3: told to stop, not ready
+ 133.2 s one-0 c227q on t041-place-worker3: told to stop, not ready
+ 133.9 s one-60 rx88f on t041-place-worker3: gone
+ 133.9 s one-30 jd7r6 on t041-place-worker3: gone
+ 133.9 s one-0 c227q on t041-place-worker3: gone
+ 133.9 s two-30 swr26 on t041-place-worker3: gone
+ 134.0 s files 9rccv on t041-place-worker3: gone
+ 137.5 s files pffdc on t041-place-worker3: ready
+ 138.3 s one-300 z7pvr on t041-place-worker3: ready
+ 138.3 s two-300 bjnbl on t041-place-worker3: ready
+ 154.8 s callers, in seconds from their start:
+ 154.8 s   files: 3501 requests, 2678 failed (new connection 1505, kept 1173), slowest 5004 ms; -worker3 823   failures, seconds after the start: first 6.0 Timeout exceeded while awaiting headers), last 156.5 Timeout exceeded while awaiting headers)
+ 154.8 s   one-0: 3501 requests, 1156 failed (new connection 577, kept 579), slowest 5002 ms; -worker2 1920 -worker3 425   failures, seconds after the start: first 6.0 Timeout exceeded while awaiting headers), last 150.8 Post "http://10.96.155.94/": EOF
+ 154.8 s   one-30: 3501 requests, 1757 failed (new connection 877, kept 880), slowest 5001 ms; -worker2 1329 -worker3 415   failures, seconds after the start: first 6.0 Timeout exceeded while awaiting headers), last 150.8 Post "http://10.96.199.94/": EOF
+ 154.8 s   one-300: 3501 requests, 2631 failed (new connection 1516, kept 1115), slowest 5003 ms; -worker3 870   failures, seconds after the start: first 6.1 Timeout exceeded while awaiting headers), last 157.6 .140.215:80: connect: connection refused
+ 154.8 s   one-60: 3501 requests, 2295 failed (new connection 1178, kept 1117), slowest 5005 ms; -worker2 755 -worker3 451   failures, seconds after the start: first 6.0 Timeout exceeded while awaiting headers), last 150.8 Post "http://10.96.95.181/": EOF
+ 154.8 s   two-30: 3500 requests, 284 failed (new connection 282, kept 2), slowest 5005 ms; -worker2 3145 -worker3 71   failures, seconds after the start: first 6.0 Timeout exceeded while awaiting headers), last 59.7 Timeout exceeded while awaiting headers)
+ 154.8 s   two-300: 3500 requests, 274 failed (new connection 274, kept 0), slowest 5001 ms; -worker2 3105 -worker3 121   failures, seconds after the start: first 6.3 Timeout exceeded while awaiting headers), last 59.8 Timeout exceeded while awaiting headers)
