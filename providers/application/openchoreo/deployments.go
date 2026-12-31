@@ -143,10 +143,14 @@ func (p *Provider) createRelease(ctx context.Context, project string, comp resou
 	if err != nil {
 		return kubernetes.Object{}, fmt.Errorf("get the component type %s: %w", componentTypeName, err)
 	}
+	typeSpec, err := withHealthPath(ct.Spec, comp.Spec.HealthPath)
+	if err != nil {
+		return kubernetes.Object{}, fmt.Errorf("decode the component type %s: %w", componentTypeName, err)
+	}
 	name := p.componentName(comp.Metadata.ID)
 	w := p.desiredWorkload(project, name, comp.Spec)
 	spec := releaseSpec{
-		ComponentType: releaseComponentType{Kind: "ClusterComponentType", Name: typeName, Spec: ct.Spec},
+		ComponentType: releaseComponentType{Kind: "ClusterComponentType", Name: typeName, Spec: typeSpec},
 		Owner:         ownerRef{ProjectName: project, ComponentName: name},
 		Workload:      releaseWorkload{Container: w.Container, Endpoints: w.Endpoints, Dependencies: w.Dependencies},
 	}
@@ -420,15 +424,21 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		}
 		spec.WorkloadOverrides = wo
 	}
+	bindingName := p.deploymentBindingName(comp.Metadata.ID, env.Metadata.ID)
+	if err := p.addServing(ctx, d, bindingName, &spec, releaseObj); err != nil {
+		return reconcile.DeploymentObservation{}, err
+	}
 	binding, err := apply(ctx, p.client, namespacedPath("releasebindings"), kubernetes.Object{
 		APIVersion: apiVersion, Kind: "ReleaseBinding",
-		Metadata: kubernetes.ObjectMeta{Name: p.deploymentBindingName(comp.Metadata.ID, env.Metadata.ID), Namespace: ControlPlaneNamespace,
+		Metadata: kubernetes.ObjectMeta{Name: bindingName, Namespace: ControlPlaneNamespace,
 			Labels: serendipLabels(d.Metadata.ID, d.Metadata.Name)},
 		Spec: mustJSON(spec),
 	})
 	if err != nil {
 		return reconcile.DeploymentObservation{}, err
 	}
+	_, serves := spec.ComponentTypeEnvironmentConfigs[servingProperty]
+	p.noteServing(d.Metadata.ID, serves)
 	ready, reason, message := mapReady(binding)
 	unreachable := reason == reconcile.ReasonDeployFailed && clusterUnreachable(message)
 	if unreachable {
@@ -461,6 +471,15 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		// A pod stuck on its secret files is also the files' condition's
 		// news (spec 036 plan decision 5).
 		obs.SecretFilesMountFailed = obs.Failure == failedMount
+		if obs.Failure == notAnswering {
+			// It may only be slow, so the deploy isn't failed for it: the
+			// platform's own time limit does that.
+			obs.Failure = ""
+			if reason == reconcile.ReasonDeployFailed {
+				obs.Failure = "DeployFailed"
+			}
+			obs.AnswerKnown, obs.SilentPort, obs.SilentPath = true, servingPort(releaseObj), healthPath(releaseObj)
+		}
 		// Only a binding still on its way is explained as waiting: a real
 		// failure keeps its own reason.
 		if reason == reconcile.ReasonProgressing {

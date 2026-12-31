@@ -613,7 +613,7 @@ func (p *Provider) work(pod kube.Object) (w reconcile.PlacedWork, spec placedSpe
 		return w, spec, false, nil
 	}
 	pool, fixed := spec.pool()
-	w = reconcile.PlacedWork{Namespace: m.Namespace, Name: m.Name, Component: m.Labels[p.cfg.ComponentLabel], Pool: pool,
+	w = reconcile.PlacedWork{Namespace: m.Namespace, Name: m.Name, Component: m.Labels[p.cfg.ComponentLabel], Environment: m.Labels[p.cfg.EnvironmentLabel], App: appOf(m), Pool: pool,
 		Machine: spec.NodeName, Volume: spec.usesVolume(), Fixed: fixed, Placed: pool != "" || fixed, Prioritized: spec.PriorityClassName != ""}
 	if pool == "" {
 		w.Pool = poolApps
@@ -639,6 +639,7 @@ func (p *Provider) ReadPlacement(ctx context.Context) (reconcile.PlacementInClus
 	if err != nil {
 		return out, fmt.Errorf("list nodes: %w", err)
 	}
+	out.Ready = make(map[string]reconcile.MachineReady, len(nodes))
 	byHost := map[string]string{} // hostname label or name → name
 	for _, n := range nodes {
 		s, _, err := setupOf(n)
@@ -646,6 +647,9 @@ func (p *Provider) ReadPlacement(ctx context.Context) (reconcile.PlacementInClus
 			return out, err
 		}
 		out.Machines = append(out.Machines, s)
+		if out.Ready[s.Name], err = readyOf(n); err != nil {
+			return out, err
+		}
 		byHost[n.Metadata.Name] = n.Metadata.Name
 		if h := n.Metadata.Labels[labelHostname]; h != "" {
 			byHost[h] = n.Metadata.Name
@@ -672,6 +676,25 @@ func (p *Provider) ReadPlacement(ctx context.Context) (reconcile.PlacementInClus
 	slices.SortFunc(out.Work, func(a, b reconcile.PlacedWork) int { return strings.Compare(a.String(), b.String()) })
 	out.Volumes, out.Unpinned, err = p.volumePools(ctx, byHost, claimPool)
 	return out, err
+}
+
+// readyOf is a node's own word on whether it's ready.
+func readyOf(o kube.Object) (reconcile.MachineReady, error) {
+	var st struct {
+		Conditions []struct {
+			condition
+			LastTransitionTime time.Time `json:"lastTransitionTime"`
+		} `json:"conditions"`
+	}
+	if err := decode(o.Status, &st); err != nil {
+		return reconcile.MachineReady{}, fmt.Errorf("decode node %s's status: %w", o.Metadata.Name, err)
+	}
+	for _, c := range st.Conditions {
+		if c.Type == "Ready" {
+			return reconcile.MachineReady{Ready: c.Status == "True", Changed: c.LastTransitionTime.UTC()}, nil
+		}
+	}
+	return reconcile.MachineReady{}, nil
 }
 
 // volumePools are, by machine, the pools whose work has a volume on its

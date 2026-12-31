@@ -84,3 +84,15 @@ func TestApprovalPool(t *testing.T) {
 		t.Error("moves to two pools count as one request")
 	}
 }
+
+func TestValidateComponentHealthPath(t *testing.T) {
+	ports := []ComponentPort{{Name: "http", Port: 80}}
+	for path, ok := range map[string]bool{"": true, "/": true, "/healthz?full=1": true, "healthz": false, "/a b": false, "/\"}": false, "/${x}": false, "/" + strings.Repeat("a", 200): false} {
+		if err := ValidateComponentHealthPath(ComponentSpec{Ports: ports, HealthPath: path}); (err == nil) != ok {
+			t.Errorf("%q: %v", path, err)
+		}
+	}
+	if err := ValidateComponentHealthPath(ComponentSpec{HealthPath: "/up"}); err == nil {
+		t.Error("a path without a port is accepted")
+	}
+}

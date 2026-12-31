@@ -299,6 +299,12 @@ func (n objectNames) holderIndex(deps []resource.Deployment) map[holderKey]strin
 	return idx
 }
 
+// DeploymentOf is the ID of the one of deps that the platform's names for a
+// Component and an Environment stand for, "" when none is.
+func DeploymentOf(names Names, deps []resource.Deployment, component, environment string) string {
+	return objectNames{given: names}.holderIndex(deps)[holderKey{component, environment}]
+}
+
 // holder attributes an object: to the Deployment its platform labels name,
 // else to the platform in a platform namespace, else unattributed. Labels
 // that name no Deployment are never guessed from.

@@ -303,8 +303,9 @@ func run() error {
 	// in-memory heartbeats (RP-178) and the join tokens' state.
 	heartbeats := reconcile.NewNodeHeartbeats()
 	var compute reconcile.NodeCluster
+	var findApp reconcile.AppFinder
 	if kube != nil {
-		compute = kube.compute
+		compute, findApp = kube.compute, kube.findApp
 	}
 	// The agent channel: its own listener, off unless set, over TLS from
 	// the internal CA (spec 034 T013).
@@ -326,7 +327,7 @@ func run() error {
 	}
 	volumes, heldVolumes := localVolumes(nodeStores.Nodes, compute, copies, false), localVolumes(nodeStores.Nodes, compute, copies, true)
 	approvals := registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes, heldVolumes)
-	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, copies, volumes, heartbeats, channel); err != nil {
+	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, findApp, copies, volumes, heartbeats, channel); err != nil {
 		return err
 	}
 	if len(agentIssuers) > 0 {
@@ -737,7 +738,7 @@ func newReconcileEngine(db *sql.DB, bus event.Bus) *reconcile.Engine {
 // cordon and settings drift, joins (T019), drains and removals (T021),
 // read through the Compute capability (compute nil: no cluster, so what
 // the cluster says stays Unknown, and volumes nil refuses every removal).
-func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *reconcile.Engine, nodes sqlite.NodeStores, compute reconcile.NodeCluster,
+func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *reconcile.Engine, nodes sqlite.NodeStores, compute reconcile.NodeCluster, findApp reconcile.AppFinder,
 	copies reconcile.VolumeCopies, volumes reconcile.LocalVolumesFunc, heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
 	opsFor := func(ctx context.Context, nodeID string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return sqlite.NodeOperationsFor(ctx, db, nodeID, phases...)
@@ -768,7 +769,7 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 		lister(nodes.Nodes, resource.KindNode))
 	// Where work runs (spec 041): one pass over every pool.
 	placer, _ := compute.(reconcile.Placer) // nil without a cluster
-	engine.Register(resource.KindNodePool, reconcile.NewPlacementReconciler(nodes.Pools, nodes.Nodes, placer),
+	engine.Register(resource.KindNodePool, reconcile.NewPlacementReconciler(nodes.Pools, nodes.Nodes, placer).FindApps(findApp),
 		func(context.Context) ([]graph.ResourceRef, error) {
 			return []graph.ResourceRef{reconcile.PlacementRef}, nil
 		})

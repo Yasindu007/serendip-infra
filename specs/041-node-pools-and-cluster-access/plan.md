@@ -28,6 +28,12 @@ address; Serendip checks the person on each request and passes it on under their
    three times in an hour waits until it has been well for an hour.
 5. **Ready means the port answers.** Serendip adds a readiness check to each app's port, and a short wait before a copy stops, so requests
    end first. An app can name a health path. An app already running gets both at its next deploy, never by a restart of ours.
+   **As built in T005** (2026-12-31), where it's more exact than decisions 4 and 5:
+    - **Which apps go back by themselves:** those with a check and the short wait, without a volume, deployed by Serendip. The others say what they need: a deploy, or an open port or health path.
+    - **The check is on the first port open to the outside,** or on any app's first port once it names a health path. An app with neither has no check, because the platform makes a background worker name a port too.
+    - **Every machine of the pool that's on must be steady,** since a new copy may land on any. Cordon one to leave it out.
+    - Each new copy has 8 minutes. Then the app is put back as it was, says so (`BackInPool`), and is tried again after an hour. A deploy meanwhile is never undone.
+    - A machine's failures are counted from its own Ready changes, also when one was over before a pass looked.
 6. **Two copies.** Kubernetes' own spreading does it (`topologySpreadConstraints`, never a hard rule, so a full or missing machine doesn't stop a copy). `replicas` exists on a Deployment; what's new is the default (2 for a production app made while two apps machines are
    ready, without a volume) and spreading over machines, counting only copies of the same version *(added by T001)*. Apps that exist keep theirs; the console suggests it. The form says that an app keeping
    sign-ins in memory or running timed jobs should stay at one.

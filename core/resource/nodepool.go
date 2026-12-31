@@ -69,6 +69,12 @@ type NodePoolStatus struct {
 	// runs outside its pool; at most MaxPoolWork of each.
 	Waiting []PoolWork `json:"waiting,omitempty"`
 	Outside []PoolWork `json:"outside,omitempty"`
+	// Returning is the pool's app that's going back to it now, after
+	// borrowing: one at a time.
+	Returning *PoolReturn `json:"returning,omitempty"`
+	// Stayed are those that couldn't, and still run where they are; at most
+	// MaxPoolWork.
+	Stayed []PoolReturn `json:"stayed,omitempty"`
 	// Rules is what the cluster holds of the rules that place work: they're
 	// the whole cluster's, and said on the apps pool only.
 	Rules string `json:"rules,omitempty"`
@@ -82,6 +88,29 @@ type NodePoolStatus struct {
 
 // MaxPoolWork is how many pieces of work a pool's status names.
 const MaxPoolWork = 20
+
+// PoolReturn is an app on its way back to its pool, or one that stayed.
+type PoolReturn struct {
+	// App is the cluster's name for it, namespace/name, and Deployment the
+	// ID of the Deployment it is.
+	App        string `json:"app"`
+	Deployment string `json:"deployment,omitempty"`
+	// At is when it began, or was given up.
+	At time.Time `json:"at"`
+	// Before is the mark of the restart before this one, to undo it, and
+	// Version the app's once it was asked: another is somebody's deploy.
+	// Asked: the cluster was, and didn't take it.
+	Before  string `json:"before,omitempty"`
+	Version string `json:"version,omitempty"`
+	Asked   bool   `json:"asked,omitempty"`
+	// Updated is how many new copies there are, and Since when the last one
+	// began.
+	Updated int32      `json:"updated,omitempty"`
+	Since   *time.Time `json:"since,omitempty"`
+	// Message says why it stayed. On one still going back, it's about to be
+	// undone.
+	Message string `json:"message,omitempty"`
+}
 
 // PoolWork is one running copy of an app or a service that isn't where its
 // pool would have it.

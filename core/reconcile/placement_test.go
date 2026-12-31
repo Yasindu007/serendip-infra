@@ -25,6 +25,8 @@ type fakePools struct {
 	rules    reconcile.PlacementRules
 	strict   bool
 	left     []reconcile.PodRef
+	ready    map[string]reconcile.MachineReady
+	rollouts map[string]reconcile.AppRollout
 	err      error // from EnsureRules
 	setErr   error // from SetMachine
 	calls    []string
@@ -32,7 +34,7 @@ type fakePools struct {
 
 func (f *fakePools) ReadPlacement(context.Context) (reconcile.PlacementInCluster, error) {
 	f.calls = append(f.calls, "read")
-	out := reconcile.PlacementInCluster{Volumes: f.volumes, Work: f.work}
+	out := reconcile.PlacementInCluster{Volumes: f.volumes, Work: f.work, Ready: f.ready}
 	for _, m := range f.machines {
 		out.Machines = append(out.Machines, m)
 	}
@@ -73,6 +75,22 @@ func (f *fakePools) SetMachine(_ context.Context, m topology.MachineSetup) (bool
 func (f *fakePools) EvictOthers(_ context.Context, machine string, pools []string) ([]reconcile.PodRef, error) {
 	f.calls = append(f.calls, "evict "+machine+" but "+strings.Join(pools, ","))
 	return f.left, nil
+}
+
+func (f *fakePools) Rollout(_ context.Context, ns, app string) (reconcile.AppRollout, error) {
+	ro, ok := f.rollouts[ns+"/"+app]
+	if !ok {
+		return ro, reconcile.ErrNotInCluster
+	}
+	return ro, nil
+}
+
+func (f *fakePools) Restart(_ context.Context, ns, app, marker string) (string, error) {
+	f.calls = append(f.calls, "restart "+ns+"/"+app+" "+marker)
+	ro := f.rollouts[ns+"/"+app]
+	ro.Marker, ro.Done = marker, false
+	f.rollouts[ns+"/"+app] = ro
+	return ro.Version, nil
 }
 
 type placementFixture struct {

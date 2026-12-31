@@ -71,6 +71,11 @@ The contract review found eight bugs of medium weight or more (a moved lender ev
   - **Keep apart, in words and in numbers:** a planned move; going back after borrowing; a drain; a machine that dies; one copy; several copies; an app with files. A sudden failure isn't called zero-downtime unless it's shown.
   - A change of behaviour that comes out of it goes to the user first.
 
+**Built** (2026-12-31), **open until staging has run.** What's more exact than the plan is under its decision 5. Seen on kind with the gateway and OpenChoreo (`verification.md`): three returns at 20 requests a second with 0 failed, and once with the real ten minutes;
+a new copy that never gets ready leaves the old one serving; a machine that failed three times isn't used for an hour; a new version of Serendip restarts nothing.
+The contract review found two serious bugs: an app without a check was replaced as if it had one, and a copy that never got ready stayed when somebody had changed the number of copies meanwhile. Both fixed with the rest of its findings, and its second pass is clear.
+The study is `testdata/t005-sudden-failure.md`; its question is with the user. Naming a health path has no field in the console yet: T013.
+
 ### T006: Two copies, and saying what a failure does
 - **Do:** decisions 6, 7 and 12, in the API, Home's list and the alert.
 - **Files:** `core/resource/`, `core/topology/`, `providers/application/openchoreo/`, `core/notify/`.

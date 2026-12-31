@@ -46,6 +46,9 @@ var ManagedLabels = []string{labelPlatformComponent, labelOCProject}
 // runs (spec 031 T023: the availability report counts Components by it).
 const ComponentLabel = labelPlatformComponent
 
+// EnvironmentLabel is the same for the Environment it runs in.
+const EnvironmentLabel = labelPlatformEnvironment
+
 const (
 	// defaultTailLines is how many recent lines a log read starts with
 	// when the caller doesn't say.
@@ -156,6 +159,7 @@ type podStatus struct {
 		Ready        bool   `json:"ready"`
 		RestartCount int    `json:"restartCount"`
 		State        struct {
+			Running *struct{} `json:"running"`
 			Waiting *struct {
 				Reason  string `json:"reason"`
 				Message string `json:"message"`

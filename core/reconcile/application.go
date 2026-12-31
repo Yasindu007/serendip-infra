@@ -443,7 +443,10 @@ func validateComponentSpec(spec resource.ComponentSpec) error {
 	if err := resource.ValidateComponentImage(spec); err != nil {
 		return err
 	}
-	return resource.ValidateComponentPorts(spec)
+	if err := resource.ValidateComponentPorts(spec); err != nil {
+		return err
+	}
+	return resource.ValidateComponentHealthPath(spec)
 }
 
 // owningApplicationID returns the ID of comp's single Application owner.

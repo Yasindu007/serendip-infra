@@ -1,9 +1,11 @@
 package openchoreo
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -83,6 +85,7 @@ func (p *Provider) cachedFailure(ctx context.Context, d resource.Deployment, env
 func (p *Provider) forgetFailure(id string) {
 	p.mu.Lock()
 	delete(p.failures, id)
+	delete(p.silent, id)
 	p.mu.Unlock()
 }
 
@@ -92,6 +95,8 @@ func (p *Provider) forgetRollout(id string) {
 	delete(p.answers, id)
 	delete(p.rolledOut, id)
 	delete(p.unreachable, id)
+	delete(p.serving, id)
+	delete(p.silent, id)
 	p.mu.Unlock()
 }
 
@@ -107,8 +112,8 @@ func (p *Provider) forgetRollout(id string) {
 func (p *Provider) rolloutFailure(ctx context.Context, d resource.Deployment, env resource.Environment, binding kubernetes.Object, release, reason string) (failure string, definitive bool) {
 	failure, definitive = p.podsFailure(ctx, d, env, binding, release)
 	if reason == reconcile.ReasonDeployFailed {
-		if failure == failedMount {
-			return failedMount, true
+		if failure == failedMount || failure == notAnswering {
+			return failure, true
 		}
 		// Not kept while the pods couldn't be read: a stuck mount read on
 		// the next pass mustn't wait out the cache.
@@ -151,17 +156,28 @@ func (p *Provider) podsFailure(ctx context.Context, d resource.Deployment, env r
 		return "", false
 	}
 	var seen, creating []string
+	instance := ""
 	for _, pod := range pods {
 		if pod.Metadata.Labels["pod-template-hash"] == hash {
 			fs := podFailures(pod)
 			seen = append(seen, fs...)
+			instance = cmp.Or(instance, runsUnready(pod))
 			if slices.Contains(fs, containerCreating) {
 				creating = append(creating, pod.Metadata.Name)
 			}
 		}
 	}
-	if f := firstFailure(seen); f != "" || len(creating) == 0 {
+	if f := firstFailure(seen); f != "" {
 		return f, true
+	}
+	if instance != "" {
+		if p.notAnswered(d.Metadata.ID, instance) {
+			return notAnswering, true
+		}
+		return "", false // looked at again on the next pass
+	}
+	if len(creating) == 0 {
+		return "", true
 	}
 	// A pod still being created may be stuck on its secret files.
 	failed, err := p.mountFailure(ctx, at.namespace, creating)
@@ -202,6 +218,51 @@ func (p *Provider) mountFailure(ctx context.Context, namespace string, pods []st
 		}
 	}
 	return "", nil
+}
+
+// notAnswering is a pod that runs and whose check has had no answer for
+// answerGrace.
+const notAnswering = "NotAnswering"
+
+// silentSeen is an instance that runs unready, and when it was first seen
+// to: its own start time is another machine's clock.
+type silentSeen struct {
+	instance string
+	since    time.Time
+}
+
+// notAnswered reports whether instance has been seen unready for
+// answerGrace.
+func (p *Provider) notAnswered(id, instance string) bool {
+	now := time.Now()
+	if p.now != nil {
+		now = p.now()
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if s := p.silent[id]; s.instance == instance {
+		return now.Sub(s.since) >= answerGrace
+	}
+	if p.silent == nil {
+		p.silent = map[string]silentSeen{}
+	}
+	p.silent[id] = silentSeen{instance: instance, since: now}
+	return false
+}
+
+// runsUnready names pod and its start when it runs without its check
+// answered, else "". Without a check a running pod is ready.
+func runsUnready(pod kubernetes.Object) string {
+	var st podStatus
+	if len(pod.Status) == 0 || pod.Metadata.DeletionTimestamp != "" || json.Unmarshal(pod.Status, &st) != nil {
+		return ""
+	}
+	for _, c := range st.ContainerStatuses {
+		if c.State.Running != nil && !c.Ready {
+			return fmt.Sprintf("%s/%d", pod.Metadata.Name, c.RestartCount)
+		}
+	}
+	return ""
 }
 
 // firstFailure is the reason among seen that failureOrder puts first, or

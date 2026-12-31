@@ -148,8 +148,8 @@ func TestDeploy_NamesTheSecretEnvInTheBinding(t *testing.T) {
 		t.Error("the property was sent with no secret variables")
 	}
 	deploy(t, p, testDeployment(resource.DeploymentSpec{}))
-	if c := bindingOf(t, api).ComponentTypeEnvironmentConfigs; c != nil {
-		t.Errorf("config = %v, want none", c)
+	if c := bindingOf(t, api).ComponentTypeEnvironmentConfigs; len(c) != 1 || c[servingProperty] == nil {
+		t.Errorf("config = %v, want only how a copy is replaced", c)
 	}
 }
 

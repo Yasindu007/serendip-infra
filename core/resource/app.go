@@ -59,6 +59,12 @@ type ComponentSpec struct {
 	// Pool is the NodePool for apps it runs in (spec 041). Empty: its
 	// Environment's. A change applies at the next deploy.
 	Pool string `json:"pool,omitempty"`
+	// HealthPath is a path that says the app can take requests, answered
+	// with a status from 200 to 399 on its first open port, or its first
+	// port when none is open. Empty: the open port taking a connection is
+	// enough. It's part of a release (spec 041; Azure: a container app's
+	// readiness probe, an App Service's health check path).
+	HealthPath string `json:"healthPath,omitempty"`
 	// CreatedFrom is set by the server when the Component was made from a
 	// template (spec 027); clients can't set or change it. The provider
 	// doesn't map it, so it never changes a release.
@@ -154,6 +160,23 @@ type ComponentPort struct {
 	Name   string `json:"name"`
 	Port   int32  `json:"port"`
 	Expose bool   `json:"expose,omitempty"`
+}
+
+const maxHealthPathLen = 200
+
+var healthPathRE = regexp.MustCompile(`^/[A-Za-z0-9._~!$&()*+,;=:@%/?-]*$`)
+
+// ValidateComponentHealthPath checks a Component's health path.
+func ValidateComponentHealthPath(s ComponentSpec) error {
+	switch {
+	case s.HealthPath == "":
+		return nil
+	case len(s.HealthPath) > maxHealthPathLen || !healthPathRE.MatchString(s.HealthPath):
+		return fmt.Errorf("%w: healthPath: a path such as /healthz, at most %d characters", ErrValidation, maxHealthPathLen)
+	case len(s.Ports) == 0:
+		return fmt.Errorf("%w: healthPath: the app has no port to ask", ErrValidation)
+	}
+	return nil
 }
 
 // ComponentStatus.Endpoints lists the external address of each exposed

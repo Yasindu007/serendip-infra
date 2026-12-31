@@ -408,7 +408,7 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	files = r.removeSecretFiles(ctx, run, env, d, files.afterDeploy(obs), true)
 	vols = r.settleVolumes(ctx, d, vols, obs)
 	obs = settle(obs)
-	obs.deployed = true
+	obs.deployed, obs.poolKnown, obs.stayed = true, true, pool.Status.Stayed
 	if obs.Image == comp.Status.Image { // a pinned release may run another
 		obs.imagePort = comp.Status.ImagePort
 	}
@@ -502,8 +502,8 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	if obs.volumes.resolved {
 		volCond = obs.volumes.cond
 	}
-	answerCond := answering(d, obs)
-	if !obs.started && optionalCondUnchanged(d.Status.Conditions, conditionAnswering, answerCond) && conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release && rollingOut == d.Status.RollingOut &&
+	answerCond, backCond := answering(d, obs), stayedOut(d, obs)
+	if !obs.started && optionalCondUnchanged(d.Status.Conditions, conditionBackInPool, backCond) && optionalCondUnchanged(d.Status.Conditions, conditionAnswering, answerCond) && conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release && rollingOut == d.Status.RollingOut &&
 		optionalCondUnchanged(d.Status.Conditions, conditionVolumesReady, volCond) &&
 		slices.Equal(history, d.Status.History) && endpointsEqual(endpoints, d.Status.Endpoints) &&
 		secretEnvUnchanged(d.Status.Conditions, secretCond) && secretVersion == d.Status.SecretEnvVersion &&
@@ -517,6 +517,7 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretFilesDelivered, fileCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionVolumesReady, volCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionAnswering, answerCond)
+	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionBackInPool, backCond)
 	d.Status.SecretEnvVersion = secretVersion
 	if obs.started {
 		d.Status.StartingSince = nil
@@ -542,12 +543,31 @@ const (
 	ReasonNothingListening = "NothingListening"
 )
 
-// answering is d's Answering condition after obs: none while it isn't
-// Ready, which says more. When obs can't tell, it's as it was for the same
+// conditionBackInPool is False on a Deployment that borrowed a machine and
+// couldn't go back (spec 041), and absent otherwise.
+const (
+	conditionBackInPool = "BackInPool"
+	ReasonStayedOutside = "StayedOutside"
+)
+
+func stayedOut(d resource.Deployment, obs DeploymentObservation) *resource.Condition {
+	if !obs.poolKnown {
+		return findCondition(d.Status.Conditions, conditionBackInPool)
+	}
+	for _, s := range obs.stayed {
+		if s.Deployment == d.Metadata.ID {
+			return &resource.Condition{Type: conditionBackInPool, Status: resource.ConditionFalse, Reason: ReasonStayedOutside, Message: StayedText(s), LastTransitionTime: time.Now()}
+		}
+	}
+	return nil
+}
+
+// answering is d's Answering condition after obs. While it isn't Ready
+// there's none, unless that's why. When obs can't tell, it's as it was for the same
 // release, and none for another.
 func answering(d resource.Deployment, obs DeploymentObservation) *resource.Condition {
 	switch {
-	case !obs.Ready:
+	case !obs.Ready && obs.SilentPort == 0:
 		return nil
 	case !obs.AnswerKnown && obs.Release == d.Status.Release:
 		return findCondition(d.Status.Conditions, conditionAnswering)
@@ -555,6 +575,13 @@ func answering(d resource.Deployment, obs DeploymentObservation) *resource.Condi
 		return nil
 	}
 	msg := fmt.Sprintf("Nothing answers on port %d.", obs.SilentPort)
+	if obs.SilentPath != "" {
+		msg = fmt.Sprintf("The health path %s isn't answered on port %d: it must answer with a status from 200 to 399.", obs.SilentPath, obs.SilentPort)
+	}
+	// An app with files has no old copy beside the new one.
+	if !obs.Ready && d.Status.Release != "" && obs.Release != d.Status.Release && obs.volumes.cond == nil {
+		msg = "The new version isn't used yet. " + msg
+	}
 	if obs.imagePort != 0 && obs.imagePort != obs.SilentPort {
 		msg += fmt.Sprintf(" The image says it listens on %d.", obs.imagePort)
 	}

@@ -62,6 +62,8 @@ type kubeWiring struct {
 	// clusterIdentity is who client is to the cluster (spec 035).
 	clusterIdentity reconcile.ClusterIdentity
 	deployments     reconcile.DeploymentProvider
+	// findApp names the Deployment a running copy is of (spec 041).
+	findApp reconcile.AppFinder
 	// platform is the application platform, whose releases a platform
 	// backup saves (spec 038).
 	platform         reconcile.ReleaseKeeper
@@ -724,7 +726,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	})
 	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, members: members, access: access, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, identityCredential: identityDeployer.WorkingCredential, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, findApp: appFinder(db, names), copies: replicatedClaims}, nil
 }
 
 // wireBudgets adds the budget evaluator (spec 030 T022) to the cost
@@ -799,9 +801,22 @@ func newCompute(client *kubernetes.Client, registry *provider.Registry) *compute
 		AppsNamespaces:     []string{buildplane.RunNamespace},
 		ManagedLabels:      openchoreo.ManagedLabels,
 		ComponentLabel:     openchoreo.ComponentLabel,
+		EnvironmentLabel:   openchoreo.EnvironmentLabel,
 	})
 	registry.Register(capCompute, c)
 	return c
+}
+
+// appFinder finds a Deployment by the platform's names for it.
+func appFinder(db *sql.DB, names openchoreo.Names) reconcile.AppFinder {
+	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
+	return func(ctx context.Context, component, environment string) (string, error) {
+		all, err := deployments.List(ctx, store.ListOptions{})
+		if err != nil {
+			return "", err
+		}
+		return openchoreo.DeploymentOf(names, all, component, environment), nil
+	}
 }
 
 // wireCostCollector builds the cost collector (spec 030): the platform's

@@ -32,6 +32,20 @@ type Placer interface {
 	// a volume on the machine stays, and so does what was sent to this very
 	// machine. remaining are those still leaving or held back.
 	EvictOthers(ctx context.Context, machine string, pools []string) (remaining []PodRef, err error)
+	// Rollout answers how app's copies are being replaced (PlacedWork.App).
+	// It changes nothing. ErrNotInCluster when there's none by that name.
+	Rollout(ctx context.Context, namespace, app string) (AppRollout, error)
+	// Restart gives the app the mark of a restart. A new one replaces its
+	// copies, each once the new one answers; the one it had before gives it
+	// back the copies it had. version is the app's after it.
+	Restart(ctx context.Context, namespace, app, marker string) (version string, err error)
+}
+
+// MachineReady is the cluster's word on a machine.
+type MachineReady struct {
+	Ready bool
+	// Changed is when that last changed, by the cluster's clock.
+	Changed time.Time
 }
 
 // PlacementRules is what the cluster holds of the rules.
@@ -51,6 +65,8 @@ const (
 type PlacementInCluster struct {
 	// Machines are how the machines are set up now.
 	Machines []topology.MachineSetup
+	// Ready is, by machine, whether the cluster finds it ready.
+	Ready map[string]MachineReady
 	// Volumes are, by machine, the pools whose work has a volume on its
 	// disk, sorted.
 	Volumes map[string][]string
@@ -67,6 +83,10 @@ type PlacedWork struct {
 	// Component names the Component it runs, as the application platform
 	// does; "" for the platform's own and for builds.
 	Component string
+	// Environment names the Environment the same way, and App is the name
+	// of what makes its copies and can replace them one by one, "" for work
+	// that has none.
+	Environment, App string
 	// Pool is the name of the pool it's for.
 	Pool string
 	// Machine is where it runs, "" while it waits, and Waiting then says
@@ -82,3 +102,11 @@ type PlacedWork struct {
 
 // String is namespace/name.
 func (w PlacedWork) String() string { return w.Namespace + "/" + w.Name }
+
+// AppName is namespace/app, "" without one.
+func (w PlacedWork) AppName() string {
+	if w.App == "" {
+		return ""
+	}
+	return w.Namespace + "/" + w.App
+}

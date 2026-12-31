@@ -47,7 +47,10 @@ const (
 	volOn     = "size(" + volConfig + ") > 0"
 
 	// One pod at a time may write to a volume, so the old one stops first.
-	volStrategy = `${` + volOn + ` ? dyn({"type": "Recreate"}) : oc_omit()}`
+	// Without one, a new copy is there before an old one stops, however many
+	// there are (spec 041 plan decision 4): Kubernetes' own 25% would stop
+	// one of four first.
+	volStrategy = `${` + volOn + ` ? dyn({"type": "Recreate"}) : dyn({"type": "RollingUpdate", "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0}})}`
 
 	// Only where the top directory isn't the group's already, so a start
 	// doesn't go through every file.

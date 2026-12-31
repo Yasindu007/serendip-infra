@@ -264,6 +264,23 @@ admission policy is installed too. Details in `gateway.md`.
 **Known limitation:** a fresh install (or an upgrade) needs network access to
 github.com; air-gapped installs need the manifest embedded or mirrored later.
 
+### Replacing a copy without an interruption (spec 041 T005)
+
+The type's `Deployment` replaces copies one by one: one more, none fewer. With a volume it stops the old one first (`Recreate`).
+A deploy also gives the app, through the reserved environment-config property `serendipServing`:
+
+- **A readiness check** on its first port that's open to the outside: a connection every 2 s, or a request to its `healthPath` when it names one (any status from 200 to 399). Five misses in a row take a copy out of the gateway.
+  The path is the default in the release's own copy of the type, so it's promoted and rolled back with its release.
+- **Five seconds between being told to stop and stopping** (`preStop`), so the gateway sends nothing more to it. Not with a volume, where it would only lengthen the gap.
+
+Both are in the pod's template, so adding them restarts an app. `mayServe` gives them at the first deploy, or with a change that restarts the app anyway,
+never by themselves: a new version of Serendip restarts nothing.
+
+**An app with no open port and no health path has the wait but no check.** The platform makes every app name a port, and one that only works in
+the background listens on none: a check would keep it from ever being ready. Naming a health path gives the check on its first port.
+
+A version whose port doesn't answer isn't used, and the `Answering` condition says so 30 s after its container began. The old one goes on.
+
 ### Observed rollout semantics
 
 During an image update the old Pod keeps serving until the new one has stayed up

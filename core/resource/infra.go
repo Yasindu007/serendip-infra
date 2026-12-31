@@ -210,7 +210,18 @@ type NodePlacement struct {
 	RepairedAt *time.Time `json:"repairedAt,omitempty"`
 	// Leaving counts the running copies asked to leave as it changes pool.
 	Leaving int `json:"leaving,omitempty"`
+	// WellSince is when the machine was last seen to become ready, nil
+	// while it isn't. Failures are the last times it stopped being, at most
+	// MaxNodeFailures.
+	WellSince *time.Time  `json:"wellSince,omitempty"`
+	Failures  []time.Time `json:"failures,omitempty"`
+	// ReadyChanged is the cluster's own time of the last change, by its
+	// clock: it's only compared with the next one.
+	ReadyChanged time.Time `json:"readyChanged,omitzero"`
 }
+
+// MaxNodeFailures is how many of a machine's failures are kept.
+const MaxNodeFailures = 3
 
 type NodeStatus struct {
 	Status

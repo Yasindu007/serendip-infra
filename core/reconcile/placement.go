@@ -55,6 +55,8 @@ type PlacementReconciler struct {
 	// placer is nil without a cluster.
 	placer Placer
 	now    func() time.Time
+	// findApp names the Deployment an app is (FindApps).
+	findApp AppFinder
 	// seen: this process has had the rules in place, so a change to them
 	// isn't its own version's.
 	seen bool
@@ -88,6 +90,13 @@ type placementPass struct {
 	placed   stepResult
 	now      time.Time
 	nodeByID map[string]resource.Node
+	// machine is each machine's own record of this, as the pass left it.
+	machine map[string]*resource.NodePlacement
+	// going and stayed are, by pool ID, what goBack leaves for the status;
+	// hold is why an app can't go back, by its name.
+	going  map[string]*resource.PoolReturn
+	stayed map[string][]resource.PoolReturn
+	hold   map[string]string
 }
 
 // Reconcile looks at every pool, whichever of them ref names.
@@ -132,10 +141,11 @@ func (r *PlacementReconciler) Reconcile(ctx context.Context, _ graph.ResourceRef
 	pass.strict = pass.place.Strict
 	applyErr := r.apply(ctx, pass, in)
 	moving, moveErr := r.move(ctx, pass)
-	if err := errors.Join(applyErr, moveErr, r.setPools(ctx, pass, true)); err != nil {
+	returning, returnErr := r.goBack(ctx, pass)
+	if err := errors.Join(applyErr, moveErr, returnErr, r.setPools(ctx, pass, true)); err != nil {
 		return err
 	}
-	if moving {
+	if moving || returning {
 		return RequeueAfter{Delay: moveRecheck}
 	}
 	return nil
@@ -305,7 +315,7 @@ func (r *PlacementReconciler) setMachines(ctx context.Context, pass *placementPa
 		have[m.Name] = m
 	}
 	var errs []error
-	pass.notSet = map[string]bool{}
+	pass.notSet, pass.machine = map[string]bool{}, map[string]*resource.NodePlacement{}
 	for _, m := range pass.place.Machines {
 		h, ok := have[m.Name]
 		if !ok {
@@ -331,16 +341,22 @@ func (r *PlacementReconciler) setMachines(ctx context.Context, pass *placementPa
 		}
 		errs = append(errs, r.updateNode(ctx, pass.nodeByID[m.Name].Metadata.ID, func(n *resource.Node) {
 			was := n.Status.Placement
-			if want == nil || was == nil {
-				n.Status.Placement = want
+			if want == nil {
+				n.Status.Placement = nil
 				return
 			}
-			next := *was
-			next.Serves, next.Keeps, next.Closed = want.Serves, want.Keeps, want.Closed
-			if wrote && reflect.DeepEqual(next, *was) && n.Status.Pool == n.Spec.PoolID() {
-				next.RepairedAt = &pass.now
+			next := *want
+			if was != nil {
+				next = *was
+				next.Serves, next.Keeps, next.Closed = want.Serves, want.Keeps, want.Closed
+				if wrote && reflect.DeepEqual(next, *was) && n.Status.Pool == n.Spec.PoolID() {
+					next.RepairedAt = &pass.now
+				}
 			}
-			n.Status.Placement = &next
+			if ready, ok := in.Ready[m.Name]; ok {
+				next = seenMachine(next, ready, pass.now)
+			}
+			n.Status.Placement, pass.machine[m.Name] = &next, &next
 		}))
 	}
 	return errors.Join(errs...)
@@ -457,6 +473,7 @@ func (r *PlacementReconciler) setPools(ctx context.Context, pass *placementPass,
 			now := p
 			now.Status = st
 			st.Waiting, st.Outside = pass.workOf(now)
+			st.Returning, st.Stayed = pass.going[p.Metadata.ID], pass.stayed[p.Metadata.ID]
 		}
 		if p.Metadata.ID == resource.PoolApps && read {
 			st.Rules, st.Strict = string(pass.rules), pass.strict
@@ -532,12 +549,15 @@ func (p *placementPass) workOf(pool resource.NodePool) (waiting, outside []resou
 		inPool := w.Fixed || slices.Contains(m.Serves, w.Pool) || w.Volume && slices.Contains(m.Keeps, w.Pool)
 		early := w.Created.Before(since)
 		switch {
-		case !inPool && !w.Placed && early:
+		case !inPool && p.beforePools(w):
 			out.Reason, out.Message = resource.PoolWorkEarlier, "it started before machines had pools; it goes to its pool when it next starts"
 		case !inPool && !w.Placed:
 			out.Reason, out.Message = resource.PoolWorkUnplaced, "it started while the rules that place work failed or were gone"
+			if m.Pool == resource.BuiltInPoolName(resource.PoolPlatform) && pool.Spec.Role == resource.PoolRoleApps {
+				out.Message += "; " + p.whenBack(pool, w)
+			}
 		case !inPool && m.Pool == resource.BuiltInPoolName(resource.PoolPlatform):
-			out.Reason, out.Message = resource.PoolWorkBorrowed, "it runs on a machine its pool borrowed"
+			out.Reason, out.Message = resource.PoolWorkBorrowed, "it runs on a machine its pool borrowed; "+p.whenBack(pool, w)
 		case !inPool:
 			out.Reason, out.Message = resource.PoolWorkMoved, "the machine doesn't take its pool's work any more; it goes to its pool when it next starts"
 		case !w.Prioritized && !early && p.rules != RulesNotAvailable:

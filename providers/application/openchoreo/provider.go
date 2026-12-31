@@ -48,6 +48,11 @@ type Provider struct {
 	// unreachable is, per Deployment, since when its cluster couldn't be
 	// reached to apply it (settling).
 	unreachable map[string]time.Time
+	// serving is which Deployments' bindings have the serving property
+	// (addServing), and silent since when a new instance has run with its
+	// check not answered (notAnswered).
+	serving map[string]bool
+	silent  map[string]silentSeen
 	// now is the failure cache's clock (time.Now; tests set it).
 	now func() time.Time
 }

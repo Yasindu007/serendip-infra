@@ -105,6 +105,8 @@ export interface ComponentSpec {
   dependencies?: ComponentDependency[];
   /** The NodePool it runs in (spec 041); its Environment's when unset. */
   pool?: string;
+  /** A path that says the app can take requests (spec 041). */
+  healthPath?: string;
   createdFrom?: TemplateOrigin;
 }
 

@@ -43,6 +43,10 @@ type DeploymentObservation struct {
 	// said of the same release stands (spec 035 T041).
 	AnswerKnown bool
 	SilentPort  int32
+	// SilentPath is the health path that isn't answered on SilentPort, ""
+	// for the port itself. A provider that waits for a new version to answer
+	// says both while it isn't Ready.
+	SilentPath string
 	// Image is the container image Release runs, when the platform says:
 	// the delivery tracker finds the build that made it (spec 030).
 	Image string
@@ -86,6 +90,10 @@ type DeploymentObservation struct {
 	secretEnvResolved bool
 	// imagePort is what the image says it listens on, for the message.
 	imagePort int32
+	// stayed are its pool's apps that couldn't go back to it (spec 041);
+	// poolKnown: this pass read the pool.
+	stayed    []resource.PoolReturn
+	poolKnown bool
 	// started: the app serves again after a backup, or took too long to.
 	started          bool
 	secretEnv        *resource.Condition

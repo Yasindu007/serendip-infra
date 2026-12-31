@@ -221,6 +221,8 @@ func componentTypeSpec() map[string]any {
 				volumeGroupProperty: map[string]any{"type": "integer", "default": 0},
 				// And the named node pool it asks for (pool.go).
 				poolProperty: map[string]any{"type": "string", "default": ""},
+				// And how a copy is replaced (serving.go).
+				servingProperty: servingPropertySchema(),
 			},
 		}},
 		"resources": []any{
@@ -429,8 +431,10 @@ func deploymentTemplate() map[string]any {
 								"memory": "${environmentConfigs.resources.limits.memory}",
 							},
 						},
-						"env":          idContainerEnv,
-						"volumeMounts": podVolumeMounts,
+						"readinessProbe": containerReadiness,
+						"lifecycle":      containerLifecycle,
+						"env":            idContainerEnv,
+						"volumeMounts":   podVolumeMounts,
 						// dyn() is needed to concatenate (T001: no '_+_'
 						// overload for list(EnvFromEntry) otherwise).
 						"envFrom": `${dyn(configurations.toContainerEnvFrom()) + (environmentConfigs.serendipSecretEnv.name != "" ? [{"secretRef": {"name": environmentConfigs.serendipSecretEnv.name}}] : [])}`,

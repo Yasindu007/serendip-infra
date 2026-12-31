@@ -59,11 +59,11 @@ export function AppForm({ project, appId, id }: { project: string | undefined; a
     return () => ctrl.abort();
   }, [id]);
 
-  // Dependencies and the node pool have no field here (they're set through the API): kept as stored.
+  // Dependencies, the node pool and the health path have no field here (they're set through the API): kept as stored.
   const dependencies = existing?.spec.dependencies;
   const dependencyEnvs = (dependencies ?? []).map((d) => d.env);
   const errors: FormErrors = submitted ? validate(state, { creating: false, dependencyEnvs }) : {};
-  const spec = { ...toSpec(state), ...(dependencies && dependencies.length > 0 ? { dependencies } : {}), ...(existing?.spec.pool ? { pool: existing.spec.pool } : {}) };
+  const spec = { ...toSpec(state), ...(dependencies && dependencies.length > 0 ? { dependencies } : {}), ...(existing?.spec.pool ? { pool: existing.spec.pool } : {}), ...(existing?.spec.healthPath ? { healthPath: existing.spec.healthPath } : {}) };
   const request: ApiRequest = { method: "PUT", path: `/v1/components/${id}`, body: existing && { ...existing, spec } };
 
   if (loadError) return <RequestError error={loadError} what="app" />;

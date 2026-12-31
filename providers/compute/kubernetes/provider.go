@@ -52,6 +52,8 @@ type Config struct {
 	// workload runs (one of ManagedLabels). Empty: ComponentWorkloads
 	// can't tell Components apart and answers an error.
 	ComponentLabel string
+	// EnvironmentLabel is the same for the Environment it runs in.
+	EnvironmentLabel string
 }
 
 // Provider implements reconcile.NodeCluster.

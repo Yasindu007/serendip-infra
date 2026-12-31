@@ -428,6 +428,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-389 | A few requests between apps fail when the called one is replaced | Availability (low) | Accepted | Spec 041 T001, 2026-12-31 |
 | RP-390 | Replicated storage isn't supported in a named pool yet | Correctness (low) | Open | Spec 041 T004, 2026-12-31 |
 | RP-391 | Each machine after the first runs a small relay to the image registry | Performance, availability, security (low) | Accepted | Spec 041 T004, 2026-12-31 |
+| RP-392 | Some apps can't go back after borrowing without a deploy | Availability (low) | Accepted | Spec 041 T005, 2026-12-31 |
 
 ---
 
@@ -9013,3 +9014,15 @@ The text below is the T013 record.
 - **Between machines, images travel unencrypted** (RP-041).
 - **Why accepted:** without it no built app starts on an apps machine. The other ways change each machine's container settings, or serve the registry on the network.
 - **Revisit when:** the registry moves (T009), or gets sign-in or TLS: the relay then needs both.
+
+## RP-392 — Some apps can't go back after borrowing without a deploy
+
+- **Kind:** availability (low). **Status:** Accepted, 2026-12-31 (spec 041 T005).
+- **What:** these stay on the platform's machine until they next start, and the Nodes page says why:
+  - an app deployed before T005: it has neither the check nor the wait, and Serendip never restarts an app to add them;
+  - an app with no port open to the outside and no health path: nothing says when its new copy answers, so replacing it could interrupt it.
+- **Also:** one machine of the pool that keeps failing holds back the pool's other apps, because their new copies may land on it. Cordoning it lets them go.
+- **What it costs meanwhile:** memory and processor on the platform's machine. The platform's own services still go first (plan decision 14).
+- **Long-lived connections** (WebSockets) end once when an app goes back, and apps that call each other directly may see a failed request (RP-389).
+- **Why accepted:** the other ways restart an app without knowing that it goes on answering.
+- **Revisit when:** OpenChoreo lets an app have no port, so an internal one can be told from a worker.

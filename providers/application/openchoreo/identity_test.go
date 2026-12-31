@@ -82,7 +82,7 @@ func TestComponentType_IdentityUnsetRendersTodaysPod(t *testing.T) {
 		delete(*where, key)
 	}
 	depl := tpl["spec"].(map[string]any)
-	if want := `${size(environmentConfigs.serendipVolumes) > 0 ? dyn({"type": "Recreate"}) : oc_omit()}`; depl["strategy"] != want {
+	if want := `${size(environmentConfigs.serendipVolumes) > 0 ? dyn({"type": "Recreate"}) : dyn({"type": "RollingUpdate", "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0}})}`; depl["strategy"] != want {
 		t.Errorf("strategy = %q, want %q", depl["strategy"], want)
 	}
 	delete(depl, "strategy")
@@ -103,6 +103,13 @@ func TestComponentType_IdentityUnsetRendersTodaysPod(t *testing.T) {
 			t.Errorf("%s = %q, want it omitted without a named pool", k, v)
 		}
 		delete(pod, k)
+	}
+	// Spec 041: how a copy is replaced, given only by a deploy.
+	for k, on := range map[string]string{"readinessProbe": ".port > 0 ? ", "lifecycle": ".stopAfter > 0 && "} {
+		if v, _ := container[k].(string); !strings.HasPrefix(v, `${environmentConfigs.serendipServing`+on) || !strings.HasSuffix(v, " : oc_omit()}") {
+			t.Errorf("%s = %q, want it omitted until a deploy gives it", k, v)
+		}
+		delete(container, k)
 	}
 	replaced(container, "env", "${dyn(dependencies.toContainerEnvs()) + ("+idOn+" ? "+idConfig+".env : [])}", "${dependencies.toContainerEnvs()}")
 	// The selector labels win over the capability's.
