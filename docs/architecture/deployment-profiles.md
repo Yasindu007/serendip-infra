@@ -228,6 +228,11 @@ Concrete behavior:
   its setup, gets a new plan; so does a failed one. Nodes never asked before
   go first, then the least recently asked, so one that keeps failing can't
   block the others.
+- **Moving the platform's services** (spec 041 T009, goals
+  `movePlatformServices` and `deleteOldVolumes`): proposed while the platform
+  pool has a worker and one of the services' files is on a machine outside it.
+  The deletion of what the move left is proposed after it, never beside it.
+  Each has its own Approval. `operations.md`, "Moving the platform's services".
 - **Settings a server join copies** are the primary's latest reported
   ones (its adoption, or this plan's step on it), so a member that joins
   after the removal gets `--disable=traefik` too.

@@ -125,10 +125,20 @@ RP-198 is closed. New: RP-399 (two members for some minutes), RP-400 (the backup
 - **Files:** `core/reconcile/`, `providers/identity/`, `providers/secrets/`, `providers/observability/`, `providers/build/`, `providers/application/`.
 - **Verify:** people, secret values, apps and images are the same before and after; each interruption is measured; a copy that fails leaves the service where it was; nothing moves, and no old volume goes, without its Approval.
 
+**Done** (2027-01-01), on the real platform. One Approval moves Secrets, sign-in, the image registry and the observability stores to the platform pool, one at a time, each away for 12 to 43 s. Everything was the same afterwards. A second Approval deletes the old files. Results: `verification.md`.
+- **This isn't high availability:** each service still has one copy. All go to one machine, so that one more machine and no more than one can stop them (RP-402). `serendip availability` and the Nodes page now list what stops with each machine.
+- **Needs platform backups** and a confirmed recovery kit first; until then the pool's page says so.
+- **If it's interrupted,** it's finished or taken back from what the cluster shows, before OpenBao or ThunderID are set up, so neither can start empty. In the one case where nobody saw whether the service served, both sets of files are kept and a person decides (`operations.md`).
+- **Replicated storage works in a named pool** (RP-390), on an install from now on; an older one is refused there until its setting is in use.
+- **Priority and room:** every platform service has requests and the platform's priority already. Cilium's and the local storage's parts have none (RP-404).
+- New: RP-402 to RP-405.
+
+
 ## Cluster access
 
 ### T010: The proxy
 - **Before it starts:** the investigation below is with the user, and they have approved its rules. (Of ADR 0039's two gaps, the shell is accepted and the credentials aren't: `spec.md`, "Decided by the user, 2026-12-31".)
+- **Investigated 2027-01-01:** `testdata/t010-findings.md`, with five decisions for the user. Plan decision 11 as written isn't enough.
 - **The investigation:** what an Owner's rights allow, tried on a throwaway cluster, not assumed: making and changing service accounts; their tokens; roles, cluster roles and bindings; certificates; privileged containers, `hostPath`, the host's network and
   namespaces; a workload that uses a privileged service account already there; the API from inside a workload; any other way to more rights or lasting access. Reported: a comparison with AKS; each way, with evidence; which are prevented already; which this spec can
   close simply; which need spec 039; the rules and acceptance tests proposed; what it costs administration and workload identities; decisions for the user.
@@ -174,5 +184,6 @@ RP-198 is closed. New: RP-399 (two members for some minutes), RP-400 (the backup
 ### T016: Acceptance
 - **Do:** all criteria in `verification.md`; the user's walk; one PR.
 - **Also from T004,** on staging: placement, borrowing, a build pulled on another machine and the policies' repair, with Cilium and real K3s machines that join with their agents, and a machine lost for real (`verification.md`, "Not seen yet").
+- **Also from T008** (the user, 2027-01-01): how long the Kubernetes API is away during the first conversion of the datastore, with a probe that's seen to work first: it has to show a stop that's made on purpose.
 - **Before it closes:** every item of `verification.md`, "Not seen yet", is seen, or the user has accepted that it isn't.
 - **Verify:** 30 of 30 pass, and the user accepts the pages.

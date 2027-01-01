@@ -47,6 +47,10 @@ type HTTPSOptions struct {
 	// Check refuses an issuer serendipd can't take, such as one of its
 	// agent issuers, before anything changes; nil takes any.
 	Check func(issuer string) error
+	// Hold takes sign-in for a switch, and answers what lets go of it; an
+	// error while something else stops or moves it, and the switch is tried
+	// again. Nil takes nothing.
+	Hold func() (release func(), err error)
 	// Retry is how long after a failed switch the next starts; zero is a
 	// minute.
 	Retry time.Duration
@@ -311,6 +315,13 @@ func (h *HTTPS) switchTo(ctx context.Context, run *switchRun, from, fromDomain, 
 // end: the switch has happened, so that's no failure. A failure after
 // step 1 began answers what step 1 registered, with the error.
 func (h *HTTPS) doSwitch(ctx context.Context, run *switchRun, from, fromDomain, previous string) (Redirects, error) {
+	if h.o.Hold != nil {
+		release, err := h.o.Hold()
+		if err != nil {
+			return Redirects{}, err
+		}
+		defer release()
+	}
 	if h.o.Check != nil {
 		if err := h.o.Check(run.target); err != nil {
 			return Redirects{}, err

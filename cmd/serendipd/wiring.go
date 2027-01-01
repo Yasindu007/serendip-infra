@@ -59,6 +59,10 @@ const defaultReensureInterval = 5 * time.Minute
 type kubeWiring struct {
 	// client and deployments are what backups run on (spec 032).
 	client *kubernetes.Client
+	// gate keeps two things from stopping or setting up the same platform
+	// service at once, and mover moves their files (spec 041 T009).
+	gate  *reconcile.ServiceGate
+	mover *localpath.Mover
 	// clusterIdentity is who client is to the cluster (spec 035).
 	clusterIdentity reconcile.ClusterIdentity
 	deployments     reconcile.DeploymentProvider
@@ -212,6 +216,8 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	if err != nil {
 		return nil, err
 	}
+	gate, mover := new(reconcile.ServiceGate), localpath.NewMover(client)
+	finishMoves := finishMovesFirst(gate, mover)
 	// Both deployers check that helm is on PATH: a broken install, not a
 	// slow cluster, so it fails startup.
 	gatewayDeployer, err := kgateway.NewDeployer(client, kubeconfigPath)
@@ -491,7 +497,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		return nil
 	}
 	identityHTTPS = thunderid.NewHTTPS(identityDeployer, thunderid.HTTPSOptions{
-		Override: issuerOverride, Console: consoleTLS, Use: useIssuer, Check: checkIssuer,
+		Override: issuerOverride, Console: consoleTLS, Use: useIssuer, Check: checkIssuer, Hold: holdIdentity(gate),
 	})
 	signInSettings := sqlite.NewStore[resource.SignInSettingsSpec, resource.SignInSettingsStatus](db, resource.KindSignInSettings).SetBus(bus)
 	engine.Register(resource.KindSignInSettings, reconcile.NewSignInSettingsReconciler(signInSettings,
@@ -508,6 +514,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	var baoProvider *openbao.Provider
 	plan := setupPlan{
 		storage: func(ctx context.Context) error {
+			if err := finishMoves(ctx); err != nil {
+				return err
+			}
 			p, err := localpath.NewProvider(ctx, client)
 			if err != nil {
 				return err
@@ -518,6 +527,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return nil
 		},
 		secrets: func(ctx context.Context, waiting func(string)) error {
+			if err := finishMoves(ctx); err != nil {
+				return err
+			}
 			// On Cilium, a network policy keeps pods without an identity
 			// from reaching OpenBao (spec 036 plan decision 7). Asked
 			// here, not from the networking loop's cache, which may not
@@ -602,6 +614,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return nil
 		},
 		identity: func(ctx context.Context, ep reconcile.GatewayEndpoint) error {
+			if err := finishMoves(ctx); err != nil {
+				return err
+			}
 			// The install's issuer, or the https one a switch left the chart
 			// with (spec 034 T012): only the HTTPS reconciler moves it. The
 			// console's sign-in over TLS comes back with it, under the
@@ -723,8 +738,8 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capObservability:     observabilityHandle(registry, observability, obsProvider),
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client).UseNames(names.Of)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
-	})
-	return &kubeWiring{client: client, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, members: members, access: access, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, identityCredential: identityDeployer.WorkingCredential, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
+	}, gate)
+	return &kubeWiring{client: client, gate: gate, mover: mover, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, members: members, access: access, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, identityCredential: identityDeployer.WorkingCredential, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, findApp: appFinder(db, names), copies: replicatedClaims}, nil
 }
@@ -947,6 +962,9 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		// Spec 041: an app runs in the pool it asks for.
 		UsePools(sqlite.NewStore[resource.NodePoolSpec, resource.NodePoolStatus](db, resource.KindNodePool),
 			sqlite.NewStore[resource.NodeSpec, resource.NodeStatus](db, resource.KindNode))
+	if s, ok := storage.(*lazyStorage); ok {
+		deploymentReconciler.UseReplicatedInPools(s.replicatedInPools)
+	}
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
 		// Spec 036: a value that moved without a write through Serendip,

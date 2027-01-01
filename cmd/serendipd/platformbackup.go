@@ -167,6 +167,7 @@ func registerPlatformBackups(db *sql.DB, dbPath string, bus event.Bus, engine *r
 			return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{Unsettled: true})
 		},
 		Releases: savedReleases(db, kube),
+		Gate:     kube.gate,
 		Enqueue:  engine.Enqueue,
 		Now:      time.Now,
 	})

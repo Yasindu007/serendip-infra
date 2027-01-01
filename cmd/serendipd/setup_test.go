@@ -44,6 +44,8 @@ type claimStorage struct {
 	asked, deleted []string
 }
 
+func (*claimStorage) RunsInPools(context.Context) (bool, error) { return true, nil }
+
 func (s *claimStorage) EnsureClaim(_ context.Context, c reconcile.Claim, _ bool) (reconcile.ClaimState, error) {
 	s.asked = append(s.asked, c.Name)
 	return reconcile.ClaimState{Exists: true}, nil

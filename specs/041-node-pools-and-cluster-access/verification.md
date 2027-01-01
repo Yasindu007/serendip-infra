@@ -125,7 +125,50 @@ Deleted afterwards. Scripts and timelines: `testdata/trials/promotion/`. Two app
 
 **Not measured:** how long the API was away during the backup and the conversion (that probe was broken; the steps took about 35 s each).
 
+## T009: moving the platform's services (2027-01-01)
+
+On throwaway machines on Google Cloud (Mumbai), installed with `install.sh` and joined with their agents: K3s 1.36.4, Cilium, the whole platform, Ubuntu 24.04; the primary with 4 processors, the others with 2 and 8 GB. Deleted afterwards. Scripts: `testdata/trials/service-move/`.
+
+| Check | Result |
+|---|---|
+| People, Secrets' values, apps and images are the same before and after | **PASS,** after each of six moves. Secrets by their values' hashes; `admin` signs in; a token from before the move still works, so the signing keys are the same; the image's bytes; no app restarted |
+| Each interruption is measured | **PASS.** Table below. The gateway was never away, nor was Serendip by a move |
+| A copy that fails leaves the service where it was | **PASS.** `serendipd` killed in the middle of the copy of the logs: back on the old files after 56 s. No room, a file that differs, a service that doesn't start: in tests |
+| Nothing moves without its Approval | **PASS.** Nothing stopped before it |
+| No old volume goes without its Approval | **PASS.** All old files on disk until the second Approval, all gone after it; those of a failed move are named as such |
+| The old volumes also hold a machine where it is | **PASS.** A machine with them was refused a named pool |
+
+| Service | Files | Away |
+|---|---|---|
+| Secrets | 18 KB | 13 to 16 s |
+| Sign-in | 2 MiB | 14 to 15 s |
+| The image registry | 30 MiB | 12 s |
+| Logs and traces | 516 MiB | 43 s |
+| Metrics | 1 MiB | 39 s |
+| The log and metric queries | | 12 s |
+| The backup before it: Secrets and sign-in | | 9 to 14 s |
+
+**`serendipd` killed (`kill -9`) in the middle,** the service's time away by a check twice a second:
+
+| When | What happened |
+|---|---|
+| Secrets, before its volumes were changed | Back on its old files. 16.5 s by the check, 44 s by Serendip, which waits until it's sure |
+| Sign-in, before its volumes were changed | Back on its old files, 23.5 s |
+| Logs, 6 s into the copy | Back on its old files, 56 s |
+| Metrics, starting on its new files | The move went on by itself, and finished |
+| **Sign-in, when none of its volumes was there** | Finished from the cluster's own record before sign-in was set up, 27.5 s; the whole move succeeded |
+| During the backup before the move | The plan failed and nothing had moved. A new one was offered |
+
+**Replicated storage in a named pool (RP-390),** on four machines: Longhorn installed while one was in a named pool. Its parts ran there, a volume attached in 14 s, its file was read on another machine and back, and an app deployed by Serendip into the pool has 2 of 2 copies.
+On an install from before, the setting waits while any volume is attached: Serendip reads that, and refuses the pool until it's in use.
+
+**In tests:** the mover on a simulated cluster, killed at every single write in both directions; each step of a move stopped and gone on from; a service that doesn't serve after an unwatched switch (both sets kept, a person decides); a backup, a package's job and a sign-in change kept off a service that moves. On two kind machines with 190 MiB: 15.7 s and 23.1 s.
+
+**T010's investigation:** `testdata/t010-findings.md`, on the same cluster.
+
 ## Not seen yet
+
+- **T009, for T016:** on staging, with its real data and domain; a move while apps are busy; an older Longhorn getting the setting after its volumes are detached. Apps reading Secrets, and sign-ins, during a move fail for the seconds above.
 
 - **T008, for T016:** five and seven real machines, and a demotion on them. Serendip's own store isn't on the other members: losing the primary for good is still "Recovering from a lost machine".
 - **T008 with replicated storage:** a copy made again between two promotions, in unit tests only.
@@ -135,4 +178,4 @@ Deleted afterwards. Scripts and timelines: `testdata/trials/promotion/`. Two app
 - **T006, for T009:** replicated volumes, as a failure's text.
 - **T007, for T015:** its commands against a real cluster.
 - **On staging (T016):** Cilium instead of kindnet, real K3s machines that join with their agents, and a machine lost for real.
-- **Replicated storage** with pools: refused until T009 (RP-390), in unit tests only.
+- **Replicated storage** with pools: moving a machine that has copies into a named pool stays refused (RP-390).

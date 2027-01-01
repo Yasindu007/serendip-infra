@@ -84,7 +84,7 @@ func (p *Provider) Rollout(ctx context.Context, namespace, app string) (reconcil
 		Done: st.ObservedGeneration >= o.Metadata.Generation && st.UpdatedReplicas >= want && st.Replicas == st.UpdatedReplicas && st.AvailableReplicas >= st.UpdatedReplicas}
 	switch {
 	case spec.Paused || want == 0 || spec.Strategy.Type != "RollingUpdate" || !noneFewer(spec.Strategy.RollingUpdate.MaxUnavailable, want):
-		out.Hold = holdOneStep
+		out.Hold, out.OneStep = holdOneStep, true
 	default:
 		// The app's own container has both; one beside it needs neither.
 		out.Hold = holdOld

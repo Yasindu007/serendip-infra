@@ -1169,7 +1169,7 @@ func nodeOperations() []Operation {
 			Summary: "How many copies a new app gets in an Environment when nobody says (a Deployment's overrides.config.replicas), and why",
 			Method:  "GET", Path: "/v1/environments/{id}/copies", Params: []Param{id("Environment")}, Hints: Hints{ReadOnly: true}},
 		{Name: "availability_get", CLI: []string{"availability"}, MCP: true,
-			Summary: "The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, and what that makes of every Environment; unknown names what couldn't be read",
+			Summary: "The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, what stops with each machine (singlePoints), and what that makes of every Environment; unknown names what couldn't be read",
 			Method:  "GET", Path: "/v1/availability", Hints: Hints{ReadOnly: true}},
 	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/providers/internal/statekeeper"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
@@ -391,4 +392,10 @@ func mustJSON(v any) json.RawMessage {
 // Waiting says what holds the install up (reconcile.PackageWaiter).
 func (i *Installer) Waiting(ctx context.Context) (string, error) {
 	return kubernetes.WaitingFor(ctx, i.client, Namespace)
+}
+
+// ModelState stops and starts the model server (spec 041 T009).
+func ModelState(client *kubernetes.Client) reconcile.StateKeeper {
+	return statekeeper.Keeper{Client: client, Namespace: Namespace, Collection: "deployments", Name: Service,
+		Claims: map[string]string{"models": pvcName}}
 }

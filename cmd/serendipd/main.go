@@ -332,9 +332,13 @@ func run() error {
 	}
 	volumes, heldVolumes := localVolumes(nodeStores.Nodes, compute, copies, false), localVolumes(nodeStores.Nodes, compute, copies, true)
 	approvals := registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes, heldVolumes)
-	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, findApp, copies, volumes, heartbeats, channel); err != nil {
+	plans, err := registerNodes(ctx, db, bus, engine, nodeStores, compute, findApp, copies, volumes, heartbeats, channel, serviceMoves(db, bus, engine, nodeStores, kube))
+	if err != nil {
 		return err
 	}
+	// However run ends: a service being moved is stopped, and the store is
+	// written.
+	defer plans.Close()
 	if len(agentIssuers) > 0 {
 		agents, err := agentVerifiers(ctx, agentIssuers)
 		if err != nil {
@@ -746,13 +750,13 @@ func newReconcileEngine(db *sql.DB, bus event.Bus) *reconcile.Engine {
 // read through the Compute capability (compute nil: no cluster, so what
 // the cluster says stays Unknown, and volumes nil refuses every removal).
 func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *reconcile.Engine, nodes sqlite.NodeStores, compute reconcile.NodeCluster, findApp reconcile.AppFinder,
-	copies reconcile.VolumeCopies, volumes reconcile.LocalVolumesFunc, heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
+	copies reconcile.VolumeCopies, volumes reconcile.LocalVolumesFunc, heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel, moves *reconcile.ServiceMoves) (*reconcile.TopologyReconciler, error) {
 	opsFor := func(ctx context.Context, nodeID string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return sqlite.NodeOperationsFor(ctx, db, nodeID, phases...)
 	}
 	instance, err := sqlite.InstanceID(ctx, db)
 	if err != nil {
-		return fmt.Errorf("nodes: %w", err)
+		return nil, fmt.Errorf("nodes: %w", err)
 	}
 	join := reconcile.NodeJoin{
 		Approvals: sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus),
@@ -781,17 +785,19 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 			return []graph.ResourceRef{reconcile.PlacementRef}, nil
 		})
 	// The topology planner and the plan runner (spec 031 T020).
-	engine.Register(resource.KindTopologyPlan, reconcile.NewTopologyReconciler(reconcile.TopologyConfig{
+	plans := reconcile.NewTopologyReconciler(reconcile.TopologyConfig{
 		Plans: nodes.Plans, Nodes: nodes.Nodes, Operations: nodes.Operations, OpsFor: opsFor,
 		Approvals: join.Approvals, ApprovalsFor: join.ApprovalsFor, Cluster: compute,
 		TokenHeld: join.TokenHeld, ClusterAPIPort: clusterAPIPort, Copies: copies, LocalVolumes: volumes,
 		ReplicatedStorage: packageInstalled(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance), capReplicatedStorage),
-	}), reconcile.TopologyLister(nodes.Plans))
+		Moves:             moves,
+	})
+	engine.Register(resource.KindTopologyPlan, plans, reconcile.TopologyLister(nodes.Plans))
 	// Every Environment's availability, from the Nodes (spec 031 T023):
 	// single-instance with its reason, rechecked on the engine's resync.
 	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).SetBus(bus)
 	engine.Register(resource.KindEnvironment, reconcile.NewEnvironmentReconciler(envs, nodes.Nodes), lister(envs, resource.KindEnvironment))
-	return nil
+	return plans, nil
 }
 
 // clusterAPIPort is the cluster's API port on its control-plane members

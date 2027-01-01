@@ -64,6 +64,9 @@ type packageJobs struct {
 	jobs map[string]*packageJob
 	// wait is packageJobWait; tests shorten it.
 	wait time.Duration
+	// gate keeps a job from running while one of the package's services is
+	// moved to another machine.
+	gate *ServiceGate
 }
 
 func newPackageJobs() *packageJobs {
@@ -97,6 +100,10 @@ func (js *packageJobs) run(ctx context.Context, p string, op jobOp, instanceID s
 	default:
 		delete(js.jobs, p) // a stale result: nobody is waiting for it
 	}
+	if !js.gate.Hold("package "+p, p) {
+		js.mu.Unlock()
+		return nil, false, true
+	}
 	job := &packageJob{op: op, instanceID: instanceID, spec: spec, done: make(chan struct{})}
 	js.jobs[p] = job
 	js.mu.Unlock()
@@ -105,6 +112,7 @@ func (js *packageJobs) run(ctx context.Context, p string, op jobOp, instanceID s
 	go func() {
 		defer cancel()
 		defer close(job.done)
+		defer js.gate.Release("package " + p)
 		job.state, job.err = do(jobCtx)
 	}()
 	return js.await(p, job)
@@ -123,4 +131,12 @@ func (js *packageJobs) await(p string, j *packageJob) (*packageJob, bool, bool) 
 	}
 	js.mu.Unlock()
 	return j, true, false
+}
+
+// moving reports whether something other than a job holds package p.
+func (js *packageJobs) moving(p string) bool {
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	j := js.jobs[p]
+	return (j == nil || j.finished()) && js.gate.Taken("package "+p, p)
 }

@@ -128,8 +128,10 @@ type PlatformBackupDeps struct {
 	// doesn't start while one deletes a platform backup from a vault. Nil
 	// is none.
 	Unsettled func(context.Context) ([]resource.Approval, error)
-	Enqueue   func(graph.ResourceRef)
-	Now       func() time.Time
+	// Gate keeps a move of either service from running meanwhile.
+	Gate    *ServiceGate
+	Enqueue func(graph.ResourceRef)
+	Now     func() time.Time
 }
 
 // PlatformRecoveryPointReconciler makes each platform backup once (spec 038
@@ -142,12 +144,7 @@ type PlatformBackupDeps struct {
 // services, whatever became of the backup.
 type PlatformRecoveryPointReconciler struct {
 	PlatformBackupDeps
-
-	mu     sync.Mutex
-	closed bool
-	stop   context.CancelFunc // ends the running work
-	doing  string             // its backup's ID, "" for none
-	work   sync.WaitGroup
+	work soloWork
 }
 
 func NewPlatformRecoveryPointReconciler(d PlatformBackupDeps) *PlatformRecoveryPointReconciler {
@@ -158,7 +155,7 @@ var _ Reconciler = (*PlatformRecoveryPointReconciler)(nil)
 
 func (r *PlatformRecoveryPointReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) error {
 	// Asked before the read: work that ended has written its result.
-	if r.working() == ref.ID {
+	if r.work.doing() == ref.ID {
 		return RequeueAfter{}
 	}
 	p, err := r.Points.Get(ctx, ref.ID)
@@ -174,6 +171,9 @@ func (r *PlatformRecoveryPointReconciler) Reconcile(ctx context.Context, ref gra
 		p.Status.Settled = true
 		b.p = p
 		return b.fail(ctx, ReasonPartUnsupported, "this install's backup provider can't back the platform up")
+	}
+	if begun := p.Status.Phase != "" && p.Status.Phase != resource.PlatformBackupQueued; begun && !p.Status.Phase.Done() && !r.Gate.Hold("platform backup "+p.Metadata.ID, GateSecrets, GateIdentity) {
+		return RequeueAfter{}
 	}
 	switch p.Status.Phase {
 	case resource.PlatformBackupPreparing:
@@ -195,45 +195,9 @@ func (r *PlatformRecoveryPointReconciler) Reconcile(ctx context.Context, ref gra
 	return err
 }
 
-func (r *PlatformRecoveryPointReconciler) working() string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.doing
-}
-
 // Close ends the work under way, starting the services again, and waits for
 // it. The backup fails at the next start.
-func (r *PlatformRecoveryPointReconciler) Close() {
-	r.mu.Lock()
-	r.closed = true
-	if r.stop != nil {
-		r.stop()
-	}
-	r.mu.Unlock()
-	r.work.Wait()
-}
-
-// begin runs do for the backup id, unless something runs already. do gets
-// ctx's values, such as who is acting, and not its deadline.
-func (r *PlatformRecoveryPointReconciler) begin(ctx context.Context, id string, do func(context.Context)) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed || r.doing != "" {
-		return
-	}
-	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), platformBackupLimit)
-	r.doing, r.stop = id, cancel
-	r.work.Go(func() {
-		defer func() {
-			cancel()
-			r.mu.Lock()
-			r.doing, r.stop = "", nil
-			r.mu.Unlock()
-			r.Enqueue(graph.ResourceRef{Kind: resource.KindPlatformRecoveryPoint, ID: id})
-		}()
-		do(wctx)
-	})
-}
+func (r *PlatformRecoveryPointReconciler) Close() { r.work.close() }
 
 // platformBackup is one pass, or the work, over one PlatformRecoveryPoint.
 type platformBackup struct {
@@ -339,6 +303,10 @@ func (b *platformBackup) queued(ctx context.Context) error {
 	}
 	if missing != "" {
 		return b.fail(ctx, ReasonPartUnsupported, "this install can't back up its part "+string(missing))
+	}
+	// From here it has pods that use the services' volumes.
+	if !r.Gate.Hold("platform backup "+b.p.Metadata.ID, GateSecrets, GateIdentity) {
+		return b.waiting(ctx, "waiting for a platform service to be moved or changed")
 	}
 	if err := b.prepare(ctx, a, run); err != nil || b.p.Status.Phase.Done() {
 		return err
@@ -482,11 +450,11 @@ func (b *platformBackup) preparing(ctx context.Context) error {
 		ready = ready && o.Ready
 	}
 	if ready {
-		b.r.begin(ctx, run.ID, func(ctx context.Context) {
+		b.r.work.begin(ctx, run.ID, platformBackupLimit, func(ctx context.Context) {
 			if err := b.work(ctx, run, keepers); err != nil && !errors.As(err, &RequeueAfter{}) {
 				log.Printf("reconcile: platform backup %s: %v", run.ID, err)
 			}
-		})
+		}, func() { b.r.Enqueue(graph.ResourceRef{Kind: resource.KindPlatformRecoveryPoint, ID: run.ID}) })
 	} else if b.r.Now().Sub(*b.p.Status.StartedAt) > beginWait {
 		return b.fail(ctx, ReasonBackupNotStarted, "the platform didn't get the backup ready in time; nothing was stopped")
 	}
@@ -651,7 +619,7 @@ func (b *platformBackup) copyStopped(ctx context.Context, run PlatformRun, keepe
 			return c, fmt.Errorf("stop %s: %w", part, err)
 		}
 	}
-	if err := b.until(ctx, func() (bool, error) { return all(ctx, keepers, func(s StateService) bool { return s.Stopped }) }); err != nil {
+	if err := until(ctx, func() (bool, error) { return all(ctx, keepers, func(s StateService) bool { return s.Stopped }) }); err != nil {
 		return c, fmt.Errorf("wait for the services to stop: %w", err)
 	}
 	c.at, c.files = b.r.Now().UTC(), map[resource.PlatformPart]PlatformFiles{}
@@ -723,7 +691,7 @@ func all(ctx context.Context, keepers map[resource.PlatformPart]StateKeeper, ok 
 func (b *platformBackup) servesAgain(ctx context.Context, keepers map[resource.PlatformPart]StateKeeper) (started, serving bool) {
 	ctx, cancel := context.WithTimeout(ctx, servingWait)
 	defer cancel()
-	err := b.until(ctx, func() (bool, error) {
+	err := until(ctx, func() (bool, error) {
 		if !started {
 			if err := startServices(ctx, keepers); err != nil {
 				return false, err
@@ -737,7 +705,7 @@ func (b *platformBackup) servesAgain(ctx context.Context, keepers map[resource.P
 
 // until asks done until it's true. An error is asked about again, for up to
 // platformErrorsFor.
-func (b *platformBackup) until(ctx context.Context, done func() (bool, error)) error {
+func until(ctx context.Context, done func() (bool, error)) error {
 	var since time.Time
 	for {
 		ok, err := done()
@@ -803,7 +771,7 @@ func (b *platformBackup) upload(ctx context.Context, run PlatformRun, c copied, 
 func (b *platformBackup) uploadPart(ctx context.Context, run PlatformRun, part resource.PlatformPart) (ok bool, err error) {
 	var o PlatformObservation
 	asked := false
-	err = b.until(ctx, func() (bool, error) {
+	err = until(ctx, func() (bool, error) {
 		if !asked {
 			if err := b.runner.UploadPlatformPart(ctx, run, part); err != nil {
 				return false, err
@@ -843,6 +811,9 @@ func (b *platformBackup) settle(ctx context.Context) error {
 		if err != nil {
 			return err // setting them up starts them
 		}
+		if !r.Gate.Hold("platform backup "+b.p.Metadata.ID, GateSecrets, GateIdentity) {
+			return RequeueAfter{} // a move has one stopped
+		}
 		if err := startServices(ctx, keepers); err != nil {
 			return err
 		}
@@ -866,6 +837,7 @@ func (b *platformBackup) settle(ctx context.Context) error {
 	} else if !gone {
 		return RequeueAfter{}
 	}
+	r.Gate.Release("platform backup " + b.p.Metadata.ID)
 	// Nothing is uploaded before the stop.
 	if b.p.Status.Phase == resource.PlatformBackupFailed && b.p.Status.Stop != nil {
 		if r.Now().Sub(*b.p.Status.FinishedAt) > forgetFor {

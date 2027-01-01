@@ -79,6 +79,8 @@ type TopologyConfig struct {
 	// is, since nobody can say what it holds.
 	Copies       VolumeCopies
 	LocalVolumes LocalVolumesFunc
+	// Moves moves the platform's own services; nil: none are.
+	Moves *ServiceMoves
 }
 
 // TopologyReconciler is the planner (PlannerRef) and the runner (every
@@ -87,7 +89,9 @@ type TopologyReconciler struct {
 	c TopologyConfig
 	// erring is when each plan's current step first failed to read or
 	// write, cleared by a pass that doesn't (the one goroutine's).
-	erring  map[string]time.Time
+	erring map[string]time.Time
+	// moving is the service move under way, by its plan's ID.
+	moving  soloWork
 	now     func() time.Time
 	started time.Time
 	logf    func(format string, args ...any)
@@ -138,6 +142,11 @@ func (r *TopologyReconciler) Reconcile(ctx context.Context, ref graph.ResourceRe
 	if ref == PlannerRef {
 		return r.propose(ctx)
 	}
+	// Asked before the read: a move that ended has written its result, and
+	// one under way is the plan's only writer.
+	if r.moving.doing() == ref.ID {
+		return RequeueAfter{Delay: joinRecheck}
+	}
 	p, err := r.c.Plans.Get(ctx, ref.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
@@ -160,6 +169,9 @@ func (r *TopologyReconciler) Reconcile(ctx context.Context, ref graph.ResourceRe
 type planInventory struct {
 	inv    topology.Inventory
 	byName map[string]resource.Node
+	// services are read for a move's plan only.
+	services servicesSeen
+	kept     []KeptVolume
 }
 
 // inventoryOf builds the inventory: joined Nodes, and the compatible ones
@@ -363,6 +375,11 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 	if err := r.wantReplicatedStorage(ctx, all, plans, pi, desired); err != nil {
 		return err
 	}
+	if _, ok := joinedPrimary(all); ok {
+		if err := r.wantServiceMoves(ctx, all, plans, &pi, desired); err != nil {
+			return err
+		}
+	}
 	have := map[string]resource.TopologyPlan{}
 	var errs []error
 	for _, p := range plans {
@@ -370,10 +387,11 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 		// looks first; a changed cluster, or other steps, make a new one. Plans whose steps
 		// are safe to repeat are, and wait for a person again: the bundled
 		// ingress controller's removal (spec 037 plan Amendment 1),
-		// preparing for replicated storage, and three control-plane members
-		// (spec 041 T008: each step finds what the last plan left).
+		// preparing for replicated storage, three control-plane members
+		// (spec 041 T008: each step finds what the last plan left), and the
+		// platform's services, which a stopped plan leaves running.
 		if want, ok := desired[planKey(p.Spec)]; ok && p.Status.Phase == resource.PlanFailed && sameSteps(want, p.Spec) &&
-			p.Spec.Goal != resource.PlanGoalRemoveBundledIngress && p.Spec.Goal != resource.PlanGoalReplicatedStorage && p.Spec.Goal != resource.PlanGoalHA {
+			!repeatable[p.Spec.Goal] {
 			delete(desired, planKey(p.Spec))
 		}
 	}
@@ -432,6 +450,13 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 	return firstErr(errs...)
 }
 
+// repeatable are the goals whose plan is proposed again after it failed.
+var repeatable = map[resource.PlanGoal]bool{resource.PlanGoalRemoveBundledIngress: true, resource.PlanGoalReplicatedStorage: true,
+	resource.PlanGoalHA: true, resource.PlanGoalMoveServices: true, resource.PlanGoalDeleteOldVolumes: true}
+
+// noBaseline are the goals whose plans touch no object that's counted.
+var noBaseline = map[resource.PlanGoal]bool{resource.PlanGoalReplicatedStorage: true, resource.PlanGoalMoveServices: true, resource.PlanGoalDeleteOldVolumes: true}
+
 // changing reports whether the cluster is mid-change: a plan running, or
 // a Node joining, being removed, or asked to be. An even count then is
 // passing (an HA plan's step 5, a removal's member gone before its Node).
@@ -454,10 +479,10 @@ func changing(all []resource.Node, plans []resource.TopologyPlan) bool {
 }
 
 // sameSteps reports whether two plans, made from the same inventory, do the
-// same to the same machines. Their texts may differ.
+// same to the same machines, services and volumes. Their texts may differ.
 func sameSteps(a, b resource.TopologyPlanSpec) bool {
 	return a.InventoryVersion == b.InventoryVersion && slices.EqualFunc(a.Steps, b.Steps, func(x, y resource.PlanStep) bool {
-		return x.Action == y.Action && x.NodeID == y.NodeID
+		return x.Action == y.Action && x.NodeID == y.NodeID && x.Service == y.Service && slices.Equal(x.Volumes, y.Volumes)
 	})
 }
 
@@ -580,6 +605,12 @@ func (r *TopologyReconciler) planConsequence(ctx context.Context, spec resource.
 	if spec.Goal == resource.PlanGoalReplicatedStorage {
 		return replicatedStorageConsequence
 	}
+	if spec.Goal == resource.PlanGoalMoveServices {
+		return r.moveConsequence(ctx, spec, pi)
+	}
+	if spec.Goal == resource.PlanGoalDeleteOldVolumes {
+		return deleteConsequence(spec, pi)
+	}
 	if spec.Goal != resource.PlanGoalRemoveBundledIngress {
 		return ""
 	}
@@ -656,7 +687,7 @@ func (r *TopologyReconciler) start(ctx context.Context, p resource.TopologyPlan)
 		}
 	}
 	// Preparing machines touches nothing in the cluster: no check uses one.
-	if p.Spec.Goal != resource.PlanGoalReplicatedStorage &&
+	if !noBaseline[p.Spec.Goal] &&
 		!slices.ContainsFunc(p.Spec.Steps, func(s resource.PlanStep) bool { return s.Action == resource.PlanSnapshotObjects }) {
 		snap, err := r.c.Cluster.ManagedObjects(ctx)
 		if err != nil {
@@ -872,6 +903,20 @@ func (r *TopologyReconciler) step(ctx context.Context, p *resource.TopologyPlan,
 	case resource.PlanFinalCheck:
 		return r.finalCheck(ctx, p)
 	}
+	if r.c.Moves != nil {
+		switch s.Action {
+		case resource.PlanBackupPlatform:
+			return r.backupPlatform(ctx, p)
+		case resource.PlanMoveService:
+			return r.moveService(ctx, p, s, res)
+		case resource.PlanMoveWorkers:
+			return r.moveWorkers(ctx, p, res)
+		case resource.PlanCheckServices:
+			return r.checkServices(ctx, p, res)
+		case resource.PlanDeleteOldVolumes:
+			return r.deleteOldVolumes(ctx, s, res)
+		}
+	}
 	return stepFailed("this server can't run a %s step yet", s.Action), nil
 }
 
@@ -930,7 +975,7 @@ func clusterState(s resource.PlanStep, p resource.TopologyPlan) string {
 	case resource.PlanFinalCheck:
 		return "every step ran; the final check found the cluster not as planned: see the step's message"
 	}
-	return "see the step's message"
+	return cmp.Or(serviceMoveState(s), "see the step's message")
 }
 
 func clusterObjects(s Snapshot) []resource.ClusterObject {

@@ -161,9 +161,10 @@ Site → Cluster → Node
   a result. Params never hold a secret. Written only by the server and
   the agent. *Azure:* an Arc machine's run command.
 - **TopologyPlan** (spec 031) — the planner's recommended change of
-  roles: a goal (`ha`, `oddMembers`, `removeBundledIngress` or
-  `prepareReplicatedStorage`), ordered steps (action,
-  node, why, risk, check), the digest of the inventory it was made from;
+  roles or of where the platform runs: a goal (`ha`, `oddMembers`,
+  `removeBundledIngress`, `prepareReplicatedStorage`, `movePlatformServices`
+  or `deleteOldVolumes`), ordered steps (action, node, platform service and
+  its volumes, why, risk, check), how far each service's move got, the digest of the inventory it was made from;
   phase `Proposed` → `Approved` → `Running` → `Succeeded`/`Failed`, or
   `Superseded`. Written only by the planner and runner; applied through
   an `apply` Approval. *Azure:* an Advisor recommendation applied after

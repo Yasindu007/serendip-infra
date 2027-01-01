@@ -426,7 +426,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-387 | A Kubernetes credential an Owner makes outlives their role: blocking them ends access through Serendip only | Security | Open, **blocks GA**: 041's T010, the rest 039 (S14) | Spec 041 ADR 0039, 2026-12-31 |
 | RP-388 | Borrowing, Serendip and the gateway need machine 1 | Availability | Accepted for spec 041 only | Spec 041 plan decision 16, 2026-12-31 |
 | RP-389 | A few requests between apps fail when the called one is replaced | Availability (low) | Accepted | Spec 041 T001, 2026-12-31 |
-| RP-390 | Replicated storage isn't supported in a named pool yet | Correctness (low) | Open | Spec 041 T004, 2026-12-31 |
+| RP-390 | On an older install, replicated storage isn't supported in a named pool until no volume is in use | Correctness (low) | Accepted | Spec 041 T004, 2026-12-31 |
 | RP-391 | Each machine after the first runs a small relay to the image registry | Performance, availability, security (low) | Accepted | Spec 041 T004, 2026-12-31 |
 | RP-392 | Some apps can't go back after borrowing without a deploy | Availability (low) | Accepted | Spec 041 T005, 2026-12-31 |
 | RP-393 | With more than half of the machines off, Kubernetes moves no app off a machine that died | Availability | Open | Spec 041 T005 on staging, 2026-12-31 |
@@ -438,6 +438,10 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-399 | While a plan to three members runs, the cluster has two for some minutes, and losing either stops its API | Availability | Accepted | Spec 041 T008, 2027-01-01 |
 | RP-400 | The backup a plan to three members takes stays on the primary's own disk | Operations | Accepted | Spec 041 T008, 2027-01-01 |
 | RP-401 | On a cluster of one or two members the planner reads every machine's volumes at each pass | Performance (low) | Accepted | Spec 041 T008, 2027-01-01 |
+| RP-402 | After a move, all the platform's services with files are on one machine, and stop with it | Availability | Accepted until platform services can run twice | Spec 041 T009, 2027-01-01 |
+| RP-403 | A platform service's old files stay readable on the old machine until a person deletes them | Security (low), capacity | Accepted | Spec 041 T009, 2027-01-01 |
+| RP-404 | Some parts of Kubernetes' network and storage have no memory request, or a small one | Capacity (low) | Accepted | Spec 041 T009, 2027-01-01 |
+| RP-405 | Serendip stopped twice at two exact moments can send a service back that served for a moment from its new files | Correctness (low) | Accepted | Spec 041 T009, 2027-01-01 |
 
 ---
 
@@ -8985,6 +8989,7 @@ The text below is the T013 record.
 - **What:** spec 041 lets an Owner change things with `kubectl` through Serendip. With that they can make a service account's token, a certificate or a role binding, which the API server takes without asking Serendip. Blocking the person, signing them out everywhere or taking the role away ends their access **through Serendip**, within 30 seconds. It doesn't end that credential. Such a credential, or a workload made to hold one, can also delete at the API server without an Approval (constitution 5).
 - **What limits it:** only an Owner at `/` can do it, each change is in Activity with their name, and the API server is on the private network only.
 - **Until it's closed:** no page, command, alert or document may say that blocking somebody ends their access to the cluster. After blocking an Owner, look in Activity for the tokens, certificates and role bindings they made, and delete those.
+- **Investigated 2027-01-01** (`specs/041-node-pools-and-cluster-access/testdata/t010-findings.md`): the ways are more and shorter than this entry says. One `HelmChart` object, or one pod with the host's files, gives the whole cluster. Rules that close them are proposed; the user decides before T010.
 - **Revisit when:** before spec 041's T010, and when spec 039 starts.
 
 ## RP-388 — Borrowing, Serendip and the gateway need machine 1
@@ -9001,16 +9006,14 @@ The text below is the T013 record.
 - **Why accepted:** only the called app can finish what it has when it's told to stop, or the caller try again. Sending every call through the gateway would slow all of them.
 - **Revisit when:** a service mesh or the network's own proxy is considered for another reason.
 
-## RP-390 — Replicated storage isn't supported in a named pool yet
+## RP-390 — On an older install, replicated storage isn't supported in a named pool until no volume is in use
 
-- **Kind:** correctness (low). **Status:** Open, 2026-12-31 (spec 041 T004).
-- **What:** Longhorn's own pods don't tolerate a named pool's taint, nor were they tried behind the control plane's. An app with a replicated volume may not start in a named pool.
-- **What Serendip does meanwhile, so nothing claims it works:**
-  - an app with a replicated volume isn't deployed to a named pool: its page says it isn't supported there yet (`VolumesUnsupported`), and what runs is left as it is;
-  - a machine with any copy of a replicated volume isn't moved into a named pool, though another machine has a whole copy;
-  - while a volume in use isn't tied to one machine (replicated, or on a network share), the control plane's machine doesn't get its taint. Apps are still kept off it by the refusing policy; what's lost is the second guard, for work Serendip doesn't place. It isn't shown anywhere but here.
-- **Why not fixed here:** Longhorn changes its tolerations only while every volume is detached, so it's an interruption the user must agree to. T009 moves volumes and is the place for it. None of the three was seen on a cluster with Longhorn, only in unit tests.
-- **Revisit when:** T009 starts, or a named pool is wanted beside replicated storage.
+- **Kind:** correctness (low). **Status:** Accepted, 2027-01-01 (spec 041 T009; open since T004).
+- **What changed in T009:** Longhorn is installed with a toleration of the pools' taint. Seen on real machines: its parts run in a named pool, a volume attaches there and its file is read on other machines.
+- **What's left:** Longhorn takes that setting only while every volume is detached. A cluster that had the package before has it written and not in use. Serendip reads which (`RunsInPools`), and until it's in use an app with a replicated volume isn't deployed to a named pool: its page says why.
+- **To get it in use:** scale the apps with replicated volumes to zero for some minutes, then start them again. Serendip never does this by itself.
+- **Still refused:** moving a machine that has a copy of a replicated volume into a named pool. And while such a volume is in use, the control plane's machine doesn't get its taint: its toleration isn't set or tried. Apps are kept off it by the refusing policy.
+- **Revisit when:** somebody needs either of the two.
 
 ## RP-391 — Each machine after the first runs a small relay to the image registry
 
@@ -9107,6 +9110,7 @@ The text below is the T013 record.
   - **What it can't promise:** *never twice*. Kubernetes keeps the order only for a rollout. When a copy is evicted or deleted, or its machine is emptied, the new one starts while the old one is still ending (seconds). When a machine is cut off, the old copy can go on running beside the new one for as long as that lasts, minutes or hours, as with `recovery: fast` (RP-396).
   - **So with it:** refuse more than one copy and `recovery: fast` beside it, and say on the form that it's for apps that *mind* an overlap, not for ones that lose data by it. Those need a lock of their own (a database lock or a Kubernetes Lease), or a volume only one copy can have.
   - **Recommended:** build it only for a real app that needs it, with the form of T013 or after GA. An app with files has it already.
+- **Decided by the user, 2027-01-01:** deferred until a real application requires it. The limitations above stay documented.
 - **Revisit when:** somebody has such an app; or T013 writes the form's text.
 
 ## RP-399 — While a plan to three members runs, the cluster has two for some minutes
@@ -9117,6 +9121,12 @@ The text below is the T013 record.
 - **Made shorter and safer by:** emptying the second machine beforehand; starting no promotion while a member is missing; refusing to drain, remove or move the machines the plan names; a snapshot first when the datastore is replicated already.
 - **If the plan stops there,** the window lasts until a person applies the next one. Availability then counts the machine as a member that's down.
 - **Why not otherwise:** the datastore takes one new member at a time, and three at once from nothing is a new cluster.
+- **Accepted by the user, 2027-01-01,** as a temporary window that the Approval has to name. It does: "While the cluster has two members, losing either stops its API".
+- **Can it be shorter?** Studied 2027-01-01 from T008's timeline, nothing changed:
+  - **Most of it** is the second machine leaving as a worker, its new installation, and its datastore catching up. Its emptying is outside already.
+  - **Both at once:** no. The datastore takes one new member at a time.
+  - **Uninstalling the second worker before the first joins:** possible, and would take its uninstall out of the window, some tens of seconds. But its machine is then out of the cluster for longer, and if the first promotion fails, two machines need repair instead of one. Not worth it.
+  - **So it stays,** kept short by what's listed above.
 - **Revisit when:** a promotion is ever seen to hang in between.
 
 ## RP-400 — The backup a plan to three members takes stays on the primary's own disk
@@ -9133,3 +9143,33 @@ The text below is the T013 record.
 - **What:** to promote no machine with a volume's only copy, each pass lists the cluster's volumes once per machine but the primary. It's for an even number of members, or one member with at least three machines. On one laptop, or with three members, there's no read.
 - **Cost:** about 15 ms and 30 KB for each machine, every 30 s, measured on four machines with five volumes.
 - **Revisit when:** a cluster has hundreds of volumes: then one list for all machines.
+
+## RP-402 — After a move, all the platform's services with files are on one machine
+
+- **Kind:** availability. **Status:** Accepted until the platform's services can run twice, 2027-01-01 (spec 041 T009).
+- **What:** Secrets, sign-in, the image registry, logs and metrics each run once. Moving them to the platform pool takes their load off the primary. It isn't high availability: now two machines can each stop part of the platform, the primary (Serendip and the gateway) and the platform's machine (the rest).
+- **Said in:** the Approval, `serendip availability` ("What stops with one machine"), and `operations.md`.
+- **Why one machine, when the pool has two:** with one copy each, spreading them makes either machine's loss stop something, and doubles what has to be up for sign-in to work.
+- **Revisit when:** the spec for platform services that run twice is written.
+
+## RP-403 — A platform service's old files stay on the old machine until a person deletes them
+
+- **Kind:** security (low), capacity. **Status:** Accepted, 2027-01-01 (spec 041 T009).
+- **What:** a move copies, and keeps the old files as the way back. OpenBao's are encrypted, as always. Sign-in's are ThunderID's own, as readable to root there as before the move. They take their room twice.
+- **How it ends:** a second plan, offered as soon as the move is done, whose Approval names each volume. Deleting is the file system's own: it isn't a wipe of the disk.
+- **Revisit when:** somebody hands back a machine: wipe its disk, as for any removed one.
+
+## RP-404 — Some parts of Kubernetes' network and storage have no memory request
+
+- **Kind:** capacity (low). **Status:** Accepted, 2027-01-01 (spec 041 T009).
+- **What:** every platform service asks for its memory and processor. Cilium's agent (73m and 210 MiB used), its proxy and operator, and the local storage's provisioner don't, so the scheduler counts a machine as having about 250 MiB more room than it has.
+- **What limits it:** they have Kubernetes' highest priority, so they're the last to be pushed out.
+- **Why not set here:** they're K3s' and Cilium's own, and a changed Cilium setting restarts the network on every machine.
+- **Revisit when:** the next change of Cilium's version, which restarts it anyway.
+
+## RP-405 — Two stops at two exact moments can send a service back that served for a moment
+
+- **Kind:** correctness (low). **Status:** Accepted, 2027-01-01 (spec 041 T009).
+- **What:** a service didn't start on its new files and is being sent back. Serendip stops there. At its next start the service is found on the new files and given another chance; it serves, and Serendip stops again before it writes that down; then the service fails for 5 minutes. It's sent back to its old files, without what was written in that moment.
+- **What's kept:** the new files, marked as a copy that failed, until a person's Approval deletes them.
+- **Revisit when:** it's ever seen.

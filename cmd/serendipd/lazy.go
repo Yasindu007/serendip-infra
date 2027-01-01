@@ -177,6 +177,7 @@ type lazyStorage struct {
 // claimMaker makes apps' volumes on one kind of storage. Deleting them is
 // the same for every kind.
 type claimMaker interface {
+	RunsInPools(ctx context.Context) (bool, error)
 	EnsureClaim(ctx context.Context, c reconcile.Claim, create bool) (reconcile.ClaimState, error)
 }
 
@@ -210,6 +211,14 @@ func (l *lazyStorage) claims() (reconcile.ClaimProvider, error) {
 		return nil, reconcile.ErrClaimsUnsupported
 	}
 	return c, nil
+}
+
+func (l *lazyStorage) replicatedInPools(ctx context.Context) (bool, error) {
+	p, err := l.replicated.get()
+	if err != nil {
+		return false, reconcile.ErrReplicatedNotReady
+	}
+	return p.RunsInPools(ctx)
 }
 
 func (l *lazyStorage) EnsureClaim(ctx context.Context, c reconcile.Claim, create bool) (reconcile.ClaimState, error) {

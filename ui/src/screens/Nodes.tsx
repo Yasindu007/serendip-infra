@@ -664,6 +664,7 @@ export function PlanDetail({ id }: { id: string }) {
                 <div className="pipeline-head">
                   <h3 className="subsection-title">
                     {st.n}. {planActionWord[st.action] ?? st.action}
+                    {st.service && ` (${st.service})`}
                     {st.nodeId && `: ${nodeName(st.nodeId)}`}
                   </h3>
                   <StatusText kind={sw.kind}>{sw.word}</StatusText>

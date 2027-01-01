@@ -43,3 +43,11 @@ func SetGatewayLookupTimeout(d time.Duration) func() {
 	gatewayLookupTimeout = d
 	return func() { gatewayLookupTimeout = old }
 }
+
+// SetMoveServeLimit shortens how long a moved service may take to serve. It
+// answers the undo.
+func SetMoveServeLimit(d time.Duration) func() {
+	old := moveServeLimit
+	moveServeLimit = d
+	return func() { moveServeLimit = old }
+}

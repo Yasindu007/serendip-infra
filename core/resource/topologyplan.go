@@ -28,9 +28,15 @@ const (
 	// PlanGoalReplicatedStorage: every machine set up for the installed
 	// replicated storage package (spec 032 T016).
 	PlanGoalReplicatedStorage PlanGoal = "prepareReplicatedStorage"
+	// PlanGoalMoveServices: the platform's own services, with their files,
+	// on a machine of the platform pool (spec 041 plan decision 9).
+	PlanGoalMoveServices PlanGoal = "movePlatformServices"
+	// PlanGoalDeleteOldVolumes: the volumes a move left behind, deleted.
+	PlanGoalDeleteOldVolumes PlanGoal = "deleteOldVolumes"
 )
 
-var planGoals = []PlanGoal{PlanGoalHA, PlanGoalOddMembers, PlanGoalRemoveBundledIngress, PlanGoalReplicatedStorage}
+var planGoals = []PlanGoal{PlanGoalHA, PlanGoalOddMembers, PlanGoalRemoveBundledIngress, PlanGoalReplicatedStorage,
+	PlanGoalMoveServices, PlanGoalDeleteOldVolumes}
 
 // PlanAction is what one step does.
 type PlanAction string
@@ -61,15 +67,34 @@ const (
 	// PlanPrepareReplicatedStorage sets one machine up for the replicated
 	// storage package (spec 032 T016).
 	PlanPrepareReplicatedStorage PlanAction = "prepareReplicatedStorage"
+	// PlanBackupPlatform makes a platform backup, and waits until it's in
+	// the vault.
+	PlanBackupPlatform PlanAction = "backupPlatform"
+	// PlanMoveService stops one platform service, copies its volumes to the
+	// step's Node, and starts it there.
+	PlanMoveService PlanAction = "moveService"
+	// PlanMoveWorkers has the platform's work without files start again in
+	// the platform pool, each new copy before the old one goes.
+	PlanMoveWorkers PlanAction = "moveWorkers"
+	// PlanCheckServices checks that the services are where the plan put them.
+	PlanCheckServices PlanAction = "checkServices"
+	// PlanDeleteOldVolumes deletes the volumes a service left on the step's
+	// Node, for good.
+	PlanDeleteOldVolumes PlanAction = "deleteOldVolumes"
 )
 
 var planActions = []PlanAction{PlanSnapshotObjects, PlanBackupDatastore, PlanConvertDatastore,
 	PlanCompareObjects, PlanRefreshWatchers, PlanJoinControlPlane, PlanDrain, PlanPromote, PlanDemote, PlanRemove, PlanFinalCheck,
-	PlanClaimDefinitions, PlanDisableBundledIngress, PlanPrepareReplicatedStorage}
+	PlanClaimDefinitions, PlanDisableBundledIngress, PlanPrepareReplicatedStorage,
+	PlanBackupPlatform, PlanMoveService, PlanMoveWorkers, PlanCheckServices, PlanDeleteOldVolumes}
 
 // clusterWide are the actions that read the whole cluster and act on no
 // one Node; every other action names its Node.
-var clusterWide = []PlanAction{PlanSnapshotObjects, PlanCompareObjects, PlanRefreshWatchers, PlanFinalCheck, PlanClaimDefinitions}
+var clusterWide = []PlanAction{PlanSnapshotObjects, PlanCompareObjects, PlanRefreshWatchers, PlanFinalCheck, PlanClaimDefinitions,
+	PlanBackupPlatform, PlanMoveWorkers, PlanCheckServices}
+
+// ofService are the actions on one platform service.
+var ofService = []PlanAction{PlanMoveService, PlanDeleteOldVolumes}
 
 // PlanStep is one step, as reviewed.
 type PlanStep struct {
@@ -77,9 +102,14 @@ type PlanStep struct {
 	Action PlanAction `json:"action"`
 	// NodeID is the Node the step acts on, when it acts on one.
 	NodeID string `json:"nodeId,omitempty"`
-	Why    string `json:"why"`
-	Risk   string `json:"risk,omitempty"`
-	Check  string `json:"check"`
+	// Service is the platform service the step acts on, when it acts on one.
+	Service string `json:"service,omitempty"`
+	// Volumes are the cluster's names of the volumes a deletion deletes:
+	// these and no others.
+	Volumes []string `json:"volumes,omitempty"`
+	Why     string   `json:"why"`
+	Risk    string   `json:"risk,omitempty"`
+	Check   string   `json:"check"`
 }
 
 // TopologyPlanSpec is the plan as the planner wrote it.
@@ -129,6 +159,52 @@ type TopologyPlanStatus struct {
 	// Backup is where the datastore's backup was written on the primary
 	// (the way back after a failed conversion).
 	Backup string `json:"backup,omitempty"`
+	// PlatformBackup is the PlatformRecoveryPoint a move started with.
+	PlatformBackup string `json:"platformBackup,omitempty"`
+	// Moves are how each service's move went, in the order they ran.
+	Moves []ServiceMove `json:"moves,omitempty"`
+}
+
+// MovePhase is how far a service's move got.
+type MovePhase string
+
+const (
+	// MoveCopying: the service is stopped and its files are copied. The old
+	// volumes are still its own.
+	MoveCopying MovePhase = "Copying"
+	// MoveSwitching: every copy was checked, and the service's claims are
+	// being given the new volumes.
+	MoveSwitching MovePhase = "Switching"
+	// MoveStarting: the service starts on the new volumes.
+	MoveStarting MovePhase = "Starting"
+	// MoveReturning: it never served from the new volumes, and is going back
+	// to the old ones.
+	MoveReturning MovePhase = "Returning"
+	// MoveDone: it serves from the new volumes.
+	MoveDone MovePhase = "Moved"
+	// MoveReturned: it's where it was.
+	MoveReturned MovePhase = "Returned"
+	// MoveUnsure: it has the new volumes and doesn't serve, and it may have
+	// served while nobody looked. Both sets of files are kept, and a person
+	// decides.
+	MoveUnsure MovePhase = "Unsure"
+)
+
+// ServiceMove is one service's move.
+type ServiceMove struct {
+	// N is the plan's step.
+	N       int       `json:"n"`
+	Service string    `json:"service"`
+	Phase   MovePhase `json:"phase"`
+	// Files and Bytes are what was copied and found the same on both sides.
+	Files int64 `json:"files,omitempty"`
+	Bytes int64 `json:"bytes,omitempty"`
+	// StoppedAt and ServingAt are the interruption: from the request to stop
+	// until it was seen to serve.
+	StoppedAt time.Time `json:"stoppedAt,omitzero"`
+	ServingAt time.Time `json:"servingAt,omitzero"`
+	// Message says why it went back.
+	Message string `json:"message,omitempty"`
 }
 
 // ClusterObject names one cluster object, with the ID that tells a
@@ -177,7 +253,7 @@ func ValidateTopologyPlan(m Metadata, s TopologyPlanSpec) error {
 		return invalid("metadata.ownerRefs: a plan belongs to the platform (no owner)")
 	}
 	if !slices.Contains(planGoals, s.Goal) {
-		return invalid("goal: ha, oddMembers, removeBundledIngress or prepareReplicatedStorage")
+		return invalid("goal: ha, oddMembers, removeBundledIngress, prepareReplicatedStorage, movePlatformServices or deleteOldVolumes")
 	}
 	if len(s.Steps) == 0 || len(s.Steps) > MaxPlanSteps {
 		return invalid("steps: 1 to %d", MaxPlanSteps)
@@ -200,6 +276,15 @@ func ValidateTopologyPlan(m Metadata, s TopologyPlanSpec) error {
 				return invalid("steps[%d].nodeId: %s acts on the whole cluster, not one Node", i, st.Action)
 			}
 			return invalid("steps[%d].nodeId: %s needs the Node it acts on", i, st.Action)
+		}
+		if (st.Service != "") != slices.Contains(ofService, st.Action) {
+			return invalid("steps[%d].service: only %s and %s name a service, and they must", i, PlanMoveService, PlanDeleteOldVolumes)
+		}
+		if !validText(st.Service, MaxPlanTextLen) {
+			return invalid("steps[%d].service: at most %d characters", i, MaxPlanTextLen)
+		}
+		if (len(st.Volumes) > 0) != (st.Action == PlanDeleteOldVolumes) {
+			return invalid("steps[%d].volumes: only %s names volumes, and it must", i, PlanDeleteOldVolumes)
 		}
 		if err := plainText("why", st.Why, MaxPlanTextLen); err != nil {
 			return err

@@ -22,6 +22,10 @@ var stateWorkload = kubernetes.Workload{
 
 var errNoCluster = errors.New("openbao: not connected to the cluster it runs on")
 
+// NewState stops and starts OpenBao before it's set up, to finish a move that
+// a restart cut short. It never says that OpenBao serves: nothing unseals it.
+func NewState(cluster *kubernetes.Client) *Provider { return &Provider{cluster: cluster} }
+
 func (p *Provider) StateVolumes() []reconcile.StateVolume {
 	return []reconcile.StateVolume{{Name: "data", Partition: Namespace, Claim: PVCName}}
 }
@@ -60,6 +64,8 @@ func (p *Provider) State(ctx context.Context) (reconcile.StateService, error) {
 	}
 	if p.unseal != nil {
 		s.Serving = p.unsealed(ctx, stateUnsealEvery)
+	} else if p.client == nil { // NewState
+		return s, nil
 	} else if h, err := p.client.Health(ctx); err == nil { // no answer is not serving yet
 		s.Serving = h.Initialized && !h.Sealed
 	}

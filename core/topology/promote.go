@@ -232,7 +232,7 @@ func PromotionConsequence(inv Inventory, promoted []string) string {
 		}
 	}
 	out := []string{"Only the Kubernetes control plane survives losing a machine afterwards, one of its three. " +
-		"Serendip, sign-in, secrets and the gateway keep one copy each, and apps are as they were."}
+		"Serendip, sign-in, secrets and the gateway keep one copy each, a volume on a machine's own disk keeps its one copy there, and apps are as they were."}
 	apps, platform := after[resource.PoolApps], after[resource.PoolPlatform]
 	if workers == 0 {
 		out = append(out, "No machine is left for work alone: the three members run everything.")

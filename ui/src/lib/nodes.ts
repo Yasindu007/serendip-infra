@@ -207,6 +207,11 @@ export const planActionWord: Record<PlanAction, string> = {
   claimDefinitions: "Keep the gateway definitions as Serendip's own",
   disableBundledIngress: "Turn the bundled ingress controller off",
   prepareReplicatedStorage: "Set the machine up for replicated storage",
+  backupPlatform: "Back up Serendip itself",
+  moveService: "Move a platform service",
+  moveWorkers: "Restart the platform's other parts in its pool",
+  checkServices: "Check that every service serves",
+  deleteOldVolumes: "Delete a moved service's old files",
 };
 
 export const planGoalWord: Record<string, string> = {
@@ -214,6 +219,8 @@ export const planGoalWord: Record<string, string> = {
   oddMembers: "An odd number of control-plane members",
   removeBundledIngress: "Remove the cluster's bundled ingress controller",
   prepareReplicatedStorage: "Set every machine up for replicated storage",
+  movePlatformServices: "Move the platform's services to the platform pool",
+  deleteOldVolumes: "Delete the files that moved services left behind",
 };
 
 /**

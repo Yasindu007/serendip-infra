@@ -269,18 +269,21 @@ export interface InvitationCreated {
   commandNote?: string;
 }
 
-export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "drain" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck" | "claimDefinitions" | "disableBundledIngress" | "prepareReplicatedStorage";
+export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "drain" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck" | "claimDefinitions" | "disableBundledIngress" | "prepareReplicatedStorage" | "backupPlatform" | "moveService" | "moveWorkers" | "checkServices" | "deleteOldVolumes";
 export type PlanPhase = "Proposed" | "Approved" | "Running" | "Succeeded" | "Failed" | "Superseded";
 export interface PlanStep {
   n: number;
   action: PlanAction;
   nodeId?: string;
+  /** The platform service a step moves, or whose old volumes it deletes (spec 041). */
+  service?: string;
+  volumes?: string[];
   why: string;
   risk?: string;
   check: string;
 }
 export interface TopologyPlanSpec {
-  goal: "ha" | "oddMembers" | "removeBundledIngress" | "prepareReplicatedStorage";
+  goal: "ha" | "oddMembers" | "removeBundledIngress" | "prepareReplicatedStorage" | "movePlatformServices" | "deleteOldVolumes";
   steps: PlanStep[];
   inventoryVersion: string;
 }
@@ -323,6 +326,8 @@ export interface AvailabilityAnswer {
   layers: LayerAvailability[];
   environment: AvailabilityLevel;
   reason?: string;
+  /** What stops with each machine alone, of the platform (spec 041). */
+  singlePoints?: { machine: string; stops: string[] }[];
   /** Layers that couldn't be read. */
   unknown?: string[];
   /** How Serendip's own backups are doing (spec 038); absent on a server without them. */

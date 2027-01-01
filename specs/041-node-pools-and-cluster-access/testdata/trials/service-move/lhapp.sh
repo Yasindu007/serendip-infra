@@ -1,0 +1,5 @@
+. ./fn.sh; A=01a2d0b7-0ef2-7baa-92aa-f05a33d6b645; E=01a2d0b7-0eed-715e-a427-050df8ad2508; F=$(./s node pool list | awk '$2=="fast"{print $1}')
+C=$(./s components list | awk "/keeper/{print \$1}"); P=component
+D=$(./s deployments create --resource "{\"metadata\":{\"name\":\"keeper-production\",\"ownerRefs\":[{\"kind\":\"Environment\",\"id\":\"$E\"}]},\"spec\":{\"component\":\"$C\"}}" 2>&1 | tee d.out | grep -m1 '"id"' | cut -d'"' -f4); [ -z "$D" ] && head -5 d.out
+for i in $(seq 30); do ./s deployments get $D --json 2>/dev/null > d.json; grep -q '"Ready"' d.json && python3 -c "import json,sys; d=json.load(open('d.json')); sys.exit(0 if any(c['type']=='Ready' and c['status']=='True' for c in d['status'].get('conditions',[])) else 1)" && break; sleep 2; done
+python3 -c "import json; d=json.load(open('d.json')); [print(c['type'],c['status'],c['reason'],c['message'][:200]) for c in d['status'].get('conditions',[]) if c['type'] in ('Ready','VolumesReady')]"; $K get pods -A -o wide --no-headers | awk '/keeper/{print $3,$4,$8}'; ./s volumes list

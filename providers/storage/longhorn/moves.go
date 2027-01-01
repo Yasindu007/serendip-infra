@@ -81,9 +81,13 @@ func readRecords(ctx context.Context, c *kubernetes.Client) (out map[string]reco
 	if err != nil {
 		return nil, nil, false, fmt.Errorf("longhorn: list the cluster's nodes: %w", err)
 	}
+	runs, _, err := runsInPools(ctx, c)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	known, ready := map[string]node{}, map[string]bool{}
 	for _, o := range machines {
-		n, err := readNode(o)
+		n, err := readNode(o, runs)
 		if err != nil {
 			return nil, nil, false, err
 		}

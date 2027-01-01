@@ -1786,12 +1786,73 @@ The primary runs `serendipd`, its store and the platform services
   onto a new machine from a platform backup ("Recovering from a lost
   machine", spec 038).
 
+### Moving the platform's services (spec 041)
+
+With a worker in the platform pool, the platform's services that keep files
+can leave the primary: Secrets, sign-in, the image registry, and the stores
+of the observability package. Serendip and the gateway stay on the primary.
+
+- **Before:** platform backups are set up and their recovery kit is
+  confirmed. Until then nothing is offered, and the pool's condition
+  `ServicesInPool` says `PlatformBackupNeeded`.
+- **The move** is a topology plan (goal `movePlatformServices`) that waits for
+  its Approval, which lists each service, what it interrupts and for about how
+  long. Its steps: a platform backup; each service, one at a time; the parts
+  without files, started again in the pool; a check.
+- **One service:** its images are fetched and room is checked while it still
+  serves. Then it's stopped, its files are copied, every file is compared on
+  both sides, and it starts on the copy under the same names. So nothing that
+  uses it changes, and sign-ins and secret values stay valid.
+- **How long:** 12 to 43 s each on Google Cloud (2 to 4 processors), and about
+  a second more for each 20 MiB of files.
+- **The old files stay** where they were, until a second plan (goal
+  `deleteOldVolumes`) and its own Approval. Check sign-in, secrets, logs,
+  images and apps first.
+- **This isn't high availability.** Each service still runs once: it stops
+  with its new machine, and Serendip and the gateway stop with the primary.
+  `serendip availability` lists what stops with each machine.
+- **They all go to one machine,** also when the pool has two: with one copy of
+  each, spreading them makes either machine's loss stop something.
+
+### When a platform service's move stops
+
+The step says which of these it is. The services before it stay moved, and a
+new plan is proposed for the rest.
+
+- **"… is where it was":** it runs on its old files, which the move didn't
+  change. Settle what the step says, then apply the new plan.
+- **"… was stopped" isn't said, and nothing answers:** start Serendip again. A
+  move that was cut short is finished or taken back from what the cluster
+  shows, before anything else starts the service.
+- **"… has its new files and doesn't serve from them":** Serendip was away when
+  it started, so nobody saw if it ever served. Both sets of files are kept, and
+  you decide. First look at why (`kubectl describe` and `logs` of its pod). To
+  give it its old files back, which loses what was written since the move:
+
+  ```sh
+  # NS, KIND/NAME and CLAIM of the service; for more claims, repeat 3 to 6
+  kubectl get pv -l serendip.dev/old-volume-of          # 1. OLD: the kept volume of CLAIM
+  kubectl -n NS scale KIND/NAME --replicas=0            # 2. wait until its pod is gone
+  NEW=$(kubectl -n NS get pvc CLAIM -o jsonpath='{.spec.volumeName}')
+  kubectl patch pv $NEW -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'   # 3. keep the copy too
+  kubectl -n NS get pvc CLAIM -o json | jq 'del(.status,.metadata.uid,.metadata.resourceVersion,
+    .metadata.creationTimestamp,.metadata.annotations["pv.kubernetes.io/bind-completed"],
+    .metadata.annotations["pv.kubernetes.io/bound-by-controller"]) | .spec.volumeName="OLD"' > claim.json
+  kubectl patch pv OLD --type=json -p '[{"op":"remove","path":"/spec/claimRef/uid"},
+    {"op":"remove","path":"/spec/claimRef/resourceVersion"}]'                       # 4. reserve it
+  kubectl -n NS delete pvc CLAIM && kubectl create -f claim.json                    # 5. give it back
+  kubectl label pv OLD serendip.dev/old-volume-of-                                  # 6. it isn't an old one now
+  kubectl -n NS scale KIND/NAME --replicas=1
+  ```
+
+  Do step 3 before step 5: without it the cluster deletes the copy's files.
+
 ### Where to use it
 
 - **API:** `/v1/nodes` (with `/cordon`, `/uncordon`, `/rejectJoin`,
   `/revokeCredential`), `/v1/joininvitations` (and `/revoke`),
-  `/v1/topologyplans` (the HA, `PlanDown`, `removeBundledIngress` and
-  `prepareReplicatedStorage` plans), `GET /v1/availability`, and `POST /v1/approvals`
+  `/v1/topologyplans` (the HA, `PlanDown`, `removeBundledIngress`,
+  `prepareReplicatedStorage`, `movePlatformServices` and `deleteOldVolumes` plans), `GET /v1/availability`, and `POST /v1/approvals`
   with the verbs `join`, `drain`, `remove`, `apply`. Authorization:
   `authorization.md` (spec 031 rows).
 - **CLI and MCP:** `docs/cli-and-mcp.md` (`serendip node …`, `serendip

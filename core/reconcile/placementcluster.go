@@ -97,6 +97,8 @@ type PlacedWork struct {
 	Machine, Waiting string
 	// Volume: it uses a volume. Fixed: it was sent to one machine by name.
 	Volume, Fixed bool
+	// Prefers: of the machines it may run on, it asks for its pool's first.
+	Prefers bool
 	// FilesOn is the machine whose disk its volume is on, "" when that isn't
 	// one machine's only.
 	FilesOn string

@@ -581,6 +581,9 @@ type placedSpec struct {
 			Required struct {
 				Terms []selectorTerm `json:"nodeSelectorTerms"`
 			} `json:"requiredDuringSchedulingIgnoredDuringExecution"`
+			Preferred []struct {
+				Preference selectorTerm `json:"preference"`
+			} `json:"preferredDuringSchedulingIgnoredDuringExecution"`
 		} `json:"nodeAffinity"`
 	} `json:"affinity"`
 }
@@ -615,6 +618,18 @@ func (s placedSpec) away() time.Duration {
 		}
 	}
 	return resource.RecoveryAfter
+}
+
+// prefersPool reports whether the pod asks for a pool's machines first.
+func (s placedSpec) prefersPool() bool {
+	for _, p := range s.Affinity.NodeAffinity.Preferred {
+		for _, e := range p.Preference.MatchExpressions {
+			if e.Key == kube.LabelPool {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s placedSpec) usesVolume() bool { return len(s.claims("")) > 0 }
@@ -656,7 +671,7 @@ func (p *Provider) work(pod kube.Object) (w reconcile.PlacedWork, spec placedSpe
 	}
 	pool, fixed := spec.pool()
 	w = reconcile.PlacedWork{Namespace: m.Namespace, Name: m.Name, Component: m.Labels[p.cfg.ComponentLabel], Environment: m.Labels[p.cfg.EnvironmentLabel], App: appOf(m), Pool: pool,
-		Machine: spec.NodeName, Volume: spec.usesVolume(), Fixed: fixed, Placed: pool != "" || fixed, Prioritized: spec.PriorityClassName != "", Away: spec.away(), Spreads: len(spec.Spread) > 0}
+		Machine: spec.NodeName, Volume: spec.usesVolume(), Fixed: fixed, Prefers: spec.prefersPool(), Placed: pool != "" || fixed, Prioritized: spec.PriorityClassName != "", Away: spec.away(), Spreads: len(spec.Spread) > 0}
 	if pool == "" {
 		w.Pool = poolApps
 		if p.isPlatform(m.Namespace) && !slices.Contains(p.cfg.AppsNamespaces, m.Namespace) {

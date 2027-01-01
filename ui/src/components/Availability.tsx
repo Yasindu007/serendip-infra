@@ -110,6 +110,18 @@ export function LayerAvailability({ answer }: { answer: AvailabilityAnswer }) {
           );
         })}
       </ul>
+      {(answer.singlePoints?.length ?? 0) > 0 && (
+        <div className="panel rows">
+          <h3 className="subsection-title">What stops with one machine</h3>
+          <ul className="plain-list" aria-label="What stops with one machine">
+            {answer.singlePoints!.map((p) => (
+              <li key={p.machine}>
+                <strong>{p.machine}</strong>: {p.stops.join(", ")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {answer.platformBackup && <OwnBackupLine health={answer.platformBackup} />}
     </>
   );

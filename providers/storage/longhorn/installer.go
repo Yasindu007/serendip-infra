@@ -60,6 +60,11 @@ var values = []string{
 	`defaultSettings.nodeDownPodDeletionPolicy="delete-both-statefulset-and-deployment-pod"`,
 	`defaultSettings.allowCollectingLonghornUsageMetrics=false`,
 	`defaultSettings.upgradeChecker=false`,
+	// A named pool's machines keep other work off (spec 041). These come
+	// with the install: once a volume is attached, the setting waits until
+	// none is, and the machine can't attach any until then (RP-390).
+	`global.tolerations=[{"key":"` + kubernetes.LabelPool + `","operator":"Exists","effect":"NoSchedule"}]`,
+	`defaultSettings.taintToleration="` + kubernetes.LabelPool + `:NoSchedule"`,
 }
 
 // fingerprint is what a full install applies.
@@ -383,9 +388,14 @@ func (i *Installer) nodes(ctx context.Context) ([]node, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the cluster's nodes can't be read: %w", err)
 	}
+	// A new install runs in named pools; an older one once its setting is used.
+	runs, installed, err := runsInPools(ctx, i.client)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]node, 0, len(items))
 	for _, o := range items {
-		n, err := readNode(o)
+		n, err := readNode(o, runs || !installed)
 		if err != nil {
 			return nil, err
 		}
@@ -404,10 +414,13 @@ type node struct {
 	memoryBytes int64
 }
 
-func readNode(o kubernetes.Object) (node, error) {
+// readNode reads a machine; pools says whether the package tolerates a named
+// pool's taint.
+func readNode(o kubernetes.Object, pools bool) (node, error) {
 	var spec struct {
 		Unschedulable bool `json:"unschedulable"`
 		Taints        []struct {
+			Key    string `json:"key"`
 			Effect string `json:"effect"`
 		} `json:"taints"`
 	}
@@ -427,7 +440,8 @@ func readNode(o kubernetes.Object) (node, error) {
 	}
 	n.usable = n.ready && !spec.Unschedulable
 	for _, t := range spec.Taints {
-		n.usable = n.usable && t.Effect != "NoSchedule" && t.Effect != "NoExecute"
+		ours := pools && t.Key == kubernetes.LabelPool && t.Effect == "NoSchedule" // values tolerate it
+		n.usable = n.usable && (ours || t.Effect != "NoSchedule" && t.Effect != "NoExecute")
 	}
 	return n, nil
 }

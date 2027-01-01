@@ -54,6 +54,12 @@ address; Serendip checks the person on each request and passes it on under their
    volume is kept until the user confirms. Serendip and the gateway stay on machine 1. A person asks for it on the platform pool; it's a plan
    like the promotion, with one Approval that lists every service and its interruption. Deleting the old volumes is a second Approval.
    Each platform service has requests for memory and processor from what was measured, so it's promised its share before any app borrows (decision 14).
+   **As built (T009):**
+   - Serendip proposes the plan itself once it's possible, as it does the others; the person's part is the Approval. It isn't offered before platform backups and their recovery kit are there.
+   - All services go to one machine of the pool, also with two: each runs once, so spreading them would only add a machine whose loss stops something.
+   - The copy goes through Serendip over the API server's connections, so no port is opened between machines, and every file is compared on both sides (SHA-256, owner, mode, time).
+   - A switch that Serendip didn't see end is finished from the cluster's own record before OpenBao or ThunderID are set up, so neither can start as a new one.
+   - The old volumes' deletion is a plan of its own, offered only when nothing is left to move.
 10. **`kubectl` through Serendip.** `serendip kubeconfig` writes a context whose address is Serendip's and whose credential is
     `serendip` itself. Serendip checks the token, the block list and the role on each request, then forwards with impersonation. Chosen over OIDC at the
     API server, which would skip Approvals, Activity and a prompt block. It costs this: no Serendip, no such `kubectl`. This is an API handler

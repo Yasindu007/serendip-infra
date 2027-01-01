@@ -73,6 +73,9 @@ describe("nodes", () => {
     expect(planActionWord.disableBundledIngress).toMatch(/off/);
     expect(planGoalWord.prepareReplicatedStorage).toMatch(/replicated storage/);
     expect(planActionWord.prepareReplicatedStorage).toMatch(/replicated storage/);
+    expect(planGoalWord.movePlatformServices).toMatch(/platform pool/);
+    expect(planGoalWord.deleteOldVolumes).toMatch(/Delete/);
+    expect(planActionWord.moveService).toMatch(/Move/);
   });
 
   it("words a backupHealth condition", () => {

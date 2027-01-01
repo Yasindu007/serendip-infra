@@ -357,7 +357,7 @@ type onReadiness map[string]func(ready bool)
 // registerPackages wires the ProviderInstance reconciler into engine,
 // reports each optional capability not installed until it's reconciled,
 // and returns the clean-up that uninstalls a removed package.
-func registerPackages(db *sql.DB, bus event.Bus, engine *reconcile.Engine, registry *provider.Registry, c reconcile.Catalogue, handles onReadiness) reconcile.CleanupFunc {
+func registerPackages(db *sql.DB, bus event.Bus, engine *reconcile.Engine, registry *provider.Registry, c reconcile.Catalogue, handles onReadiness, gate *reconcile.ServiceGate) reconcile.CleanupFunc {
 	report := func(capability string, ready bool, reason, message string) {
 		registry.SetReadiness(capability, provider.Readiness{Ready: ready, Reason: reason, Message: message})
 		if h := handles[capability]; h != nil {
@@ -366,7 +366,7 @@ func registerPackages(db *sql.DB, bus event.Bus, engine *reconcile.Engine, regis
 	}
 	instances := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance).SetBus(bus)
 	rules := sqlite.NewStore[resource.AlertRuleSpec, resource.AlertRuleStatus](db, resource.KindAlertRule).SetBus(bus)
-	r := reconcile.NewProviderInstanceReconciler(instances, c, report).WithAlertRules(rules)
+	r := reconcile.NewProviderInstanceReconciler(instances, c, report).WithAlertRules(rules).WithGate(gate)
 	if err := r.ReportStart(context.Background()); err != nil {
 		log.Printf("serendipd: packages: report readiness at start: %v", err)
 	}

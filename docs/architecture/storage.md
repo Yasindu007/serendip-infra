@@ -130,6 +130,10 @@ stays the default with it installed: each volume chooses.
   package stays "starting" until it has run. No app restarts. A node needs the
   package `open-iscsi`, which Ubuntu Server has; the plan's step says so when
   it's missing. Removing the package leaves this setup on the nodes (RP-262).
+- **In a named pool:** its parts tolerate the pool's taint since spec 041 T009,
+  on a new install. One from before gets it only while no volume is attached,
+  so until then an app with a replicated volume isn't deployed to a named
+  pool, and its page says so (RP-390).
 - **The preview** has its measured cost, its space after replication, the
   largest volume that fits, and what about each node is below the recommended
   hardware: 8 GB of memory or less, under 4 CPU threads, a link under 1 Gb/s or

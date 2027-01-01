@@ -325,6 +325,13 @@ func NewProviderInstanceReconciler(s store.Store[resource.ProviderInstanceSpec, 
 	return &ProviderInstanceReconciler{store: s, catalogue: c, report: report, jobs: newPackageJobs()}
 }
 
+// WithGate keeps installs and removals, and moves of a package's services,
+// from running at once.
+func (r *ProviderInstanceReconciler) WithGate(g *ServiceGate) *ProviderInstanceReconciler {
+	r.jobs.gate = g
+	return r
+}
+
 // WithAlertRules keeps packages' built-in alert rules in s.
 func (r *ProviderInstanceReconciler) WithAlertRules(s store.Store[resource.AlertRuleSpec, resource.AlertRuleStatus]) *ProviderInstanceReconciler {
 	r.rules = s
@@ -481,11 +488,15 @@ func (r *ProviderInstanceReconciler) Reconcile(ctx context.Context, ref graph.Re
 		func(ctx context.Context) (PackageState, error) { return p.Installer.Install(ctx, inst) })
 	if !done {
 		// Still running, or a removal is. An installed package keeps
-		// reading Ready while a slow resync check finishes.
-		if !busy && readyReason(inst) == ReasonInstalled {
+		// reading Ready while a slow resync check finishes, and while one of
+		// its services is moved.
+		if (!busy || r.jobs.moving(p.Provider)) && readyReason(inst) == ReasonInstalled {
 			return RequeueAfter{Delay: installPoll}
 		}
 		msg := "waiting for the package's removal to finish"
+		if r.jobs.moving(p.Provider) {
+			msg = "waiting for one of its services to be moved"
+		}
 		if !busy {
 			msg = installing(ctx, p)
 		}

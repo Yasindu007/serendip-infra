@@ -3,6 +3,7 @@ package reconcile_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -277,8 +278,8 @@ func TestDeploymentVolumes_PoolWithoutItsFiles(t *testing.T) {
 	}
 }
 
-// Replicated storage in a named pool isn't verified (RP-390): it's refused
-// in words, and what runs isn't touched.
+// Replicated storage that isn't set up for named pools (RP-390): refused in
+// words, and what runs isn't touched. Once it is, the app goes there.
 func TestDeploymentVolumes_ReplicatedInANamedPool(t *testing.T) {
 	ctx := context.Background()
 	w := newVolumesWorld(t)
@@ -309,5 +310,15 @@ func TestDeploymentVolumes_ReplicatedInANamedPool(t *testing.T) {
 	w.pass(t, false)
 	if vols, ready := w.cond(t); len(w.p.extras) != 2 || vols != "False "+reconcile.ReasonVolumesUnsupported || ready != reconcile.ReasonVolumesUnsupported {
 		t.Errorf("deploys %d, VolumesReady %q, Ready %q", len(w.p.extras), vols, ready)
+	}
+	w.r.UseReplicatedInPools(func(context.Context) (bool, error) { return false, reconcile.ErrReplicatedNotReady })
+	w.pass(t, true)
+	if vols, _ := w.cond(t); len(w.p.extras) != 2 || vols != "False "+reconcile.ReasonVolumesPending {
+		t.Errorf("the package starts: deploys %d, VolumesReady %q", len(w.p.extras), vols)
+	}
+	w.r.UseReplicatedInPools(func(context.Context) (bool, error) { return true, nil })
+	w.pass(t, false)
+	if vols, _ := w.cond(t); len(w.p.extras) != 3 || strings.Contains(vols, reconcile.ReasonVolumesUnsupported) {
+		t.Errorf("once it's set up: deploys %d, VolumesReady %q", len(w.p.extras), vols)
 	}
 }

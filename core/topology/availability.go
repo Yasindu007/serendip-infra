@@ -2,6 +2,7 @@ package topology
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -84,6 +85,41 @@ type AvailabilityReport struct {
 	// layers aren't.
 	Environment resource.AvailabilityLevel `json:"environment"`
 	Reason      string                     `json:"reason,omitempty"`
+	// SinglePoints are, for each machine, what stops when it alone is lost,
+	// of the platform: apps aren't in it (GET /v1/failures).
+	SinglePoints []SinglePoint `json:"singlePoints,omitempty"`
+}
+
+// SinglePoint is a machine whose loss stops part of the platform.
+type SinglePoint struct {
+	Machine string `json:"machine"`
+	// Stops names the platform's packages with a workload that has every
+	// copy there, and Serendip itself on its own machine.
+	Stops []string `json:"stops"`
+}
+
+// singlePoints reads them from where the workloads run now.
+func singlePoints(svcs []ServiceView, ns []NodeView) []SinglePoint {
+	stops := map[string][]string{}
+	if p, ok := primaryOf(ns); ok {
+		stops[p.ID] = []string{"serendip"}
+	}
+	for _, s := range svcs {
+		on := slices.Compact(slices.Sorted(slices.Values(s.Nodes)))
+		if len(on) == 1 {
+			for _, pkg := range strings.Split(s.Package, ", ") {
+				if !slices.Contains(stops[on[0]], pkg) {
+					stops[on[0]] = append(stops[on[0]], pkg)
+				}
+			}
+		}
+	}
+	var out []SinglePoint
+	for _, m := range slices.Sorted(maps.Keys(stops)) {
+		slices.Sort(stops[m])
+		out = append(out, SinglePoint{Machine: m, Stops: stops[m]})
+	}
+	return out
 }
 
 // Availability reports each layer's availability (plan decision 14). It
@@ -99,7 +135,7 @@ func Availability(in AvailabilityInput) AvailabilityReport {
 		workloads(in.Nodes, in.LocalVolumeComponents, in.SingleReplicaComponents, in.ComponentsUnknown),
 		storage(in.StorageCopies),
 	}
-	r := AvailabilityReport{Layers: layers, Environment: resource.AvailabilityHA}
+	r := AvailabilityReport{Layers: layers, Environment: resource.AvailabilityHA, SinglePoints: singlePoints(in.Services, in.Nodes)}
 	var single []string
 	for _, l := range layers {
 		if l.Level != resource.AvailabilityHA {

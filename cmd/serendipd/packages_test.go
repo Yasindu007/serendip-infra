@@ -31,7 +31,7 @@ func TestPackagesReportReadiness(t *testing.T) {
 	}
 	bus := event.NewInProcessBus()
 	registry := provider.NewRegistry()
-	clean := registerPackages(db, bus, reconcile.NewEngine(bus, time.Minute, time.Minute), registry, packageCatalogue(nil, nil, nil, nil, nil, nil), nil)
+	clean := registerPackages(db, bus, reconcile.NewEngine(bus, time.Minute, time.Minute), registry, packageCatalogue(nil, nil, nil, nil, nil, nil), nil, nil)
 	if clean == nil {
 		t.Fatal("no clean-up")
 	}
@@ -127,7 +127,7 @@ func TestObservabilityInstallReachesHandle(t *testing.T) {
 	c := packageCatalogue(nil, readyInstaller{}, nil, nil, nil, nil)
 	obs := &lazyObservability{}
 	want := &observabilityStub{}
-	registerPackages(db, bus, engine, registry, c, onReadiness{capObservability: observabilityHandle(registry, obs, want)})
+	registerPackages(db, bus, engine, registry, c, onReadiness{capObservability: observabilityHandle(registry, obs, want)}, nil)
 	if rd := registry.Readiness()[capObservability]; rd.Ready || rd.Reason != reconcile.ReasonNotInstalled {
 		t.Fatalf("before install: %+v", rd)
 	}

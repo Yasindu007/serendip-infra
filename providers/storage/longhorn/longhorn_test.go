@@ -111,6 +111,39 @@ const claimAt = "/api/v1/namespaces/dp-shop/persistentvolumeclaims/vol-v1-0"
 
 var claim = reconcile.Claim{VolumeID: "v1", Name: "vol-v1-0", Place: "dp-shop", SizeBytes: 1 << 30, Storage: resource.StorageReplicated}
 
+// The setting of an older install waits while a volume is attached.
+func TestRunsInPools(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"": false,
+		`{"value":"serendip.dev/pool:NoSchedule","status":{"applied":true}}`:  true,
+		`{"value":"serendip.dev/pool:NoSchedule","status":{"applied":false}}`: false,
+		`{"value":"","status":{"applied":true}}`:                              false,
+	} {
+		f, c := newFake(t)
+		if raw != "" {
+			f.raw[apiPath+"/settings/taint-toleration"] = raw
+		}
+		if got, err := NewClaims(c).RunsInPools(t.Context()); err != nil || got != want {
+			t.Errorf("%q = %v, %v", raw, got, err)
+		}
+	}
+}
+
+// A named pool's machine counts; one that keeps everything off doesn't.
+func TestReadNode_ANamedPoolsMachineIsUsable(t *testing.T) {
+	f, c := newFake(t)
+	f.node("pool", `{"taints":[{"key":"serendip.dev/pool","value":"gpu","effect":"NoSchedule"}]}`, "True", "9000000")
+	f.node("primary", `{"taints":[{"key":"node-role.kubernetes.io/control-plane","effect":"NoSchedule"}]}`, "True", "9000000")
+	nodes, err := f.installer(c).nodes(t.Context())
+	if u := usableNodes(nodes); err != nil || len(u) != 1 || u[0].name != "pool" {
+		t.Errorf("usable %+v, %v", u, err)
+	}
+	f.raw[apiPath+"/settings/taint-toleration"] = `{"value":"serendip.dev/pool:NoSchedule","status":{"applied":false}}`
+	if nodes, err = f.installer(c).nodes(t.Context()); err != nil || len(usableNodes(nodes)) != 0 {
+		t.Errorf("an older install, its setting not in use: usable %+v, %v", usableNodes(nodes), err)
+	}
+}
+
 func TestEnsureClaim_MakesItOnce(t *testing.T) {
 	f, c := newFake(t)
 	p := NewClaims(c)

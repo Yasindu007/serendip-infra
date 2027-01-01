@@ -44,6 +44,8 @@ type planFixture struct {
 	volumeErr error
 	// copied: those volumes have copies, and this is the last for now.
 	copied bool
+	// moves is for the plans that move the platform's services (spec 041).
+	moves *reconcile.ServiceMoves
 	// restartPlanner replaces the reconciler, as a restart of serendipd does.
 	restartPlanner func()
 }
@@ -76,6 +78,7 @@ func newPlanFixture(t *testing.T) *planFixture {
 				return refs, f.volumeErr
 			},
 			ReplicatedStorage: func(context.Context) (bool, error) { return f.replicated, nil },
+			Moves:             f.moves,
 		}).WithClock(func() time.Time { return f.now }, f.now.Add(-time.Hour)).
 			WithLogf(func(format string, args ...any) { f.logs = append(f.logs, format) })
 	}

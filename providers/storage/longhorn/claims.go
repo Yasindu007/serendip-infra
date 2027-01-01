@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
@@ -136,6 +137,36 @@ func (p *Claims) state(ctx context.Context, obj kubernetes.Object) (reconcile.Cl
 	return st, nil
 }
 
+// RunsInPools reports whether Longhorn's parts may run on a named pool's
+// machines. The setting comes with the install, but it waits while any volume
+// is attached, as on a cluster that had the package before: until Longhorn
+// says it's in use, a volume may not attach there (RP-390).
+func (p *Claims) RunsInPools(ctx context.Context) (bool, error) {
+	runs, _, err := runsInPools(ctx, p.client)
+	return runs, err
+}
+
+// runsInPools also reports whether Longhorn is there to ask.
+func runsInPools(ctx context.Context, c *kubernetes.Client) (runs, installed bool, err error) {
+	raw, err := c.GetRaw(ctx, apiPath+"/settings/taint-toleration")
+	if errors.Is(err, kubernetes.ErrNotFound) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("longhorn: read its tolerations: %w", err)
+	}
+	var set struct {
+		Value  string `json:"value"`
+		Status struct {
+			Applied bool `json:"applied"`
+		} `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &set); err != nil {
+		return false, true, fmt.Errorf("longhorn: read its tolerations: %w", err)
+	}
+	return set.Status.Applied && strings.Contains(set.Value, kubernetes.LabelPool+":NoSchedule"), true, nil
+}
+
 // copies are the nodes with a complete copy of a volume, sorted, and whether
 // any copy has held data: until it's first attached, no copy is complete and
 // none has failed. A copy on a node that isn't ready doesn't count: the
@@ -175,7 +206,7 @@ func (p *Claims) readyNodes(ctx context.Context) (map[string]bool, error) {
 	}
 	out := map[string]bool{}
 	for _, o := range items {
-		n, err := readNode(o)
+		n, err := readNode(o, false)
 		if err != nil {
 			return nil, err
 		}

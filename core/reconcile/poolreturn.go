@@ -43,6 +43,9 @@ type AppRollout struct {
 	// Hold says why the app can't go back without an interruption now; ""
 	// when it can.
 	Hold string
+	// OneStep: its copies can only be replaced by stopping them first, or
+	// they aren't to be replaced now.
+	OneStep bool
 	// Marker is the mark of the last restart asked for, "" without one.
 	Marker string
 	// Version is what the app's copies are asked to be, less the mark. How

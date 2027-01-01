@@ -69,6 +69,8 @@ type DeploymentReconciler struct {
 	// pools are where an app may ask to run (UsePools; spec 041).
 	pools store.Store[resource.NodePoolSpec, resource.NodePoolStatus]
 	nodes store.Store[resource.NodeSpec, resource.NodeStatus]
+	// replicatedInPools (UseReplicatedInPools).
+	replicatedInPools func(context.Context) (bool, error)
 }
 
 // UsePools runs each app in the pool it asks for, and says when that pool
@@ -76,6 +78,14 @@ type DeploymentReconciler struct {
 func (r *DeploymentReconciler) UsePools(pools store.Store[resource.NodePoolSpec, resource.NodePoolStatus],
 	nodes store.Store[resource.NodeSpec, resource.NodeStatus]) *DeploymentReconciler {
 	r.pools, r.nodes = pools, nodes
+	return r
+}
+
+// UseReplicatedInPools tells whether replicated storage runs on a named
+// pool's machines. Without it, or while it says no, an app that has some
+// isn't deployed there.
+func (r *DeploymentReconciler) UseReplicatedInPools(runs func(context.Context) (bool, error)) *DeploymentReconciler {
+	r.replicatedInPools = runs
 	return r
 }
 
@@ -343,12 +353,25 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 		return DeploymentObservation{}, err
 	}
 	if pool.Metadata.ID != "" && !resource.BuiltInPool(pool.Metadata.ID) && len(vols.replicated) > 0 {
-		// Not tried there yet (RP-390): said, rather than an app that waits
-		// for a disk that may never come.
-		why := fmt.Sprintf("volume %s is on replicated storage, which isn't supported in a named node pool yet. What runs now is left as it is", vols.replicated[0])
-		vols = vols.hold(ReasonVolumesUnsupported, why)
-		files = files.notDeployed()
-		return settle(DeploymentObservation{Reason: ReasonVolumesUnsupported, Message: why}), nil
+		runs, reason := false, ReasonVolumesUnsupported
+		if r.replicatedInPools != nil {
+			runs, err = r.replicatedInPools(ctx)
+		}
+		if err != nil && !errors.Is(err, ErrReplicatedNotReady) {
+			return DeploymentObservation{}, err
+		}
+		if !runs {
+			// Said, rather than an app that waits for a disk that may never
+			// come (RP-390).
+			why := fmt.Sprintf("volume %s is on replicated storage, which isn't set up for named node pools yet: it takes that setting only while no replicated volume is in use. "+
+				"What runs now is left as it is (storage.md)", vols.replicated[0])
+			if err != nil {
+				why, reason = fmt.Sprintf("volume %s: %v", vols.replicated[0], err), ReasonVolumesPending
+			}
+			vols = vols.hold(reason, why)
+			files = files.notDeployed()
+			return settle(DeploymentObservation{Reason: reason, Message: why}), nil
+		}
 	}
 	if why, err := r.filesOutside(ctx, pool, vols.local); err != nil {
 		return DeploymentObservation{}, err

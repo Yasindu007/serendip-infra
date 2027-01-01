@@ -115,7 +115,12 @@ func ensureRelay(ctx context.Context, client *kubernetes.Client) error {
 	if node == "" {
 		return nil // the registry has no machine yet; the next check looks again
 	}
-	want := relayObject(node)
+	return applyRelay(ctx, client, node)
+}
+
+// applyRelay has the relay on every machine but registryNode.
+func applyRelay(ctx context.Context, client *kubernetes.Client, registryNode string) error {
+	want := relayObject(registryNode)
 	have, err := client.Get(ctx, daemonSetsPath(BuildsNamespace)+"/"+relayName)
 	if err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
 		return fmt.Errorf("get the registry's relay: %w", err)

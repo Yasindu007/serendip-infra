@@ -31,6 +31,14 @@
     next reconcile would lengthen the outage. `Close` ends it, starts the
     services and waits, before the store closes. A backup found in `Copying`
     or `Uploading` with no goroutine was cut short, and fails.
+  - A platform service's move (`servicemove.go`, spec 041 plan decision 9) is
+    the same: one goroutine from the service's stop until it serves, one
+    service at a time (`soloWork`, shared with the platform backup). Its
+    record is `TopologyPlan.status.moves`; `resume` goes on from it after a
+    restart, and the cluster holds what's needed to finish a switch
+    (`VolumeMover`). `ServiceGate` keeps a backup, a package's job and a
+    sign-in address change off a service that moves. What stops or starts a
+    platform service holds the gate.
 - After a restore Serendip is paused (`pause.go`, spec 038 plan decision 9):
   `serendipd` starts the engine, the ops loops, the networking loop, the
   built-in runner and the agent channel only once `Pause.Resumed` closes.
