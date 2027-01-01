@@ -1,3 +1,5 @@
+# NOTE: its lines "can-i get nodes/proxy" and "can-i get pods/exec" ask about an object of that NAME, so their "yes" means nothing.
+# authz3.sh asks again with --subresource. Its "act as Serendip" line has two --as, so it ran as the administrator: ignore it.
 # T010's investigation: what somebody with the planned Owner's rights can do at the API server.
 # O = the planned rights: read all, create and change everything; no delete, impersonate, bind or escalate.
 cd ~; . ./fn.sh; N=t010-own; U="--as=t010-owner --as-group=t010-owners --as-group=system:authenticated"; O="$K $U"; W=$(mktemp -d)
