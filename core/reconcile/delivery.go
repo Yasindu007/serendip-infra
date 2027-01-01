@@ -56,6 +56,9 @@ type DeliveryOptions struct {
 	ConsoleURL func() string
 	// Source names the install in a notification's footer.
 	Source string
+	// NodeApps says which apps a Node's failure affects now, for its
+	// alert's text; nil, or "", leaves it out.
+	NodeApps func(ctx context.Context, node string) string
 }
 
 // consoleURL is the console's base URL now, without a trailing slash; ""
@@ -623,6 +626,11 @@ func (d *DeliveryLoop) message(ctx context.Context, it pendingItem) notify.Messa
 			}
 		}
 		m.Detail = strings.TrimSuffix("Node "+name+": "+m.Detail, ": ")
+		if d.o.NodeApps != nil && it.d.Event == resource.DeliveryEventFiring {
+			if apps := d.o.NodeApps(ctx, name); apps != "" {
+				m.Detail += ". " + apps
+			}
+		}
 	}
 	if it.d.Event == resource.DeliveryEventResolved {
 		// The resolution replies to the firing in the same thread.

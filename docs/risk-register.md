@@ -431,7 +431,9 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-392 | Some apps can't go back after borrowing without a deploy | Availability (low) | Accepted | Spec 041 T005, 2026-12-31 |
 | RP-393 | With more than half of the machines off, Kubernetes moves no app off a machine that died | Availability | Open | Spec 041 T005 on staging, 2026-12-31 |
 | RP-394 | On staging, about one connection in 20,000 to the gateway hangs, with or without a move | Availability (low) | Open | Spec 041 T005 on staging, 2026-12-31 |
-| RP-395 | A machine that refuses apps by a mark Serendip didn't set still counts as room for them | Availability (low) | Open | Spec 041 T005 on staging, 2026-12-31 |
+| RP-395 | A machine that refuses apps by a mark Serendip didn't set still counts as room for them | Availability (low) | Closed 2027-01-01 (spec 041 T006) | Spec 041 T005 on staging, 2026-12-31 |
+| RP-396 | An app with `recovery: fast` runs twice for as long as its machine is cut off | Correctness | Accepted, by the app owner's choice | Spec 041 T006 on staging, 2027-01-01 |
+| RP-397 | When a machine dies, a two-copy app still loses the requests that were on their way to it | Availability (low) | Accepted | Spec 041 T006, 2027-01-01 |
 
 ---
 
@@ -9053,9 +9055,30 @@ The text below is the T013 record.
 
 ## RP-395 — A machine that refuses apps by a mark Serendip didn't set still counts as room for them
 
-- **Kind:** availability (low). **Status:** Open, 2026-12-31 (spec 041 T005 on staging).
+- **Kind:** availability (low). **Status:** Closed, 2027-01-01 (spec 041 T006). The provider reports such a mark, the machine no longer counts as room, and the pool says which mark keeps work off it.
 - **What:** Serendip lends the platform's machine only when no machine of the pool can take work. It looks at whether they're ready and not cordoned, not at taints that someone else put on them. So a pool whose last machines all carry such a taint has no room, borrows nothing, and its apps wait.
 - **Seen:** staging's own helper marks a machine that is off (`node.kubernetes.io/out-of-service`) and clears the mark when it's back. The helper was stopped for a test, so two machines came back still marked. When a third died, its apps waited 5 min, until it was back.
 - **Who meets it:** someone who taints machines by hand, or whose tool does and then stops.
 - **What helps now:** take the taint away, or cordon the machine in Serendip: then it doesn't count.
 - **Likely fix:** the compute provider reports whether a machine refuses ordinary work, and placement counts only those that don't. Small, but it touches `core/` and the provider: with T006, which says what a failure does.
+
+## RP-396 — An app with `recovery: fast` runs twice for as long as its machine is cut off
+
+- **Kind:** correctness. **Status:** Accepted, 2027-01-01 (spec 041 T006), by the choice of whoever owns the app.
+- **What:** a machine that's only cut off from the others goes on running its apps. Nobody can tell that from a dead one, so the new copy and the old one both run until the machine is reached again.
+- **Measured on staging,** network off for 7 minutes: the new copy answered 1 min 53 s after the first failed request. Both ran for 5 min 5 s, until 7 s after the network was back. An app with Kubernetes' usual five minutes was away for 5 min 55 s, and also ran twice, for the last minute.
+- **Who meets it:** an app that does timed jobs, reads a queue or writes to something outside. Visitors reach only the new copy.
+- **So it's never on by itself:** nothing in an app's settings proves that two at once are safe. It's refused with a volume, and it doesn't touch any other app or the cluster's default.
+- **Not solved by leaving it off:** the usual wait only makes it start later. An app that must never run twice needs a lock of its own, or a volume.
+- **Revisit when:** T013 puts the choice in the console: its text has to say this.
+
+## RP-397 — When a machine dies, a two-copy app still loses the requests that were on their way to it
+
+- **Kind:** availability (low). **Status:** Accepted, 2027-01-01 (spec 041 T006).
+- **What:** the gateway sends a request again only when no connection was made. One that was sent and never answered may have been carried out, so it's never repeated, and it fails.
+- **Measured** at 20 requests a second: 8 of 1,600 on kind and 8 of 11,200 on staging, all but one in the first seconds. The one was a 503 at 52 s, when the gateway's list of copies changed.
+- **An app pinned to an older release** (an Environment it was promoted to before this update) has the retries, but not yet the 1 s limit on connecting nor the room for many retries at once: those come by a label in the release, with its next promotion or deploy. Until then it loses more.
+- **With no copy reachable at all,** a request now waits up to about 9 s before it fails: nine tries of 1 s. Before, it was Envoy's one try of 5 s. An app pinned to an older release can wait until the route's own limit.
+- **A copy that keeps failing isn't left out** of the gateway's list. kgateway counts an app's own 500s as such failures too, and would take away half the copies of an app with a fault of its own.
+- **Names of machines** are in what an app's reader is told (`/v1/deployments/{id}/failure`). Meant so: the sentence can't be said without them.
+- **Revisit when:** kgateway can count failed connections alone; or T015 measures the gateway again.

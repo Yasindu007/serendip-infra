@@ -467,6 +467,8 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		printRecoveryKit(body, stdout, stderr)
 	case op.Name == "setup_confirm":
 		printSetupConfirmed(body, stdout, stderr)
+	case op.Name == "failures_list":
+		printFailures(body, stdout)
 	case op.Name == "people_list":
 		printPeople(body, stdout, stderr)
 	case op.Name == "groups_list":
@@ -664,6 +666,35 @@ func hideValues(body []byte) []byte {
 	}
 	b, _ := json.Marshal(v)
 	return b
+}
+
+// printFailures prints the apps that a machine being off affects, one a line.
+func printFailures(body []byte, out io.Writer) {
+	var list []struct {
+		Deployment, Name string
+		Now              struct {
+			Down   bool
+			BackBy *time.Time
+			Text   string
+		}
+	}
+	if json.Unmarshal(body, &list) != nil || len(list) == 0 {
+		printHuman(body, out)
+		return
+	}
+	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "DEPLOYMENT\tNAME\tNOW\tBACK BY\tWHY")
+	for _, a := range list {
+		now, back := "fewer copies", "-"
+		if a.Now.Down {
+			now = "down"
+		}
+		if a.Now.BackBy != nil {
+			back = a.Now.BackBy.Local().Format("15:04")
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Deployment, clean(a.Name), now, back, clean(a.Now.Text))
+	}
+	tw.Flush()
 }
 
 // printHuman prints a list of resources as a table, and anything else as

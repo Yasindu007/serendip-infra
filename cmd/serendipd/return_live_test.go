@@ -28,7 +28,7 @@ import (
 // Serendip's own installers, and the placement's reconciler with a clock ten
 // minutes ahead. The app is testdata/trials/steady, loaded as trial/steady:1
 // on every machine, and as trial/steady:2 with one that never opens its port
-// on worker2. Its binary is /steady on the control-plane machine.
+// (SILENT=yes) on worker2 and worker3 only. Its binary is /steady on the control-plane machine.
 
 const (
 	liveCP, livePlatform, liveApps = "t041-place-control-plane", "t041-place-worker", "t041-place-worker2"
@@ -48,6 +48,7 @@ type liveReturn struct {
 	ahead  time.Duration
 	app    resource.Application
 	env    resource.Environment
+	copies int // how many a deploy asks for, 0 for the type's own
 }
 
 func (l *liveReturn) must(err error) {
@@ -84,7 +85,8 @@ func newLiveReturn(t *testing.T, limit time.Duration) *liveReturn {
 }
 
 // placed adds the pools: a platform machine, an apps machine and the rules.
-func (l *liveReturn) placed() *liveReturn {
+// more are further apps machines.
+func (l *liveReturn) placed(more ...string) *liveReturn {
 	l.t.Helper()
 	p := compute.NewProvider(l.client, compute.Config{PlatformNamespaces: platformPackages(), AppsNamespaces: []string{"live-builds"},
 		ManagedLabels: openchoreo.ManagedLabels, ComponentLabel: openchoreo.ComponentLabel, EnvironmentLabel: openchoreo.EnvironmentLabel})
@@ -93,7 +95,14 @@ func (l *liveReturn) placed() *liveReturn {
 	l.t.Cleanup(func() { db.Close() })
 	l.must(sqlite.Migrate(l.ctx, db))
 	l.ns = sqlite.NewNodeStores(db, nil)
-	for name, pool := range map[string]string{liveCP: "", livePlatform: resource.PoolPlatform, liveApps: resource.PoolApps} {
+	machines := map[string]string{liveCP: "", livePlatform: resource.PoolPlatform, liveApps: resource.PoolApps}
+	for _, name := range more {
+		machines[name] = resource.PoolApps
+	}
+	if len(more) == 0 { // another test may have left it in the pool
+		l.kubectl("label", "node", liveApps2, "serendip.dev/pool-", "serendip.dev/serves-apps-", "serendip.dev/keeps-apps-")
+	}
+	for name, pool := range machines {
 		n := resource.Node{Metadata: resource.Metadata{Name: name}, Spec: resource.NodeSpec{Role: resource.NodeRoleWorker, Pool: pool},
 			Status: resource.NodeStatus{Phase: resource.NodeJoined, ClusterName: name, Ready: "True"}}
 		if pool == "" {
@@ -155,6 +164,9 @@ func (l *liveReturn) deploy(comp resource.Component, x reconcile.DeployExtras, w
 	l.t.Helper()
 	d := resource.Deployment{Metadata: liveMeta("dep-"+comp.Metadata.Name, comp.Metadata.Name, resource.KindEnvironment, l.env.Metadata.ID)}
 	d.Spec.Component = comp.Metadata.ID
+	if l.copies > 0 {
+		d.Spec.Overrides.Config = map[string]any{"replicas": l.copies}
+	}
 	for {
 		_, _, _, err := l.plat.EnsureApplication(l.ctx, l.app)
 		l.must(err)
@@ -347,11 +359,17 @@ func TestReturnLiveUpdate(t *testing.T) {
 	l.must(json.Unmarshal(obj.Spec, &spec))
 	props := spec["environmentConfigs"].(map[string]any)["openAPIV3Schema"].(map[string]any)["properties"].(map[string]any)
 	delete(props, "serendipServing")
+	spec["resources"] = slices.DeleteFunc(spec["resources"].([]any), func(r any) bool {
+		return strings.Contains(fmt.Sprint(r.(map[string]any)["template"]), "PodDisruptionBudget")
+	})
 	for _, r := range spec["resources"].([]any) {
 		if r := r.(map[string]any); r["id"] == "deployment" {
 			ds := r["template"].(map[string]any)["spec"].(map[string]any)
 			ds["strategy"] = `${size(environmentConfigs.serendipVolumes) > 0 ? dyn({"type": "Recreate"}) : oc_omit()}`
-			c := ds["template"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)[0].(map[string]any)
+			pod := ds["template"].(map[string]any)["spec"].(map[string]any)
+			delete(pod, "tolerations")
+			delete(pod, "topologySpreadConstraints")
+			c := pod["containers"].([]any)[0].(map[string]any)
 			delete(c, "readinessProbe")
 			delete(c, "lifecycle")
 		}
@@ -385,9 +403,11 @@ func TestReturnLiveUpdate(t *testing.T) {
 		t.Errorf("after a deploy: %s", got)
 	}
 
+	path := "/api/v1/namespaces/" + ns + "/persistentvolumeclaims"
+	t.Cleanup(func() { _ = l.client.Delete(context.Background(), path+"/live") })
 	claim, err := json.Marshal(map[string]any{"accessModes": []string{"ReadWriteOnce"}, "resources": map[string]any{"requests": map[string]string{"storage": "10Mi"}}})
 	l.must(err)
-	_, err = l.client.Create(l.ctx, "/api/v1/namespaces/"+ns+"/persistentvolumeclaims", kubernetes.Object{APIVersion: "v1", Kind: "PersistentVolumeClaim",
+	_, err = l.client.Create(l.ctx, path, kubernetes.Object{APIVersion: "v1", Kind: "PersistentVolumeClaim",
 		Metadata: kubernetes.ObjectMeta{Name: "live"}, Spec: claim})
 	l.must(err)
 	l.deploy(comp, reconcile.DeployExtras{Volumes: []reconcile.PodVolume{{Name: "data", Claim: "live", MountPath: "/data"}}}, true)

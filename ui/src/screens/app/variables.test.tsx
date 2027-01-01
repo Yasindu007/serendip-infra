@@ -30,6 +30,7 @@ const web = {
     dependencies: [{ component: "c2", port: "http", env: "API_URL" }],
     pool: "gpu",
     healthPath: "/healthz",
+    recovery: "fast",
   },
   status: {},
 };
@@ -444,7 +445,7 @@ describe("the app's other forms", () => {
     const { unmount } = render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(writes()).toEqual(["PUT /v1/components/c1"]));
-    expect(sentPut().spec).toMatchObject({ env: web.spec.env, secretEnv: web.spec.secretEnv, dependencies: web.spec.dependencies, pool: web.spec.pool, healthPath: web.spec.healthPath });
+    expect(sentPut().spec).toMatchObject({ env: web.spec.env, secretEnv: web.spec.secretEnv, dependencies: web.spec.dependencies, pool: web.spec.pool, healthPath: web.spec.healthPath, recovery: web.spec.recovery });
     unmount();
     serve();
     window.history.replaceState(null, "", page.replace("variables", "deployments/d2/configure"));

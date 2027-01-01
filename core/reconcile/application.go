@@ -446,6 +446,9 @@ func validateComponentSpec(spec resource.ComponentSpec) error {
 	if err := resource.ValidateComponentPorts(spec); err != nil {
 		return err
 	}
+	if err := resource.ValidateComponentRecovery(spec); err != nil {
+		return err
+	}
 	return resource.ValidateComponentHealthPath(spec)
 }
 

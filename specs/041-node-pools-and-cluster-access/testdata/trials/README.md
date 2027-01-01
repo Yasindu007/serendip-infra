@@ -20,3 +20,9 @@ On a throwaway cluster of four machines with the Kubernetes Serendip installs. R
 6. `access.sh <folder of k.yaml> <binary of proxy/>`.
 
 Afterwards: `k3d cluster delete t041`.
+
+## T006's
+
+- `gateway/cut.py <kubeconfig> <seconds> <out>`: one machine of the kind cluster cut off under several gateway settings at once. `cut4.txt` and `cut5.txt` are its valid runs; in `cut4.txt` a few connections were refused before the cut, by an old gateway pod still stopping. `retries.py` reads Envoy's `config_dump` and lists every way it sends a request again.
+- `staging-loss/`: `apps.py` makes the three apps, `cut.sh` switches a machine's network off and notes what runs there, `watch.sh` calls the apps and notes their copies; `loss.txt` is what they saw.
+- `steady/` also has `/broken`, `/number` and the `numbers` caller; `SILENT=yes` never opens its port.

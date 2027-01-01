@@ -65,6 +65,13 @@ address; Serendip checks the person on each request and passes it on under their
     connection, nobody can know what the app did. **Leaving out must not punish an app's own errors:** the gateway's setting counts 5xx answers too, so it's used only for
     apps with two or more copies, and T006 finds the number an app that answers 500 by itself doesn't reach, or drops this half and keeps the other.
     The values are from a cluster without Cilium: they're a start, and staging decides them (T005, T006, T015).
+    **As built in T006** (2027-01-01), where it's more exact than decisions 6, 7 and 12:
+    - **No copy is left out.** That half is dropped, as this decision allows: kgateway can't count failed connections apart from an app's own 500s. Eight retries on a copy picked afresh do as well (8 failures in 1,300, against 59 with three).
+      Envoy's own limit of three retries at once per app had to go up, or it turned most of them away.
+    - **Two copies only for an app that's open to the outside or names a health path.** The plan said "without a volume". Every app names a port, so a background worker can't be told from a service, and two workers may do the same work twice.
+    - **The 60 seconds are a choice per app** (`recovery: fast` on a Component), never given by Serendip: what makes two copies at once safe can't be read from an app (`spec.md`, decision 7). Measured: RP-396.
+    - **Copies that ended on one machine are spread again** after ten minutes, one app at a time, and only those deployed since T006: an update restarts nothing.
+    - **What a failure does** knows the machine with the gateway and the last of Kubernetes' control plane: there "another copy goes on" would be false for visitors, and "starts on another machine" for everyone.
     The gateway's and OpenChoreo's controllers never run on an apps machine. The gateway's is on the primary, beside the gateway: they stop together. OpenChoreo's may run in the platform pool or on the primary,
     and prefers the pool, so either machine can be off.
 13. **What fails open, and what doesn't** *(the user, 2026-12-31)*. A failed policy may cost a preference, never an isolation, and it's never silent:

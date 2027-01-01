@@ -14,6 +14,11 @@ const (
 	LabelServes = PoolLabelPrefix + "serves-"
 	LabelKeeps  = PoolLabelPrefix + "keeps-"
 
+	// LabelApp, with LabelYes, is on the Service of every app: what the
+	// gateway's rules for apps go by (plan decision 12).
+	LabelApp = PoolLabelPrefix + "app"
+	LabelYes = "yes"
+
 	// TaintControlPlane is Kubernetes' own key: what every cluster runs
 	// beside its control plane tolerates it already.
 	TaintControlPlane = "node-role.kubernetes.io/control-plane"

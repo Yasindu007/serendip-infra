@@ -324,7 +324,10 @@ func (p *Provider) applyGateway(ctx context.Context) error {
 	if err := applyObject(ctx, p.client, parametersPath, "GatewayParameters", "gateway.kgateway.dev/v1alpha1", p.desiredParameters(p.tls)); err != nil {
 		return err
 	}
-	return applyObject(ctx, p.client, gatewaysPath, "Gateway", "gateway.networking.k8s.io/v1", p.desiredGateway(p.tls))
+	if err := applyObject(ctx, p.client, gatewaysPath, "Gateway", "gateway.networking.k8s.io/v1", p.desiredGateway(p.tls)); err != nil {
+		return err
+	}
+	return p.goAroundDeadCopies(ctx)
 }
 
 // servesHTTPS says whether the Gateway has the console's listener, which

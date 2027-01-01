@@ -281,6 +281,21 @@ the background listens on none: a check would keep it from ever being ready. Nam
 
 A version whose port doesn't answer isn't used, and the `Answering` condition says so 30 s after its container began. The old one goes on.
 
+### Two copies, and a machine that fails (spec 041 T006)
+
+- **Two by default** for a new Deployment in an Environment marked as production, when its app is open to the outside (or names a health path) and has no volume and at least two machines of its pool are on.
+  It's written as `overrides.config.replicas`, so it's seen and can be changed. What was asked for stays, and so does every app that exists.
+  Any other stays at one: every app names a port, so a background worker can't be told from a service, and two may do the same work twice.
+- **Spread over machines** (`serendipServing.spread`): a preference, counting only copies of the same version, so a full or missing machine holds nothing up. Given like the readiness check, never by an update.
+- **Spread again:** when all copies of an app deployed since ended on one machine of its pool and another has been on for ten minutes, the placement's reconciler starts it again, one app at a time, a new copy before an old one stops.
+  Where that doesn't help, it says so on the app (`BackInPool`, `CopiesTogether`) and tries again a day later.
+- **A machine that's emptied takes one copy at a time** (a `PodDisruptionBudget` for apps with two or more).
+- **`recovery: fast`** on a Component: when its machine is gone, a new copy is started after 60 s instead of Kubernetes' 300. It's the owner's word, never Serendip's guess: a machine that was only cut off goes on running the old copy
+  beside the new one for as long as that lasts (RP-396), and nothing in the cluster can tell whether the app minds. Refused with a volume. It's a toleration on that app alone; the cluster's default and every other app stay as they were. It's part of a release.
+
+**What a failure does is worked out once,** in `core/topology/failure.go`, from where the copies really are and how long each waits on a dead machine. `GET /v1/deployments/{id}/failure`, `GET /v1/nodes/{id}/failure` and `GET /v1/failures` (what's down now),
+`GET /v1/environments/{id}/copies` (the default and why), Home and the `nodeHealth` alert use its words. It says when Kubernetes' own limit stops every move (RP-393), which Serendip doesn't override.
+
 ### Observed rollout semantics
 
 During an image update the old Pod keeps serving until the new one has stayed up

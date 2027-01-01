@@ -90,6 +90,8 @@ type placementPass struct {
 	placed   stepResult
 	now      time.Time
 	nodeByID map[string]resource.Node
+	// refuses is, by machine, what keeps new work off it, as read.
+	refuses map[string]string
 	// machine is each machine's own record of this, as the pass left it.
 	machine map[string]*resource.NodePlacement
 	// going and stayed are, by pool ID, what goBack leaves for the status;
@@ -136,7 +138,7 @@ func (r *PlacementReconciler) Reconcile(ctx context.Context, _ graph.ResourceRef
 		}
 		return fmt.Errorf("placement: %w", err)
 	}
-	pass.work = in.Work
+	pass.work, pass.refuses = in.Work, in.Refuses
 	pass.place = topology.Place(pass.poolViews(), pass.machineViews(in))
 	pass.strict = pass.place.Strict
 	applyErr := r.apply(ctx, pass, in)
@@ -172,12 +174,18 @@ func (p *placementPass) machineViews(in PlacementInCluster) []topology.MachineVi
 	out := make([]topology.MachineView, 0, len(p.nodes))
 	for _, n := range p.nodes {
 		out = append(out, topology.MachineView{Name: n.Status.ClusterName, Pool: n.Spec.PoolID(), Primary: n.Status.Primary,
-			On: nodeOn(n), Keeps: in.Volumes[n.Status.ClusterName], Storage: in.Unpinned})
+			On: p.on(n), Keeps: in.Volumes[n.Status.ClusterName], Storage: in.Unpinned})
 	}
 	return out
 }
 
-// nodeOn reports a machine that's ready and takes new work.
+// on reports a machine that new work can start on.
+func (p *placementPass) on(n resource.Node) bool {
+	return nodeOn(n) && p.refuses[n.Status.ClusterName] == ""
+}
+
+// nodeOn reports a machine that's ready and that Serendip lets new work
+// start on.
 func nodeOn(n resource.Node) bool {
 	return n.Status.Phase == resource.NodeJoined && n.Status.Ready == string(resource.ConditionTrue) && n.Spec.IsSchedulable() &&
 		!n.Spec.Drain && !n.Spec.Remove
@@ -353,6 +361,7 @@ func (r *PlacementReconciler) setMachines(ctx context.Context, pass *placementPa
 					next.RepairedAt = &pass.now
 				}
 			}
+			next.Refuses = in.Refuses[m.Name]
 			if ready, ok := in.Ready[m.Name]; ok {
 				next = seenMachine(next, ready, pass.now)
 			}
@@ -454,7 +463,7 @@ func (r *PlacementReconciler) setPools(ctx context.Context, pass *placementPass,
 		for _, n := range pass.nodes {
 			if n.Spec.PoolID() == p.Metadata.ID {
 				st.Machines++
-				if nodeOn(n) {
+				if pass.on(n) {
 					st.On++
 				}
 			}
@@ -511,11 +520,24 @@ func (p *placementPass) waits(pool resource.NodePool, st resource.NodePoolStatus
 	why := fmt.Sprintf("no machine in the %s pool is on", name)
 	if st.Machines == 0 {
 		why = fmt.Sprintf("the %s pool has no machine", name)
+	} else if n, mark := p.refusing(pool.Metadata.ID); n != "" {
+		why = fmt.Sprintf("no machine in the %s pool takes work: %s is on, but its mark %s keeps work off it, and Serendip didn't set that", name, n, mark)
 	}
 	if pool.Spec.Borrows {
 		return why + ", and no machine of the platform pool is on to borrow"
 	}
 	return why + ", and the pool doesn't borrow"
+}
+
+// refusing is a machine of the pool that would be on but for a mark, and the
+// mark.
+func (p *placementPass) refusing(pool string) (machine, mark string) {
+	for _, n := range p.nodes {
+		if m := p.refuses[n.Status.ClusterName]; m != "" && n.Spec.PoolID() == pool && nodeOn(n) {
+			return n.Metadata.Name, m
+		}
+	}
+	return "", ""
 }
 
 // workOf is the pool's work that waits, and what runs outside the pool.

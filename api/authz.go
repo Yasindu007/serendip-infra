@@ -452,6 +452,7 @@ func routeTable() map[string]rule {
 		delete(t, route)
 	}
 	maps.Copy(t, nodeRoutes())
+	maps.Copy(t, failureRoutes())
 	maps.Copy(t, backupVaultRoutes())
 	maps.Copy(t, recoveryPointRoutes())
 	maps.Copy(t, platformBackupRoutes())

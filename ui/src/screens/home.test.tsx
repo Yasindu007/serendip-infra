@@ -54,6 +54,23 @@ const failing = () => {
 };
 
 describe("Home", () => {
+  it("says why an app is down when its machine is off, and when it's back", async () => {
+    // The app's own state may still be good in the first seconds.
+    docs["/v1/failures"] = [
+      { deployment: "d1", copies: 1, ifAMachineFails: { outcome: "startsAgain", text: "" }, now: { down: true, outcome: "startsAgain", machines: ["box"], backBy: "2026-12-31T10:05:00Z", text: "box is off. It starts on another machine about 6 minutes after that, if one has room." } },
+    ];
+    render(<App />);
+    await title("One thing needs you");
+    const link = main().getByRole("link", { name: /api is down in development/ });
+    expect(link.closest("li")?.textContent ?? "").toMatch(/shop: box is off\. It starts on another machine about 6 minutes after that, if one has room\. Expected back about \d/);
+  });
+
+  it("doesn't call an app down that goes on with fewer copies", async () => {
+    docs["/v1/failures"] = [{ deployment: "d1", copies: 1, ifAMachineFails: { outcome: "goesOn", text: "" }, now: { down: false, outcome: "goesOn", machines: ["box"], text: "box is off. It goes on with one copy." } }];
+    render(<App />);
+    await title("All good");
+  });
+
   it("says all is good when nothing needs a person", async () => {
     render(<App />);
     await title("All good");

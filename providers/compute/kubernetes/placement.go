@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
+	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/topology"
 	kube "github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
@@ -444,6 +445,28 @@ func setupOf(o kube.Object) (topology.MachineSetup, []taint, error) {
 	return s, spec.Taints, nil
 }
 
+// refuses is the first taint that keeps an app off, "" without one. Left out
+// are Serendip's own, the control plane's, which Place knows about, and the
+// two that say what Ready and the cordon say already: they come and go a
+// moment apart from it.
+func refuses(taints []taint) string {
+	for _, t := range taints {
+		switch {
+		case t.Effect != noSchedule && t.Effect != "NoExecute":
+		case t.Key == kube.LabelPool, t.Key == kube.TaintControlPlane:
+		case t.Key == "node.kubernetes.io/not-ready", t.Key == "node.kubernetes.io/unreachable", t.Key == "node.kubernetes.io/unschedulable":
+		// Kubernetes lets a pod with a memory request stay on and start on
+		// one that's short of memory, and every app has one.
+		case t.Key == "node.kubernetes.io/memory-pressure":
+		case t.Value != "":
+			return t.Key + "=" + t.Value
+		default:
+			return t.Key
+		}
+	}
+	return ""
+}
+
 // SetMachine patches the machine's labels and taints, only where they
 // differ, and says whether it did. The patch names the version it read, so a taint somebody else adds
 // meanwhile isn't lost.
@@ -545,7 +568,15 @@ type placedSpec struct {
 	podSpec
 	NodeSelector      map[string]string `json:"nodeSelector"`
 	PriorityClassName string            `json:"priorityClassName"`
-	Affinity          struct {
+	Spread            []struct {
+		TopologyKey string `json:"topologyKey"`
+	} `json:"topologySpreadConstraints"`
+	Tolerations []struct {
+		Key               string `json:"key"`
+		Effect            string `json:"effect"`
+		TolerationSeconds *int64 `json:"tolerationSeconds"`
+	} `json:"tolerations"`
+	Affinity struct {
 		NodeAffinity struct {
 			Required struct {
 				Terms []selectorTerm `json:"nodeSelectorTerms"`
@@ -573,6 +604,17 @@ func (s placedSpec) pool() (name string, fixed bool) {
 		}
 	}
 	return "", fixed
+}
+
+// away is how long the pod stays on a machine the cluster can't reach. The
+// API server gives every pod the cluster's own time when it says none.
+func (s placedSpec) away() time.Duration {
+	for _, t := range s.Tolerations {
+		if t.Key == "node.kubernetes.io/unreachable" && t.Effect == "NoExecute" && t.TolerationSeconds != nil {
+			return time.Duration(*t.TolerationSeconds) * time.Second
+		}
+	}
+	return resource.RecoveryAfter
 }
 
 func (s placedSpec) usesVolume() bool { return len(s.claims("")) > 0 }
@@ -614,7 +656,7 @@ func (p *Provider) work(pod kube.Object) (w reconcile.PlacedWork, spec placedSpe
 	}
 	pool, fixed := spec.pool()
 	w = reconcile.PlacedWork{Namespace: m.Namespace, Name: m.Name, Component: m.Labels[p.cfg.ComponentLabel], Environment: m.Labels[p.cfg.EnvironmentLabel], App: appOf(m), Pool: pool,
-		Machine: spec.NodeName, Volume: spec.usesVolume(), Fixed: fixed, Placed: pool != "" || fixed, Prioritized: spec.PriorityClassName != ""}
+		Machine: spec.NodeName, Volume: spec.usesVolume(), Fixed: fixed, Placed: pool != "" || fixed, Prioritized: spec.PriorityClassName != "", Away: spec.away(), Spreads: len(spec.Spread) > 0}
 	if pool == "" {
 		w.Pool = poolApps
 		if p.isPlatform(m.Namespace) && !slices.Contains(p.cfg.AppsNamespaces, m.Namespace) {
@@ -622,11 +664,12 @@ func (p *Provider) work(pod kube.Object) (w reconcile.PlacedWork, spec placedSpe
 		}
 	}
 	w.Created, _ = time.Parse(time.RFC3339, m.CreationTimestamp)
-	if spec.NodeName == "" {
-		for _, c := range st.Conditions {
-			if c.Type == "PodScheduled" && c.Status == "False" {
-				w.Waiting = c.Message
-			}
+	for _, c := range st.Conditions {
+		switch {
+		case c.Type == "Ready":
+			w.Ready = c.Status == "True"
+		case c.Type == "PodScheduled" && c.Status == "False" && spec.NodeName == "":
+			w.Waiting = c.Message
 		}
 	}
 	return w, spec, true, nil
@@ -639,14 +682,17 @@ func (p *Provider) ReadPlacement(ctx context.Context) (reconcile.PlacementInClus
 	if err != nil {
 		return out, fmt.Errorf("list nodes: %w", err)
 	}
-	out.Ready = make(map[string]reconcile.MachineReady, len(nodes))
+	out.Ready, out.Refuses = make(map[string]reconcile.MachineReady, len(nodes)), map[string]string{}
 	byHost := map[string]string{} // hostname label or name → name
 	for _, n := range nodes {
-		s, _, err := setupOf(n)
+		s, taints, err := setupOf(n)
 		if err != nil {
 			return out, err
 		}
 		out.Machines = append(out.Machines, s)
+		if mark := refuses(taints); mark != "" {
+			out.Refuses[s.Name] = mark
+		}
 		if out.Ready[s.Name], err = readyOf(n); err != nil {
 			return out, err
 		}
@@ -660,6 +706,7 @@ func (p *Provider) ReadPlacement(ctx context.Context) (reconcile.PlacementInClus
 		return out, fmt.Errorf("list pods: %w", err)
 	}
 	claimPool := map[string]string{} // namespace/claim → the pool of the pod that uses it
+	claims := map[string][]string{}  // the work → its claims
 	for _, pod := range pods {
 		w, spec, ok, err := p.work(pod)
 		if err != nil {
@@ -671,10 +718,19 @@ func (p *Provider) ReadPlacement(ctx context.Context) (reconcile.PlacementInClus
 		out.Work = append(out.Work, w)
 		for _, c := range spec.claims(w.Name) {
 			claimPool[w.Namespace+"/"+c] = w.Pool
+			claims[w.String()] = append(claims[w.String()], w.Namespace+"/"+c)
 		}
 	}
 	slices.SortFunc(out.Work, func(a, b reconcile.PlacedWork) int { return strings.Compare(a.String(), b.String()) })
-	out.Volumes, out.Unpinned, err = p.volumePools(ctx, byHost, claimPool)
+	var onDisk map[string]string
+	out.Volumes, onDisk, out.Unpinned, err = p.volumePools(ctx, byHost, claimPool)
+	for i, w := range out.Work {
+		for _, c := range claims[w.String()] {
+			if on := onDisk[c]; on != "" {
+				out.Work[i].FilesOn = on
+			}
+		}
+	}
 	return out, err
 }
 
@@ -699,18 +755,20 @@ func readyOf(o kube.Object) (reconcile.MachineReady, error) {
 
 // volumePools are, by machine, the pools whose work has a volume on its
 // disk. A volume no pod uses now belongs to its namespace's pool, so what's
-// stopped can start again. unpinned: one isn't tied to a single machine.
-func (p *Provider) volumePools(ctx context.Context, byHost, claimPool map[string]string) (_ map[string][]string, unpinned bool, _ error) {
+// stopped can start again. onDisk is, by namespace/claim, the one machine its
+// volume is on. unpinned: one isn't tied to a single machine.
+func (p *Provider) volumePools(ctx context.Context, byHost, claimPool map[string]string) (_ map[string][]string, onDisk map[string]string, unpinned bool, _ error) {
 	pvs, err := p.client.List(ctx, "/api/v1/persistentvolumes")
 	if err != nil {
-		return nil, false, fmt.Errorf("list volumes: %w", err)
+		return nil, nil, false, fmt.Errorf("list volumes: %w", err)
 	}
 	sets := map[string]map[string]bool{}
+	onDisk = map[string]string{}
 	for _, pv := range pvs {
 		var spec volumeSpec
 		var st volumeStatus
 		if err := errors.Join(decode(pv.Spec, &spec), decode(pv.Status, &st)); err != nil {
-			return nil, false, fmt.Errorf("decode volume %s: %w", pv.Metadata.Name, err)
+			return nil, nil, false, fmt.Errorf("decode volume %s: %w", pv.Metadata.Name, err)
 		}
 		if st.Phase != "Bound" || spec.ClaimRef == nil {
 			continue
@@ -733,6 +791,9 @@ func (p *Provider) volumePools(ctx context.Context, byHost, claimPool map[string
 					sets[name] = map[string]bool{}
 				}
 				sets[name][pool] = true
+				if pinnedToOne(spec) {
+					onDisk[ns+"/"+spec.ClaimRef.Name] = name
+				}
 			}
 		}
 	}
@@ -740,7 +801,7 @@ func (p *Provider) volumePools(ctx context.Context, byHost, claimPool map[string
 	for name, pools := range sets {
 		out[name] = slices.Sorted(maps.Keys(pools))
 	}
-	return out, unpinned, nil
+	return out, onDisk, unpinned, nil
 }
 
 // EvictOthers asks the machine's pods of other pools to leave, once each.

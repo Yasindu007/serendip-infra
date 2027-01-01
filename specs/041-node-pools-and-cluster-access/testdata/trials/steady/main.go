@@ -25,13 +25,25 @@ func main() {
 		call(os.Args[2], os.Args[3])
 		return
 	}
+	if len(os.Args) == 5 && os.Args[1] == "numbers" {
+		numbers(os.Args[2], os.Args[3], os.Args[4])
+		return
+	}
+	if os.Getenv("SILENT") != "" { // runs, and never opens its port
+		select {}
+	}
 	start, _ := time.ParseDuration(os.Getenv("START"))
 	time.Sleep(start)
-	host := os.Getenv("NODE")
+	host := cmp.Or(os.Getenv("NODE"), os.Getenv("HOSTNAME"))
+	// /broken always answers 500, as an app with a fault of its own does.
+	http.HandleFunc("/broken", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, host, http.StatusInternalServerError)
+	})
 	http.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(200 * time.Millisecond)
 		fmt.Fprint(w, host)
 	})
+	http.HandleFunc("/number", number)
 	fmt.Println(http.ListenAndServe(":8080", nil))
 }
 
@@ -132,4 +144,115 @@ func num(s string) float64 {
 func short(err error) string {
 	s := err.Error()
 	return s[max(0, len(s)-40):]
+}
+
+// number writes the request's number down at the caller's before anything else, and dies where it's told to.
+func number(w http.ResponseWriter, r *http.Request) {
+	c, err := net.DialTimeout("tcp", os.Getenv("COLLECT"), 2*time.Second)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	fmt.Fprintln(c, r.Header.Get("X-Number"))
+	_, _ = c.Read(make([]byte, 1)) // it's written down
+	c.Close()
+	die := r.Header.Get("X-Die")
+	if die == "before" {
+		os.Exit(1)
+	}
+	w.Header().Set("Content-Length", "20")
+	fmt.Fprint(w, "0123456789")
+	_ = http.NewResponseController(w).Flush()
+	if die == "during" {
+		os.Exit(1)
+	}
+	time.Sleep(50 * time.Millisecond)
+	fmt.Fprint(w, "0123456789")
+	_ = http.NewResponseController(w).Flush()
+	if die == "after" {
+		go func() { time.Sleep(20 * time.Millisecond); os.Exit(1) }()
+	}
+}
+
+// numbers sends 20 a second, each with a number of its own, on a new connection each: GET, POST, PUT and DELETE in turn.
+// Every 41st kills the copy that gets it. It listens on collect for the numbers the copies saw.
+func numbers(url, long, collect string) {
+	d, err := time.ParseDuration(long)
+	if err != nil {
+		panic(err)
+	}
+	l, err := net.Listen("tcp", collect)
+	if err != nil {
+		panic(err)
+	}
+	var mu sync.Mutex
+	seen := map[string]int{}
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				var n string
+				_, _ = fmt.Fscanln(c, &n)
+				mu.Lock()
+				seen[n]++
+				mu.Unlock()
+				fmt.Fprint(c, "k")
+			}()
+		}
+	}()
+	methods, dies := []string{"GET", "POST", "PUT", "DELETE"}, []string{"before", "during", "after"}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	var wg sync.WaitGroup
+	sent, answered, killed := map[string]int{}, map[string]int{}, map[string]int{}
+	t := time.NewTicker(50 * time.Millisecond)
+	for n, end := 1, time.Now().Add(d); time.Now().Before(end); n++ {
+		<-t.C
+		m, die := methods[n%4], ""
+		if n%41 == 0 {
+			die = dies[n/41%3]
+		}
+		mu.Lock()
+		sent[m]++
+		if die != "" {
+			killed[die+" "+m]++
+		}
+		mu.Unlock()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r, err := http.NewRequest(m, url, nil)
+			if err != nil {
+				panic(err)
+			}
+			r.Header.Set("X-Number", fmt.Sprintf("%s-%d", m, n))
+			r.Header.Set("X-Die", die)
+			a, err := client.Do(r)
+			if err != nil {
+				return
+			}
+			body, _ := io.ReadAll(a.Body)
+			a.Body.Close()
+			if a.StatusCode == 200 && len(body) == 20 {
+				mu.Lock()
+				answered[m]++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	most, twice := 0, []string{}
+	for k, c := range seen {
+		most = max(most, c)
+		if c > 1 {
+			twice = append(twice, k)
+		}
+	}
+	slices.Sort(twice)
+	fmt.Printf("sent %v, answered %v, seen %d, each at most %d time(s), more than once: %v; copies told to die: %v\n", sent, answered, len(seen), most, twice, killed)
 }

@@ -67,6 +67,9 @@ type PlacementInCluster struct {
 	Machines []topology.MachineSetup
 	// Ready is, by machine, whether the cluster finds it ready.
 	Ready map[string]MachineReady
+	// Refuses is, by machine, a mark that keeps new work off it and that
+	// isn't Serendip's. One without such a mark isn't in it.
+	Refuses map[string]string
 	// Volumes are, by machine, the pools whose work has a volume on its
 	// disk, sorted.
 	Volumes map[string][]string
@@ -94,10 +97,19 @@ type PlacedWork struct {
 	Machine, Waiting string
 	// Volume: it uses a volume. Fixed: it was sent to one machine by name.
 	Volume, Fixed bool
+	// FilesOn is the machine whose disk its volume is on, "" when that isn't
+	// one machine's only.
+	FilesOn string
+	// Ready: it answers. Spreads: it was asked to run apart from its app's
+	// other copies.
+	Ready, Spreads bool
 	// Placed: it was given its pool when it was made; Prioritized: its
 	// priority too.
 	Placed, Prioritized bool
 	Created             time.Time
+	// Away is how long it stays on a machine that's gone before it's given
+	// up there.
+	Away time.Duration
 }
 
 // String is namespace/name.

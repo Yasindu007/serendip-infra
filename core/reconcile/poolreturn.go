@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,9 @@ const (
 	returnTimeout = 8 * time.Minute
 	// returnAgain is how long an app stays before it's tried again.
 	returnAgain = time.Hour
+	// spreadAgain is the same for one whose copies stayed together: most
+	// often there's no room, and each try starts it again.
+	spreadAgain = 24 * time.Hour
 )
 
 // AppRollout is how an app's copies are being replaced.
@@ -107,7 +111,7 @@ func (p *placementPass) notYet(pool resource.NodePool) string {
 	}
 	on := 0
 	for _, n := range p.nodes {
-		if n.Spec.PoolID() != id || !nodeOn(n) {
+		if n.Spec.PoolID() != id || !p.on(n) {
 			continue
 		}
 		on++
@@ -155,6 +159,62 @@ func (p *placementPass) borrowed(pool resource.NodePool) []PlacedWork {
 	return out
 }
 
+// together are the pool's apps with two copies or more, all on one machine
+// of the pool, while it has another that's on (plan decision 6). A new
+// version ends like that when a machine had no room for a while, or was off.
+// Only copies that were asked to run apart: a start helps no other, and a new
+// version of Serendip restarts nothing.
+func (p *placementPass) together(pool resource.NodePool) []PlacedWork {
+	if on := p.onOne(pool); len(on) > 0 && p.machinesOn(pool) > 1 {
+		return on
+	}
+	return nil
+}
+
+func (p *placementPass) machinesOn(pool resource.NodePool) (n int) {
+	for _, m := range p.nodes {
+		if m.Spec.PoolID() == pool.Metadata.ID && p.on(m) {
+			n++
+		}
+	}
+	return n
+}
+
+// onOne are those apps, whether or not another machine is on.
+func (p *placementPass) onOne(pool resource.NodePool) []PlacedWork {
+	on := map[string]bool{}
+	for _, n := range p.nodes {
+		if n.Spec.PoolID() == pool.Metadata.ID && p.on(n) {
+			on[n.Status.ClusterName] = true
+		}
+	}
+	if pool.Spec.Role != resource.PoolRoleApps {
+		return nil
+	}
+	copies := map[string][]PlacedWork{}
+	for _, w := range p.work {
+		if w.Pool == pool.Metadata.Name && w.App != "" && w.Component != "" {
+			copies[w.AppName()] = append(copies[w.AppName()], w)
+		}
+	}
+	var out []PlacedWork
+	for _, name := range slices.Sorted(maps.Keys(copies)) {
+		all := copies[name]
+		if len(all) > 1 && on[all[0].Machine] && !slices.ContainsFunc(all, func(w PlacedWork) bool {
+			return w.Machine != all[0].Machine || w.Volume || w.Fixed || !w.Spreads || p.beforePools(w)
+		}) {
+			out = append(out, all[0])
+		}
+	}
+	return out
+}
+
+// misplaced are the apps to start again: those outside their pool first.
+func (p *placementPass) misplaced(pool resource.NodePool) (apps []PlacedWork, borrowed int) {
+	apps = p.borrowed(pool)
+	return append(apps, p.together(pool)...), len(apps)
+}
+
 // goBack takes one step of bringing apps back, and leaves in the pass what
 // each pool's status is to say. busy: look again soon.
 func (r *PlacementReconciler) goBack(ctx context.Context, pass *placementPass) (busy bool, err error) {
@@ -166,14 +226,20 @@ func (r *PlacementReconciler) goBack(ctx context.Context, pass *placementPass) (
 	for i, pool := range pass.pools {
 		id := pool.Metadata.ID
 		names := map[string]bool{}
-		for _, w := range pass.borrowed(pool) {
+		apps, _ := pass.misplaced(pool)
+		for _, w := range apps {
 			names[w.AppName()] = true
+		}
+		// With the other machine off for a while, they're still on one.
+		onOne := map[string]bool{}
+		for _, w := range pass.onOne(pool) {
+			onOne[w.AppName()] = true
 		}
 		// An app that went, or was moved by a deploy, has nothing to say.
 		// While the pool borrows again, its apps are where they should be,
 		// and what was tried isn't forgotten.
 		for _, s := range pool.Status.Stayed {
-			if names[s.App] || len(pass.place.Lenders[id]) > 0 {
+			if names[s.App] || s.Spread && onOne[s.App] || len(pass.place.Lenders[id]) > 0 {
 				pass.stayed[id] = append(pass.stayed[id], s)
 			}
 		}
@@ -191,8 +257,9 @@ func (r *PlacementReconciler) goBack(ctx context.Context, pass *placementPass) (
 		if pool.Spec.Role != resource.PoolRoleApps || pass.notYet(pool) != "" {
 			continue
 		}
-		for _, w := range pass.borrowed(pool) {
-			name := w.AppName()
+		apps, borrowed := pass.misplaced(pool)
+		for i, w := range apps {
+			name, spread := w.AppName(), i >= borrowed
 			if now != nil && now.Status.Returning.App == name {
 				continue
 			}
@@ -215,10 +282,12 @@ func (r *PlacementReconciler) goBack(ctx context.Context, pass *placementPass) (
 			if chosen {
 				continue
 			}
-			if slices.ContainsFunc(pass.stayed[pool.Metadata.ID], func(s resource.PoolReturn) bool { return s.App == name && pass.now.Sub(s.At) < returnAgain }) {
+			if slices.ContainsFunc(pass.stayed[pool.Metadata.ID], func(s resource.PoolReturn) bool {
+				return s.App == name && s.Spread == spread && pass.now.Sub(s.At) < again(s)
+			}) {
 				continue
 			}
-			going := &resource.PoolReturn{App: name, At: pass.now, Before: ro.Marker}
+			going := &resource.PoolReturn{App: name, Spread: spread, At: pass.now, Before: ro.Marker}
 			if r.findApp != nil {
 				if going.Deployment, err = r.findApp(ctx, w.Component, w.Environment); err != nil {
 					return false, fmt.Errorf("placement: find the app of %s: %w", name, err)
@@ -232,6 +301,14 @@ func (r *PlacementReconciler) goBack(ctx context.Context, pass *placementPass) (
 	return busy, nil
 }
 
+// again is how long an app that stayed isn't tried.
+func again(s resource.PoolReturn) time.Duration {
+	if s.Spread {
+		return spreadAgain
+	}
+	return returnAgain
+}
+
 // returnMarker marks the restart a return asks for.
 func returnMarker(p resource.PoolReturn) string { return p.At.UTC().Format(time.RFC3339Nano) }
 
@@ -242,7 +319,7 @@ func (r *PlacementReconciler) followReturn(ctx context.Context, pass *placementP
 		pass.going[id] = nil
 		pass.stayed[id] = slices.DeleteFunc(pass.stayed[id], func(s resource.PoolReturn) bool { return s.App == cur.App })
 		if why != "" {
-			pass.stayed[id] = append(pass.stayed[id], resource.PoolReturn{App: cur.App, Deployment: cur.Deployment, At: pass.now, Message: why})
+			pass.stayed[id] = append(pass.stayed[id], resource.PoolReturn{App: cur.App, Deployment: cur.Deployment, Spread: cur.Spread, At: pass.now, Message: why})
 			pass.stayed[id] = pass.stayed[id][max(0, len(pass.stayed[id])-resource.MaxPoolWork):]
 		}
 		return true, nil // another may go now
@@ -255,7 +332,11 @@ func (r *PlacementReconciler) followReturn(ctx context.Context, pass *placementP
 		return true, nil
 	}
 	ns, name, _ := strings.Cut(cur.App, "/")
-	borrowed := slices.ContainsFunc(pass.borrowed(pool), func(w PlacedWork) bool { return w.AppName() == cur.App })
+	apps := pass.borrowed(pool)
+	if cur.Spread {
+		apps = pass.together(pool)
+	}
+	misplaced := slices.ContainsFunc(apps, func(w PlacedWork) bool { return w.AppName() == cur.App })
 	late := pass.now.Sub(cur.At) > returnTimeout
 	ro, err := r.placer.Rollout(ctx, ns, name)
 	if errors.Is(err, ErrNotInCluster) {
@@ -272,7 +353,7 @@ func (r *PlacementReconciler) followReturn(ctx context.Context, pass *placementP
 		return end("") // somebody restarted it since, and it started in its pool
 	case !ours:
 		// Asked for now, if it's still as it was when it was chosen.
-		if pass.notYet(pool) != "" || ro.Hold != "" || !ro.Done || ro.Marker != cur.Before || !borrowed || late && !cur.Asked {
+		if pass.notYet(pool) != "" || ro.Hold != "" || !ro.Done || ro.Marker != cur.Before || !misplaced || late && !cur.Asked {
 			return end("")
 		}
 		if late {
@@ -294,13 +375,16 @@ func (r *PlacementReconciler) followReturn(ctx context.Context, pass *placementP
 		return true, nil
 	case cur.Version != ro.Version:
 		return end("") // a deploy meanwhile: its result stands
-	case ro.Done && !borrowed:
+	case ro.Done && !misplaced:
 		return end("")
 	case ro.Done && cur.Message != "":
 		return end(cur.Message)
 	case ro.Done:
 		// Said once the next look agrees: the old copy may have been there
 		// when this pass began. Then never again and again.
+		if cur.Spread {
+			return give("its new copies are on one machine too")
+		}
 		return give("its new copy started outside its pool too")
 	case cur.Message != "":
 		// As it was, so the cluster stops the copy that never got ready.
@@ -348,5 +432,8 @@ func (p *placementPass) whenBack(pool resource.NodePool, w PlacedWork) string {
 
 // StayedText says why an app didn't go back, and what happens next.
 func StayedText(s resource.PoolReturn) string {
+	if s.Spread {
+		return "its copies couldn't be put on two machines: " + s.Message + ". They all stop if that machine fails. It's tried again after a day"
+	}
 	return "it couldn't go back to its pool: " + s.Message + ". It goes on where it is, and is tried again after an hour"
 }

@@ -96,6 +96,7 @@ func (p *Provider) forgetRollout(id string) {
 	delete(p.rolledOut, id)
 	delete(p.unreachable, id)
 	delete(p.serving, id)
+	delete(p.keptServing, id)
 	delete(p.silent, id)
 	p.mu.Unlock()
 }

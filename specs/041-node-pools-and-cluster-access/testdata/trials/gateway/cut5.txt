@@ -1,0 +1,13 @@
+cut off 5 s after the callers began
+v-four (4, '1s', None): 1301 requests, 37 failed (new connection 17, kept 20), slowest 5001 ms; t041-place-worker2 1208 t041-place-worker3 56
+  began 04:06:24.7; failures, seconds after the start: first 5.8 new, sent, no answer: Timeout exceeded while awaiting headers), last 46.9 kept, answer began: status 503
+v-six (6, '1s', None): 1301 requests, 13 failed (new connection 8, kept 5), slowest 5000 ms; t041-place-worker2 1233 t041-place-worker3 55
+  began 04:06:24.7; failures, seconds after the start: first 5.7 new, sent, no answer: Timeout exceeded while awaiting headers), last 37.1 new, answer began: status 503
+v-eight (8, '1s', None): 1300 requests, 8 failed (new connection 4, kept 4), slowest 5000 ms; t041-place-worker2 1236 t041-place-worker3 56
+  began 04:06:24.6; failures, seconds after the start: first 5.7 kept, sent, no answer: Timeout exceeded while awaiting headers), last 6.4 kept, sent, no answer: Timeout exceeded while awaiting headers)
+v-six-half (6, '500ms', None): 1300 requests, 15 failed (new connection 5, kept 10), slowest 5001 ms; t041-place-worker2 1228 t041-place-worker3 57
+  began 04:06:24.6; failures, seconds after the start: first 5.8 new, sent, no answer: Timeout exceeded while awaiting headers), last 47.1 kept, answer began: status 503
+v-eight-half (8, '500ms', None): 1301 requests, 11 failed (new connection 6, kept 5), slowest 5001 ms; t041-place-worker2 1235 t041-place-worker3 55
+  began 04:06:24.7; failures, seconds after the start: first 5.6 kept, sent, no answer: Timeout exceeded while awaiting headers), last 39.2 new, answer began: status 503
+v-out (3, '1s', 5): 1301 requests, 8 failed (new connection 2, kept 6), slowest 5001 ms; t041-place-worker2 1239 t041-place-worker3 54
+  began 04:06:24.7; failures, seconds after the start: first 5.6 kept, sent, no answer: Timeout exceeded while awaiting headers), last 6.3 kept, sent, no answer: Timeout exceeded while awaiting headers)

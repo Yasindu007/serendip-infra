@@ -107,6 +107,8 @@ export interface ComponentSpec {
   pool?: string;
   /** A path that says the app can take requests (spec 041). */
   healthPath?: string;
+  /** Starts again sooner when its machine is gone; two copies may run at once for a while. */
+  recovery?: "fast";
   createdFrom?: TemplateOrigin;
 }
 
@@ -305,6 +307,16 @@ export interface LayerAvailability {
   faultTolerance: number;
   summary: string;
   details?: string[];
+}
+/** What machines' failures do to an app (GET /v1/failures, /v1/deployments/{id}/failure). The words are the server's. */
+export interface AppFailure {
+  deployment: string;
+  copies: number;
+  machines?: string[];
+  waiting?: number;
+  ifAMachineFails: { outcome: string; machine?: string; backAfterMinutes?: number; text: string };
+  /** There while a machine that's off affects it. */
+  now?: { down: boolean; outcome: string; machines: string[]; backBy?: string; text: string };
 }
 /** GET /v1/availability */
 export interface AvailabilityAnswer {

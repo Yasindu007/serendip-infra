@@ -1048,3 +1048,16 @@ func TestIndentJSONShowsAngleBrackets(t *testing.T) {
 		t.Errorf("not JSON: %q", out.String())
 	}
 }
+
+func TestPrintFailures(t *testing.T) {
+	var out bytes.Buffer
+	printFailures([]byte(`[{"deployment":"d1","name":"web","now":{"down":true,"text":"box is off."}},{"deployment":"d2","name":"api","now":{"down":false,"text":"box is off. It goes on with one copy."}}]`), &out)
+	got := strings.Join(strings.Fields(out.String()), " ")
+	if want := "DEPLOYMENT NAME NOW BACK BY WHY d1 web down - box is off. d2 api fewer copies - box is off. It goes on with one copy."; got != want {
+		t.Errorf("%s", out.String())
+	}
+	out.Reset()
+	if printFailures([]byte("[]"), &out); out.String() != "(none)\n" {
+		t.Errorf("nothing off: %q", out.String())
+	}
+}

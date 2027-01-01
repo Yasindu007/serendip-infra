@@ -1,6 +1,6 @@
 # Verification: Spec 041, Node pools and cluster access
 
-In progress. T004 (placement) and T005 (moving without an interruption) are here so far. What was seen on kind and on staging, and what still needs staging, are kept apart.
+In progress. T004 (placement), T005 (moving without an interruption) and T006 (two copies) are here so far. What was seen on kind and on staging, and what still needs staging, are kept apart.
 
 ## T004 on kind, with the real platform (2026-12-31)
 
@@ -61,7 +61,38 @@ Scripts and outputs: `testdata/trials/staging-return/`.
 - **Two power-offs before that gave no valid measure,** and two findings. With most machines off, Kubernetes moves nothing (RP-393). A machine with a mark that isn't ours counts as room (RP-395).
 - **For T015:** the update replaced the gateway's pod before the machines had their pools, so it landed on an apps machine without its priority, and stays there until it next starts.
 
+## T006: two copies, and a machine that fails (2027-01-01)
+
+**On kind** (four machines, Serendip's own installers for the gateway and OpenChoreo, `cmd/serendipd/spread_live_test.go`), 20 requests a second:
+
+| Check | Result |
+|---|---|
+| Criterion 26: a new version, one that's never ready, two over each other, one with a machine closed | **PASS.** 0 failed of 2,201. On two machines each time; with one closed both were on the other, and apart again once there was room |
+| Either machine drained under a two-copy app | **PASS.** 0 failed of 1,201. The run before failed 148: the gateway's controller, left on an apps machine by the setup, was drained too. In Serendip it's kept on the primary |
+| Criterion 27: an app that writes down each request's number, killed before, during and after it answers | **PASS.** 1,200 numbers, 300 for each of `GET`, `POST`, `PUT`, `DELETE`; 29 kills; 521 seen, none twice |
+| An app that answers 500 by itself | **PASS.** All four copies go on answering |
+| A machine cut off: two copies | 8 of 1,600 failed, in the first seconds, all sent already |
+| A machine cut off: one copy, `recovery: fast` | Away for 1 min 58 s; the old copy ran on meanwhile, and stopped 26 s after the machine was back |
+| T005's checks again | **PASS,** all but the real ten minutes, which weren't repeated |
+
+**The gateway's settings compared** (`testdata/trials/gateway/`), one machine cut off for 55 s, 1,300 requests each. With 3, 4, 6 and 8 retries: 59, 37, 13 and 8 failed. Leaving copies out after 5 failures, with 3 retries: 8. With no settings at all: 406.
+
+**On staging** (K3s, Cilium, seven machines; `testdata/trials/staging-loss/`), stage-5's network switched off for 7 minutes:
+
+| App | Away | Failed |
+|---|---|---|
+| Two copies (the default gave them) | Never | 8 of 11,200 |
+| One copy, `recovery: fast` | 1 min 53 s | 2,265 of 11,200 |
+| One copy, the usual wait | 5 min 55 s | 7,109 of 11,201 |
+
+- **Two copies ran at once** for 5 min 5 s with `recovery: fast`, and for about 1 min with the usual wait: in both until 7 s after the network was back (RP-396).
+- **What Serendip said meanwhile** fitted: "stage-5 is off. It goes on with one copy", and for the slow one back by 05:20, which was 05:19:25.
+- **The gateway's own configuration,** read back there: `connect-failure` is the only retry condition, and nothing else sends a request again.
+- **The update** restarted no app. Apps in two Environments pinned to an older release don't have the new label yet (RP-397).
+
 ## Not seen yet
+
+- **T006:** the alert's text in a real message, and Home's line in a browser, with a machine off: in tests only. Replicated volumes, the machine with the gateway, and a control plane of three, as a failure's text.
 
 - **On staging (T016):** Cilium instead of kindnet, real K3s machines that join with their agents, and a machine lost for real.
 - **Replicated storage** with pools: refused until T009 (RP-390), in unit tests only.

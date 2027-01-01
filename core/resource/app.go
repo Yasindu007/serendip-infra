@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"time"
 )
 
 const (
@@ -65,6 +66,12 @@ type ComponentSpec struct {
 	// enough. It's part of a release (spec 041; Azure: a container app's
 	// readiness probe, an App Service's health check path).
 	HealthPath string `json:"healthPath,omitempty"`
+	// Recovery is how soon a new copy starts when its machine fails:
+	// RecoveryFast, or empty for the cluster's five minutes. It's the app's
+	// owner who says so, because a machine that was only cut off goes on
+	// running the old copy beside the new one, and nothing can tell whether
+	// the app minds (spec 041 T006). It's part of a release.
+	Recovery string `json:"recovery,omitempty"`
 	// CreatedFrom is set by the server when the Component was made from a
 	// template (spec 027); clients can't set or change it. The provider
 	// doesn't map it, so it never changes a release.
@@ -162,6 +169,13 @@ type ComponentPort struct {
 	Expose bool   `json:"expose,omitempty"`
 }
 
+// Answers reports whether the app is known to answer requests: a port open to
+// the outside, or a health path. Every app names a port, also one that only
+// works in the background, so a port alone says nothing.
+func (s ComponentSpec) Answers() bool {
+	return s.HealthPath != "" || slices.ContainsFunc(s.Ports, func(p ComponentPort) bool { return p.Expose })
+}
+
 const maxHealthPathLen = 200
 
 var healthPathRE = regexp.MustCompile(`^/[A-Za-z0-9._~!$&()*+,;=:@%/?-]*$`)
@@ -175,6 +189,30 @@ func ValidateComponentHealthPath(s ComponentSpec) error {
 		return fmt.Errorf("%w: healthPath: a path such as /healthz, at most %d characters", ErrValidation, maxHealthPathLen)
 	case len(s.Ports) == 0:
 		return fmt.Errorf("%w: healthPath: the app has no port to ask", ErrValidation)
+	}
+	return nil
+}
+
+// RecoveryFast starts a new copy RecoveryFastAfter after the cluster finds
+// the machine gone.
+const (
+	RecoveryFast      = "fast"
+	RecoveryFastAfter = time.Minute
+	// RecoveryAfter is the cluster's own, for every other app.
+	RecoveryAfter = 5 * time.Minute
+)
+
+// ValidateComponentRecovery checks a Component's recovery. An app with files
+// keeps the cluster's: its files don't move, so it would only be stopped
+// sooner.
+func ValidateComponentRecovery(s ComponentSpec) error {
+	switch {
+	case s.Recovery == "":
+		return nil
+	case s.Recovery != RecoveryFast:
+		return fmt.Errorf("%w: recovery: %q or empty", ErrValidation, RecoveryFast)
+	case len(s.Volumes) > 0:
+		return fmt.Errorf("%w: recovery: an app with a volume waits for its machine, where its files are", ErrValidation)
 	}
 	return nil
 }

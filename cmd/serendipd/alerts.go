@@ -44,7 +44,7 @@ type alerting struct {
 func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider, secrets *reconcile.SecretReconciler, consoleURL func() string,
 	ranges func(context.Context) ([]netip.Prefix, error),
 	requests func(context.Context) (bool, string), tracing *lazyTracing,
-	nodes store.Store[resource.NodeSpec, resource.NodeStatus],
+	nodes store.Store[resource.NodeSpec, resource.NodeStatus], failures *reconcile.Failures,
 ) *alerting {
 	stores := reconcile.AlertStores{
 		Rules:        sqlite.NewStore[resource.AlertRuleSpec, resource.AlertRuleStatus](db, resource.KindAlertRule).SetBus(bus),
@@ -118,6 +118,7 @@ func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider
 		Secrets:    secretValue(secrets),
 		ConsoleURL: consoleURL,
 		Source:     "Serendip",
+		NodeApps:   nodeApps(db, failures),
 	})
 	// The heartbeat goes only while Serendip can alert (plan decision 15).
 	health := notify.Health{
@@ -248,5 +249,33 @@ func secretValue(secrets *reconcile.SecretReconciler) notify.SecretReader {
 			return "", err
 		}
 		return reconcile.SecretString(data)
+	}
+}
+
+// nodeApps names the apps a machine's failure affects, for its alert; nil
+// without a cluster.
+func nodeApps(db *sql.DB, failures *reconcile.Failures) func(context.Context, string) string {
+	if failures == nil {
+		return nil
+	}
+	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
+	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)
+	return func(ctx context.Context, node string) string {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return failures.NodeAlertText(ctx, node, func(id string) string {
+			d, err := deployments.Get(ctx, id)
+			if err != nil {
+				return ""
+			}
+			for _, o := range d.Metadata.OwnerRefs {
+				if o.Kind == resource.KindEnvironment {
+					if e, err := envs.Get(ctx, o.ID); err == nil {
+						return d.Metadata.Name + " in " + e.Metadata.Name
+					}
+				}
+			}
+			return d.Metadata.Name
+		})
 	}
 }

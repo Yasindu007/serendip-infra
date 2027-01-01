@@ -325,6 +325,11 @@ func run() error {
 	if kube != nil {
 		copies = kube.copies
 	}
+	// What a machine's failure does to apps (spec 041).
+	var failures *reconcile.Failures
+	if placer, ok := compute.(reconcile.Placer); ok && findApp != nil {
+		failures = reconcile.NewFailures(nodeStores.Pools, nodeStores.Nodes, placer, findApp)
+	}
 	volumes, heldVolumes := localVolumes(nodeStores.Nodes, compute, copies, false), localVolumes(nodeStores.Nodes, compute, copies, true)
 	approvals := registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes, heldVolumes)
 	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, findApp, copies, volumes, heartbeats, channel); err != nil {
@@ -359,7 +364,7 @@ func run() error {
 	// sender; started below with the other loops.
 	var alerts *alerting
 	if kube != nil {
-		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, publicConsoleURL(webConsole), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
+		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, publicConsoleURL(webConsole), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes, failures)
 		// A backup deleted by name is deleted from its vault too.
 		forgetBackup, forgetPlatform, platformBackups := registerBackups(db, dbPath, bus, engine, alerts, kube)
 		approvals.UseTargetCleanup(resource.KindRecoveryPoint, forgetBackup)
@@ -401,7 +406,9 @@ func run() error {
 	// (T023). Without a cluster those are named unknown.
 	// Spec 038: how the platform's own backups are doing.
 	serverOpts = append(serverOpts, api.WithPlatformBackupHealth(platformBackupHealth(db)))
-	serverOpts = append(serverOpts, api.WithNodeCluster(nodeClusterView(nodeStores.Nodes, compute, volumes, heldVolumes)))
+	nodeView := nodeClusterView(nodeStores.Nodes, compute, volumes, heldVolumes)
+	nodeView.Failures = failures
+	serverOpts = append(serverOpts, api.WithNodeCluster(nodeView))
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}

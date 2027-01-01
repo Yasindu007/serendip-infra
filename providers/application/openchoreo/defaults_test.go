@@ -417,8 +417,8 @@ func TestEnsurePlatformDefaults_AllAbsent_AppliesEach(t *testing.T) {
 	for _, r := range ct.Resources {
 		ids = append(ids, r.ID)
 	}
-	if strings.Join(ids, ",") != "deployment,service,httproute-external,env-config" {
-		t.Errorf("component type resources = %v, want [deployment service httproute-external env-config]", ids)
+	if strings.Join(ids, ",") != "deployment,service,httproute-external,one-at-a-time,env-config" {
+		t.Errorf("component type resources = %v, want [deployment service httproute-external one-at-a-time env-config]", ids)
 	}
 }
 

@@ -69,6 +69,24 @@ type DeploymentHandler struct {
 	atomic     store.Atomic
 	deplTx     deploymentTx
 	deliveries store.DeliveryStore
+	// copies gives a new app its copies (spec 041).
+	copies copiesDefault
+}
+
+// defaultCopies sets how many copies a new Deployment in envID gets, when
+// nobody said. What can't be found is admission's to refuse.
+func (h *DeploymentHandler) defaultCopies(ctx context.Context, v workloadView, d *resource.Deployment, envID string) error {
+	env, err := h.envs.Get(ctx, envID)
+	if err == nil {
+		var comp resource.Component
+		if comp, err = v.component(ctx, d.Spec.Component); err == nil {
+			return h.copies.set(ctx, d, comp, env)
+		}
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 // deploymentTx writes Deployments inside a transaction.
@@ -470,6 +488,9 @@ func (h *DeploymentHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		ctx, err = h.admit(ctx, h.view, d, envID, nil)
 	}
+	if err == nil {
+		err = h.defaultCopies(ctx, h.view, &d, envID)
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -636,6 +657,9 @@ func (h *DeploymentHandler) Promote(w http.ResponseWriter, r *http.Request) {
 			Spec:     resource.DeploymentSpec{Component: src.Spec.Component, Release: release},
 		}
 		ctx, err := h.admit(ctx, h.view, d, body.To, nil)
+		if err == nil {
+			err = h.defaultCopies(ctx, h.view, &d, body.To)
+		}
 		if err != nil {
 			h.fail(w, r, err)
 			return

@@ -637,8 +637,10 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		atomic:       sqlite.NewDB(db),
 		deplTx:       deployStore,
 		deliveries:   deliveries,
+		copies:       copiesDefault{nodeStores.Pools},
 	}
 	deploys.Register(apiMux)
+	(&FailureHandler{deploys: deployStore, envs: envStore, nodes: nodeStores.Nodes, copies: deploys.copies, cluster: opts.nodeCluster, now: time.Now}).Register(apiMux)
 	(&SchemaHandler{comps: compStore, schemas: opts.schemas}).Register(apiMux)
 	// Templates and their versions (spec 027), and creating from them:
 	// the Component and Deployment handlers' admission over the pending

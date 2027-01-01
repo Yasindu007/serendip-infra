@@ -544,10 +544,12 @@ const (
 )
 
 // conditionBackInPool is False on a Deployment that borrowed a machine and
-// couldn't go back (spec 041), and absent otherwise.
+// couldn't go back (spec 041), or whose copies couldn't be put on two
+// machines, and absent otherwise.
 const (
-	conditionBackInPool = "BackInPool"
-	ReasonStayedOutside = "StayedOutside"
+	conditionBackInPool  = "BackInPool"
+	ReasonStayedOutside  = "StayedOutside"
+	ReasonCopiesTogether = "CopiesTogether"
 )
 
 func stayedOut(d resource.Deployment, obs DeploymentObservation) *resource.Condition {
@@ -556,7 +558,11 @@ func stayedOut(d resource.Deployment, obs DeploymentObservation) *resource.Condi
 	}
 	for _, s := range obs.stayed {
 		if s.Deployment == d.Metadata.ID {
-			return &resource.Condition{Type: conditionBackInPool, Status: resource.ConditionFalse, Reason: ReasonStayedOutside, Message: StayedText(s), LastTransitionTime: time.Now()}
+			reason := ReasonStayedOutside
+			if s.Spread {
+				reason = ReasonCopiesTogether
+			}
+			return &resource.Condition{Type: conditionBackInPool, Status: resource.ConditionFalse, Reason: reason, Message: StayedText(s), LastTransitionTime: time.Now()}
 		}
 	}
 	return nil

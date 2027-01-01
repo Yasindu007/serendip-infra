@@ -257,7 +257,7 @@ func TestDeploy_CreatesWhatRunsTheComponent(t *testing.T) {
 	deploy(t, p, testDeployment(resource.DeploymentSpec{}))
 	var after map[string]json.RawMessage
 	json.Unmarshal(api.lastApply(t, bindingPath()).Spec, &after)
-	if got := string(after["componentTypeEnvironmentConfigs"]); got != `{"serendipServing":{"stopAfter":5}}` {
+	if got := string(after["componentTypeEnvironmentConfigs"]); got != `{"serendipServing":{"spread":true,"stopAfter":5}}` {
 		t.Errorf("the apply after removing overrides sends the config %s", got)
 	}
 	for _, field := range []string{"traitEnvironmentConfigs", "workloadOverrides"} {

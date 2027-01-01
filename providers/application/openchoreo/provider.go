@@ -52,7 +52,9 @@ type Provider struct {
 	// (addServing), and silent since when a new instance has run with its
 	// check not answered (notAnswered).
 	serving map[string]bool
-	silent  map[string]silentSeen
+	// keptServing is what the others keep of it.
+	keptServing map[string]kept
+	silent      map[string]silentSeen
 	// now is the failure cache's clock (time.Now; tests set it).
 	now func() time.Time
 }

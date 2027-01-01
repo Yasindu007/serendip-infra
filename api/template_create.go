@@ -417,6 +417,9 @@ func (u *templateUse) admit(ctx context.Context, t resource.Template, v resource
 		if dctx, err = u.deploys.admit(dctx, view, d, req.Environment, nil); err != nil {
 			return b, err
 		}
+		if err := u.deploys.defaultCopies(dctx, view, &d, req.Environment); err != nil {
+			return b, err
+		}
 		d.Metadata.Relationships = resource.DeploymentRelationships(d.Spec)
 		b.deploys, b.deployCtx = append(b.deploys, d), append(b.deployCtx, dctx)
 		view.addDeployment(d)

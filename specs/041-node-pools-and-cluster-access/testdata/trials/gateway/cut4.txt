@@ -1,0 +1,13 @@
+cut off 5 s after the callers began
+v-none (None, None, None): 1301 requests, 406 failed (new connection 207, kept 199), slowest 5001 ms; t041-place-worker2 841 t041-place-worker3 54
+  began 03:14:47.4; failures, seconds after the start: first 5.5 kept, sent, no answer: Timeout exceeded while awaiting headers), last 46.0 kept, answer began: status 503
+v-two (2, '1s', None): 1301 requests, 117 failed (new connection 54, kept 63), slowest 5001 ms; t041-place-worker2 1132 t041-place-worker3 52
+  began 03:14:47.4; failures, seconds after the start: first 2.5 new, not connected: 0.0.1:31480: connect: connection refused, last 45.4 kept, answer began: status 503
+v-three (3, '1s', None): 1301 requests, 59 failed (new connection 35, kept 24), slowest 5001 ms; t041-place-worker2 1189 t041-place-worker3 53
+  began 03:14:47.4; failures, seconds after the start: first 2.6 kept, not connected: 0.0.1:31480: connect: connection refused, last 44.3 new, answer began: status 503
+v-four (4, '1s', None): 1300 requests, 37 failed (new connection 17, kept 20), slowest 5000 ms; t041-place-worker2 1211 t041-place-worker3 52
+  began 03:14:47.4; failures, seconds after the start: first 2.6 kept, not connected: 0.0.1:31480: connect: connection refused, last 44.4 kept, answer began: status 503
+v-least (3, '1s', 'least'): 1300 requests, 224 failed (new connection 119, kept 105), slowest 5001 ms; t041-place-worker2 1028 t041-place-worker3 48
+  began 03:14:47.4; failures, seconds after the start: first 2.5 new, not connected: 0.0.1:31480: connect: connection refused, last 45.4 kept, answer began: status 503
+v-out (2, '1s', 2): 1301 requests, 11 failed (new connection 6, kept 5), slowest 5001 ms; t041-place-worker2 1239 t041-place-worker3 51
+  began 03:14:47.4; failures, seconds after the start: first 2.5 new, not connected: 0.0.1:31480: connect: connection refused, last 6.6 new, sent, no answer: Timeout exceeded while awaiting headers)

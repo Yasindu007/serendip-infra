@@ -86,6 +86,13 @@ The study is `testdata/t005-sudden-failure.md`; the user answered its question t
   **60 seconds on a dead machine** instead of 300, for eligible apps without files (`spec.md`, decision 7): on staging, a machine cut off from the network, how long two copies run at once, and the real recovery times.
   An app that answers 500 by itself isn't left out. The gateway's own configuration is read back: no other retry condition, from us or by default.
 
+**Done** (2027-01-01). What differs from the plan is under its decision 12. Seen on kind and on staging (`verification.md`): two copies drained from either machine with 0 of 1,201 requests failed; criterion 26 with 0 of 2,201; criterion 27 with 1,200 numbers, each seen at most once.
+A machine cut off on staging: 8 of 11,200 failed with two copies, 1 min 53 s away with one that chose 60 seconds, 5 min 55 s with the usual wait. RP-395 is closed; RP-396 and RP-397 are new.
+The gateway's configuration was read back on staging: `connect-failure` is the only retry condition.
+In the API, the CLI, MCP, Home and the machine's alert. The app's page, the form (with `recovery`, RP-396) and the machine's page are T013's.
+The contract review found four serious bugs (a background worker got two copies; "starts on another machine" said for the machine with the control plane; apps with files described wrongly once given up; apps from before restarted to spread them). All fixed, with tests.
+The staging administrator's password was changed first, and every earlier sign-in ended.
+
 ### T007: CLI and MCP [P]
 - **Do:** pools, copies and what a failure does, in the CLI and to assistants, who may read and propose.
 - **Files:** `api/catalog/`, `cmd/serendip/`.
@@ -127,7 +134,7 @@ The study is `testdata/t005-sudden-failure.md`; the user answered its question t
 - **Verify:** the user accepts it. T013 waits for that.
 
 ### T013: The pages
-- **Do:** what the mockup shows, and *Connect with kubectl*. Also a field for an app's health path, which only the API has (T005): without a path or an open port an app can't go back by itself.
+- **Do:** what the mockup shows, and *Connect with kubectl*. Also a field for an app's health path, which only the API has (T005), and for `recovery: fast` with what it risks (T006, RP-396), and the failure texts on the app's page, its form and the machine's page: without a path or an open port an app can't go back by itself.
 - **Files:** `ui/src/screens/`.
 - **Verify:** the console's checks, and the pages in a browser against a real cluster.
 

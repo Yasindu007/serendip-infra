@@ -2,7 +2,7 @@
 // lists the server already filtered to what the caller may read. Nothing
 // is guessed: a list that couldn't be read is named, never taken as good.
 import type { CertificatesView } from "../api/https";
-import type { Alert, Application, Approval, AvailabilityAnswer, Component, Condition, Deployment, Environment, Incident, NodeResource, OverviewDeployment, Project, ProjectOverview, Readiness } from "../api/types";
+import type { Alert, AppFailure, Application, Approval, AvailabilityAnswer, Component, Condition, Deployment, Environment, Incident, NodeResource, OverviewDeployment, Project, ProjectOverview, Readiness } from "../api/types";
 import { conditionKind, findCondition, type StatusKind } from "../components/Status";
 import { componentPath, projectPath } from "./addresses";
 import { certificateTrouble, troubleSentence } from "./certificateBanner";
@@ -29,6 +29,8 @@ export interface Lists {
   apps?: Application[] | undefined;
   comps?: Component[] | undefined;
   deployments?: Deployment[] | undefined;
+  /** The apps that a machine being off affects. */
+  failures?: AppFailure[] | undefined;
   incidents?: Incident[] | undefined;
   /** The firing ones. */
   alerts?: Alert[] | undefined;
@@ -46,6 +48,9 @@ export const listPage = 100;
 
 const byId = <T extends { metadata: { id: string } }>(list: T[] | undefined) => new Map((list ?? []).map((x) => [x.metadata.id, x]));
 const words = (capability: string) => capability.replaceAll("-", " ");
+
+/** About when it's back, in the reader's own time. */
+const backBy = (at: string | undefined) => (at ? ` Expected back about ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "");
 
 export function needs(l: Lists): Need[] {
   const out: Need[] = [];
@@ -102,7 +107,9 @@ export function needs(l: Lists): Need[] {
 
   for (const d of l.deployments ?? []) {
     const ready = findCondition(d.status.conditions, "Ready");
-    const kind = conditionKind(ready);
+    // Its machine is off: that's why, whatever its own state says yet.
+    const down = l.failures?.find((f) => f.deployment === d.metadata.id)?.now;
+    const kind = down?.down ? "error" : conditionKind(ready);
     if (kind !== "error" && kind !== "warn") continue;
     const comp = comps.get(d.spec.component);
     const app = comp && apps.get(ownerOf(comp.metadata, "Application") ?? "");
@@ -113,8 +120,8 @@ export function needs(l: Lists): Need[] {
     out.push({
       key: `dep-${d.metadata.id}`,
       kind,
-      title: `${comp?.metadata.name ?? d.metadata.name} ${kind === "error" ? "is failing" : "isn't ready"}${env ? ` in ${env.metadata.name}` : ""}`,
-      detail: projects.get(project)?.metadata.name ?? "",
+      title: `${comp?.metadata.name ?? d.metadata.name} ${down?.down ? "is down" : kind === "error" ? "is failing" : "isn't ready"}${env ? ` in ${env.metadata.name}` : ""}`,
+      detail: [projects.get(project)?.metadata.name, down?.down && `${down.text}${backBy(down.backBy)}`].filter(Boolean).join(": "),
       at: ready?.lastTransitionTime,
       to: project ? `${where}?env=${encodeURIComponent(envId)}` : "/projects",
       rank: kind === "error" ? 0 : 2,

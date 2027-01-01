@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-31 (spec 041 T005 done, seen on staging)
+Last updated: 2027-01-01 (spec 041 T006 done, seen on staging)
 
 ## Current phase
 
@@ -24,11 +24,13 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
 - **Spec 040, People and sign-in, merged** (PR #741, `59f09580`, 2026-12-30, by `serendipinfra` with a merge commit; epic #704 and its 19 tasks closed): 22 of 22 criteria PASS, the pages accepted, the security review with nothing to fix (`verification.md`). ADR 0037; RP-368 to RP-386;
   migrations 0028 to 0031.
 - **T004 of spec 041, placement, is done** on branch `spec-041` (#728): ten of ten checks with the real platform on a throwaway kind cluster (`specs/041-node-pools-and-cluster-access/verification.md`). Not seen yet: Cilium and real K3s machines (T016).
-- **T005, moving without an interruption, is done** (#729): on kind and on staging with Cilium, the last 27 returns there in a row with 0 failed, and one machine powered off for real (away 5 min 50 s). New: RP-393 (most machines off: nothing moves), RP-394 (about one connection in 20,000 to staging's gateway hangs, for T015), RP-395 (a marked machine counts as room, for T006).
-- **Staging** runs this branch's build `preview-20261231-7d2fc33` and is off; backup `platform-20261231-090940` is from before it. stage-2 is back in the apps pool.
+- **T005, moving without an interruption, is done** (#729): on kind and on staging with Cilium, the last 27 returns there in a row with 0 failed, and one machine powered off for real (away 5 min 50 s). New: RP-393 (most machines off: nothing moves), RP-394 (about one connection in 20,000 to staging's gateway hangs, for T015), RP-395 (a marked machine counts as room; closed by T006).
+- **Staging** runs T006's code (`preview-20261231-03a00df-dirty`, built just before its commit; without the table of `serendip failures`) and is off; the store from before is in `/var/lib/serendip.before-…` there, and backup `platform-20261231-090940` is older. stage-2 is back in the apps pool.
 - **Decided by the user, 2026-12-31** (`spec.md` of 041, decisions 7 to 12): 60 s instead of 300 s on a dead machine for eligible apps without files, else by the owner's choice; RP-393 in spec 043's alerts; RP-395 with T006; RP-394 stays with T015; the health path's field with T013;
-  **staging's admin password is changed before any more signed-in tests**, and no secret goes to a session's log.
-- **NOW:** T006, two copies and saying what a failure does. T005 to T009 can go on; T010 waits for the investigation below.
+  staging's admin password was changed on 2027-01-01 (it's in the same file), and no secret goes to a session's log.
+- **T006, two copies and what a failure does, is done** (#730): two copies by default for a production app that's open to the outside; the gateway goes around a dead copy and never sends a request twice; `recovery: fast` on a Component is the owner's choice of 60 s (RP-396: it runs twice while its machine is cut off).
+  On staging with a machine cut off: 8 of 11,200 requests lost with two copies, 1 min 53 s away with `fast`, 5 min 55 s without.
+- **NOW:** T007, CLI and MCP. T007 to T009 can go on; T010 waits for the investigation below.
 - **T004's test is cleaned up:** the test `serendipd`, the kind cluster `t041-place` and `D:\t041\t004` with its admin key are gone.
 - **Default alerts for placement, backups and certificates:** approved by the user 2026-12-31 as a separate small change, spec 043 (`specs/043-default-alerts/spec.md`, a draft with their ten requirements). Next there: its defaults and open questions, for the user's yes. It must not delay T005.
 - **RP-041** (anyone in the cluster can push to the image registry) **blocks GA** (the user, 2026-12-31): a small spec of its own, not written yet, for deploy by digest, then sign-in and TLS for pushes. Not part of T005; its second part goes well with T009.

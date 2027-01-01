@@ -206,6 +206,10 @@ type NodePlacement struct {
 	Keeps []string `json:"keeps,omitempty"`
 	// Closed: other work is kept off by the machine itself.
 	Closed bool `json:"closed,omitempty"`
+	// Refuses is the cluster's mark that keeps new work off the machine and
+	// that Serendip didn't put there; "" without one. Such a machine is no
+	// room for anything (RP-395).
+	Refuses string `json:"refuses,omitempty"`
 	// RepairedAt is when Serendip last put back what somebody changed.
 	RepairedAt *time.Time `json:"repairedAt,omitempty"`
 	// Leaving counts the running copies asked to leave as it changes pool.

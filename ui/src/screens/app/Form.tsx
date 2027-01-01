@@ -63,7 +63,7 @@ export function AppForm({ project, appId, id }: { project: string | undefined; a
   const dependencies = existing?.spec.dependencies;
   const dependencyEnvs = (dependencies ?? []).map((d) => d.env);
   const errors: FormErrors = submitted ? validate(state, { creating: false, dependencyEnvs }) : {};
-  const spec = { ...toSpec(state), ...(dependencies && dependencies.length > 0 ? { dependencies } : {}), ...(existing?.spec.pool ? { pool: existing.spec.pool } : {}), ...(existing?.spec.healthPath ? { healthPath: existing.spec.healthPath } : {}) };
+  const spec = { ...toSpec(state), ...(dependencies && dependencies.length > 0 ? { dependencies } : {}), ...(existing?.spec.pool ? { pool: existing.spec.pool } : {}), ...(existing?.spec.healthPath ? { healthPath: existing.spec.healthPath } : {}), ...(existing?.spec.recovery ? { recovery: existing.spec.recovery } : {}) };
   const request: ApiRequest = { method: "PUT", path: `/v1/components/${id}`, body: existing && { ...existing, spec } };
 
   if (loadError) return <RequestError error={loadError} what="app" />;

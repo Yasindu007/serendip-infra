@@ -236,7 +236,7 @@ func componentTypeSpec() map[string]any {
 					"metadata": map[string]any{
 						"name":      "${metadata.componentName}",
 						"namespace": "${metadata.namespace}",
-						"labels":    "${metadata.labels}",
+						"labels":    `${oc_merge(metadata.labels, {"` + kubernetes.LabelApp + `": "` + kubernetes.LabelYes + `"})}`,
 					},
 					"spec": map[string]any{
 						"type":     "ClusterIP",
@@ -250,6 +250,26 @@ func componentTypeSpec() map[string]any {
 				"forEach":  `${workload.endpoints.transformMap(name, ep, has(ep.visibility) && "external" in ep.visibility && ep.type == "HTTP", ep)}`,
 				"var":      "endpoint",
 				"template": httpRouteExternalTemplate(),
+			},
+			map[string]any{
+				// A machine being emptied loses one copy at a time. One that
+				// doesn't answer anyway never holds that up.
+				"id":          "one-at-a-time",
+				"includeWhen": "${environmentConfigs.replicas >= 2 && !(" + volOn + ")}",
+				"template": map[string]any{
+					"apiVersion": "policy/v1",
+					"kind":       "PodDisruptionBudget",
+					"metadata": map[string]any{
+						"name":      "${metadata.name}",
+						"namespace": "${metadata.namespace}",
+						"labels":    "${metadata.labels}",
+					},
+					"spec": map[string]any{
+						"maxUnavailable":             1,
+						"unhealthyPodEvictionPolicy": "AlwaysAllow",
+						"selector":                   map[string]any{"matchLabels": "${metadata.podSelectors}"},
+					},
+				},
 			},
 			map[string]any{
 				"id":      "env-config",
@@ -417,6 +437,7 @@ func deploymentTemplate() map[string]any {
 					"nodeSelector":                 podNodeSelector,
 					"tolerations":                  podTolerations,
 					"affinity":                     podAffinity,
+					"topologySpreadConstraints":    podSpread,
 					"containers": []any{map[string]any{
 						"name":            "main",
 						"image":           "${workload.container.image}",

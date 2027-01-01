@@ -1,6 +1,6 @@
 import { ApiError, apiFetch, apiList, apiPage } from "../api/client";
 import type { CertificatesView } from "../api/https";
-import type { Alert, Application, Approval, AvailabilityAnswer, CapabilityReadiness, Component, CostAnswer, Deployment, Environment, Incident, NodeResource, Project, Readiness } from "../api/types";
+import type { Alert, AppFailure, Application, Approval, AvailabilityAnswer, CapabilityReadiness, Component, CostAnswer, Deployment, Environment, Incident, NodeResource, Project, Readiness } from "../api/types";
 import { Needs } from "../components/Needs";
 import { ProjectCards } from "../components/ProjectCards";
 import { RequestError } from "../components/RequestError";
@@ -31,6 +31,7 @@ export function Home() {
   const apps = usePoll((s) => apiList<Application>("/v1/applications", s), 30_000, "home-apps");
   const comps = usePoll((s) => apiList<Component>("/v1/components", s), 30_000, "home-comps");
   const deployments = usePoll((s) => apiList<Deployment>("/v1/deployments", s), 15_000, "home-deployments");
+  const failures = usePoll((s) => apiList<AppFailure>("/v1/failures", s), 15_000, "home-failures");
   const incidents = usePoll((s) => apiList<Incident>(`/v1/incidents?limit=${listPage}`, s), 30_000, "home-incidents");
   const alerts = usePoll((s) => apiList<Alert>(`/v1/alerts?state=firing&limit=${listPage}`, s), 30_000, "home-alerts");
   const certs = usePoll((s) => apiFetch<CertificatesView>("GET", "/v1/platform/certificates", undefined, s), 60_000, "home-certificates");
@@ -44,6 +45,7 @@ export function Home() {
     ["projects", projects],
     ["environments", envs],
     ["apps", deployments],
+    ["what machines that are off do", failures],
     ["incidents", incidents],
     ["alerts", alerts],
     ["approvals", approvals],
@@ -55,7 +57,7 @@ export function Home() {
   const loading = asked.some(([, p]) => p.data === undefined && p.error === undefined);
   const unchecked = asked.filter(([, p]) => failed(p)).map(([what]) => what);
   const found = needs({
-    projects: projects.data, envs: envs.data, apps: apps.data, comps: comps.data, deployments: deployments.data, incidents: incidents.data, alerts: alerts.data, certificates: certs.data,
+    projects: projects.data, envs: envs.data, apps: apps.data, comps: comps.data, deployments: deployments.data, failures: failures.data, incidents: incidents.data, alerts: alerts.data, certificates: certs.data,
     approvals: approvals.data, nodes: nodes.data, readiness: readiness.data, availability: avail.data,
   });
   const fresh = projects.data?.length === 0 && envs.data?.length === 0;

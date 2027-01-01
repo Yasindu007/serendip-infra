@@ -70,6 +70,9 @@ func controllerArgs() []string {
 		"--version", Version,
 		"--namespace", Namespace, "--create-namespace",
 		"--set", "controller.extraEnv.KGW_ENABLE_EXPERIMENTAL_GATEWAY_API_FEATURES=false",
+		// The gateway's own namespace may hold one policy for every app's
+		// Service, whichever namespace it's in (deadcopies.go).
+		"--set", "controller.extraEnv.KGW_GLOBAL_POLICY_NAMESPACE=" + Namespace,
 		"--wait", "--timeout", "5m",
 	}
 	args = append(args, helm.SetJSON("affinity", kubernetes.OnPrimary())...)

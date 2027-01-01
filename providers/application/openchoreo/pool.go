@@ -22,7 +22,11 @@ const (
 	poolOn     = poolConfig + ` != ""`
 
 	podNodeSelector = `${` + poolOn + ` ? dyn({(` + volOn + ` ? "` + kubernetes.LabelKeeps + `" : "` + kubernetes.LabelServes + `") + ` + poolConfig + `: "yes"}) : oc_omit()}`
-	podTolerations  = `${` + poolOn + ` ? dyn([{"key": "` + kubernetes.LabelPool + `", "operator": "Equal", "value": ` + poolConfig + `, "effect": "NoSchedule"}]) : oc_omit()}`
-	podAffinity     = `${` + poolOn + ` ? dyn({"nodeAffinity": {"preferredDuringSchedulingIgnoredDuringExecution": [{"weight": 100, "preference": {"matchExpressions": [{"key": "` +
+	// The pool's, and the app's own wait on a machine that's gone
+	// (serving.go).
+	podTolerations = `${(` + poolOn + ` || ` + awayOn + `) ? ` +
+		`(` + poolOn + ` ? dyn([{"key": "` + kubernetes.LabelPool + `", "operator": "Equal", "value": ` + poolConfig + `, "effect": "NoSchedule"}]) : dyn([])) + ` +
+		`(` + awayOn + ` ? ` + awayTolerations + ` : dyn([])) : oc_omit()}`
+	podAffinity = `${` + poolOn + ` ? dyn({"nodeAffinity": {"preferredDuringSchedulingIgnoredDuringExecution": [{"weight": 100, "preference": {"matchExpressions": [{"key": "` +
 		kubernetes.LabelPool + `", "operator": "In", "values": [` + poolConfig + `]}]}}]}}) : oc_omit()}`
 )

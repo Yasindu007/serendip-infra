@@ -371,6 +371,19 @@ pods, routes were Accepted and Programmed but every request failed with 503
 as `Gateway.spec.infrastructure.labels`; neither provider names the other. Any
 future gateway provider must support labeling its proxy pods.
 
+## Going around a copy whose machine died (spec 041 T006)
+
+Kubernetes takes most of a minute to say that a machine is gone. Until then the gateway has the dead copy in its list. Two policies in the gateway's own namespace cover that time (`providers/gateway/kgateway/deadcopies.go`):
+
+- **A `TrafficPolicy` on the Gateway** tries a request again, on a copy picked afresh, **only when no connection was made** (`connect-failure`). Nothing else is ever tried again, whatever the method: after a connection nobody knows what the app did.
+  Envoy's configuration read back has no other retry condition, and has none at all without this policy.
+- **A `BackendConfigPolicy` for the Service of every app,** by the label `serendip.dev/app`: give up connecting after 1 s instead of 5, and let many requests try again at once. An app pinned to an older release gets the label at its next promotion (RP-397). Envoy's own limit of 3 per app turned most of them away.
+  One policy reaches every namespace because the controller runs with `KGW_GLOBAL_POLICY_NAMESPACE`; kgateway writes no status on it.
+
+**A copy that keeps failing isn't left out.** kgateway can only count that together with an app's own answers from 500, and in a test an app with a fault of its own lost half its copies to it.
+
+The controller must run for the gateway to hear of new copies. While it restarts, requests to apps that move meanwhile fail, so it's on the primary, never on an apps machine.
+
 ## Real-cluster verification (spec 012, kind, Kubernetes 1.34)
 
 Cluster pre-seeded with Gateway API v1.3.0 CRDs.

@@ -15,7 +15,7 @@ import (
 // openSpec is an app with a port open to the outside, beside another.
 var openSpec = resource.ComponentSpec{Image: "nginx:1", Ports: []resource.ComponentPort{{Name: "admin", Port: 9000}, {Name: "http", Port: 80, Expose: true}}}
 
-func servingOf(t *testing.T, api *fakeAPI) string {
+func servingGiven(t *testing.T, api *fakeAPI) string {
 	t.Helper()
 	v, ok := bindingOf(t, api).ComponentTypeEnvironmentConfigs[servingProperty]
 	if !ok {
@@ -37,9 +37,9 @@ func TestDeploy_ServingAtTheFirstDeploy(t *testing.T) {
 		spec resource.ComponentSpec
 		want string
 	}{
-		"an open port":              {openSpec, `{"port":80,"stopAfter":5}`},
-		"none open":                 {webSpec, `{"stopAfter":5}`},
-		"none open, a path is said": {resource.ComponentSpec{Image: "a:1", Ports: webSpec.Ports, HealthPath: "/healthz"}, `{"port":80,"stopAfter":5}`},
+		"an open port":              {openSpec, `{"port":80,"spread":true,"stopAfter":5}`},
+		"none open":                 {webSpec, `{"spread":true,"stopAfter":5}`},
+		"none open, a path is said": {resource.ComponentSpec{Image: "a:1", Ports: webSpec.Ports, HealthPath: "/healthz"}, `{"port":80,"spread":true,"stopAfter":5}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := newFakeAPI().withComponentType()
@@ -48,7 +48,7 @@ func TestDeploy_ServingAtTheFirstDeploy(t *testing.T) {
 				if _, err := p.Deploy(context.Background(), testApp(), testComp(tt.spec), testEnv(), testDeployment(resource.DeploymentSpec{}), reconcile.DeployExtras{}); err != nil {
 					t.Fatal(err)
 				}
-				if got := servingOf(t, api); got != tt.want {
+				if got := servingGiven(t, api); got != tt.want {
 					t.Errorf("serving = %s, want %s", got, tt.want)
 				}
 			}
@@ -82,6 +82,9 @@ func TestDeploy_ServingWaitsForADeploy(t *testing.T) {
 		"a health path": {func(c *resource.Component, _ *resource.Deployment, _ *reconcile.DeployExtras) {
 			c.Spec.HealthPath = "/up"
 		}, true},
+		"a faster recovery": {func(c *resource.Component, _ *resource.Deployment, _ *reconcile.DeployExtras) {
+			c.Spec.Recovery = resource.RecoveryFast
+		}, true},
 		"a variable": {func(_ *resource.Component, d *resource.Deployment, _ *reconcile.DeployExtras) {
 			d.Spec.Overrides.Env = map[string]string{"A": "2"}
 		}, true},
@@ -102,7 +105,7 @@ func TestDeploy_ServingWaitsForADeploy(t *testing.T) {
 				}
 			}
 			deploy(NewProvider(client, testGateway))
-			if got := servingOf(t, api); got != "" {
+			if got := servingGiven(t, api); got != "" {
 				t.Fatalf("the type from before was given %s", got)
 			}
 			// The update: a new type, and so a new release with the same in it.
@@ -111,13 +114,13 @@ func TestDeploy_ServingWaitsForADeploy(t *testing.T) {
 			before := bindingOf(t, api).ReleaseName
 			deploy(p)
 			deploy(p)
-			if got := servingOf(t, api); got != "" || bindingOf(t, api).ReleaseName == before {
+			if got := servingGiven(t, api); got != "" || bindingOf(t, api).ReleaseName == before {
 				t.Fatalf("the update itself gave %q", got)
 			}
 			tt.change(&comp, &d, &x)
 			deploy(p)
 			deploy(p)
-			if got := servingOf(t, api) != ""; got != tt.want {
+			if got := servingGiven(t, api) != ""; got != tt.want {
 				t.Errorf("given: %v, want %v", got, tt.want)
 			}
 		})
@@ -138,20 +141,77 @@ func TestDeploy_ServingNotWithAnOldRelease(t *testing.T) {
 		if _, err := p.Deploy(context.Background(), testApp(), testComp(openSpec), testEnv(), testDeployment(resource.DeploymentSpec{Release: release}), reconcile.DeployExtras{}); err != nil {
 			t.Fatal(err)
 		}
-		if got := servingOf(t, api) != ""; got != (release == "") {
+		if got := servingGiven(t, api) != ""; got != (release == "") {
 			t.Errorf("release %q: given %v", release, got)
 		}
 	}
 }
 
-// Without a health path a release is what it was, byte for byte.
-func TestWithHealthPath(t *testing.T) {
-	spec := json.RawMessage(mustJSON(componentTypeSpec()))
-	if got, err := withHealthPath(spec, ""); err != nil || string(got) != string(spec) {
-		t.Errorf("changed without a path: %v", err)
+// An app that has the property from before copies were spread keeps what it
+// has until something restarts it, and then gets all of it.
+func TestDeploy_ServingGrowsWithADeploy(t *testing.T) {
+	api := newFakeAPI().withComponentType()
+	old := componentTypeSpec()
+	props := object(old, servingDefaults...)
+	delete(props, "spread")
+	delete(props, "awayAfter")
+	api.put(clusterPath("clustercomponenttypes")+"/"+componentTypeName, kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: componentTypeName}, Spec: mustJSON(old)})
+	client := newTestKubeClient(t, api.handler(t))
+	comp, d := testComp(openSpec), testDeployment(resource.DeploymentSpec{})
+	p := NewProvider(client, testGateway)
+	step := func(what, want string) {
+		t.Helper()
+		for range 2 {
+			if _, err := p.Deploy(context.Background(), testApp(), comp, testEnv(), d, reconcile.DeployExtras{}); err != nil {
+				t.Fatal(err)
+			}
+			if got := servingGiven(t, api); got != want {
+				t.Errorf("%s: %s, want %s", what, got, want)
+			}
+		}
 	}
-	if got, err := withHealthPath(json.RawMessage(`{"a":1}`), "/up"); err != nil || string(got) != `{"a":1}` {
+	step("before", `{"port":80,"stopAfter":5}`)
+	api.withComponentType()
+	p = NewProvider(client, testGateway)
+	step("the update", `{"port":80,"stopAfter":5}`)
+	d.Spec.Overrides.Config = map[string]any{"replicas": 2}
+	step("more copies", `{"port":80,"stopAfter":5}`)
+	comp.Spec.Image = "nginx:2"
+	step("another image", `{"port":80,"spread":true,"stopAfter":5}`)
+}
+
+// A binding that was deleted and made again starts the app anew, so it gets
+// all of the property.
+func TestSameBinding(t *testing.T) {
+	p := &Provider{keptServing: map[string]kept{"d": {key: "k"}}}
+	p.sameBinding("d", "u1")
+	p.sameBinding("d", "u1")
+	if p.serving["d"] || p.keptServing["d"].uid != "u1" {
+		t.Errorf("the same one: %+v", p.keptServing)
+	}
+	p.sameBinding("d", "u2")
+	if _, still := p.keptServing["d"]; still || !p.serving["d"] {
+		t.Error("another one keeps less")
+	}
+}
+
+// Without anything of its own a release is what it was, byte for byte.
+func TestWithServing(t *testing.T) {
+	spec := json.RawMessage(mustJSON(componentTypeSpec()))
+	if got, err := withServing(spec, resource.ComponentSpec{}); err != nil || string(got) != string(spec) {
+		t.Errorf("changed without a setting: %v", err)
+	}
+	both := resource.ComponentSpec{HealthPath: "/up", Recovery: resource.RecoveryFast}
+	if got, err := withServing(json.RawMessage(`{"a":1}`), both); err != nil || string(got) != `{"a":1}` {
 		t.Errorf("a type from before: %s, %v", got, err)
+	}
+	got, err := withServing(spec, both)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := kubernetes.Object{Spec: mustJSON(map[string]any{"componentType": map[string]any{"spec": got}})}
+	if path, away := healthPath(release), awayAfter(release); path != "/up" || away != 60 {
+		t.Errorf("the release has %q and %v", path, away)
 	}
 }
 

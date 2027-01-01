@@ -143,7 +143,7 @@ func (p *Provider) createRelease(ctx context.Context, project string, comp resou
 	if err != nil {
 		return kubernetes.Object{}, fmt.Errorf("get the component type %s: %w", componentTypeName, err)
 	}
-	typeSpec, err := withHealthPath(ct.Spec, comp.Spec.HealthPath)
+	typeSpec, err := withServing(ct.Spec, comp.Spec)
 	if err != nil {
 		return kubernetes.Object{}, fmt.Errorf("decode the component type %s: %w", componentTypeName, err)
 	}
@@ -437,8 +437,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	if err != nil {
 		return reconcile.DeploymentObservation{}, err
 	}
-	_, serves := spec.ComponentTypeEnvironmentConfigs[servingProperty]
-	p.noteServing(d.Metadata.ID, serves)
+	p.sameBinding(d.Metadata.ID, binding.Metadata.UID)
 	ready, reason, message := mapReady(binding)
 	unreachable := reason == reconcile.ReasonDeployFailed && clusterUnreachable(message)
 	if unreachable {

@@ -1,0 +1,31 @@
+05:13:21 off= fast..qlph5 1/1 Running stage-5;slow..bbvcv 1/1 Running stage-5;two-..lxxfq 1/1 Running stage-2;two-..wsl8g 1/1 Running stage-5;
+05:14:17 off=stage-5  fast..qlph5 1/1 Running stage-5;slow..bbvcv 1/1 Running stage-5;two-..lxxfq 1/1 Running stage-2;two-..wsl8g 1/1 Running stage-5;
+05:15:15 off=stage-5  fast..7d94n 0/1 Pending <none>;fast..qlph5 1/1 Terminating stage-5;slow..bbvcv 1/1 Running stage-5;two-..lxxfq 1/1 Running stage-2;two-..wsl8g 1/1 Running stage-5;
+05:15:17 off=stage-5  fast..7d94n 0/1 Running stage-4;fast..qlph5 1/1 Terminating stage-5;slow..bbvcv 1/1 Running stage-5;two-..lxxfq 1/1 Running stage-2;two-..wsl8g 1/1 Running stage-5;
+05:15:23 off=stage-5  fast..7d94n 1/1 Running stage-4;fast..qlph5 1/1 Terminating stage-5;slow..bbvcv 1/1 Running stage-5;two-..lxxfq 1/1 Running stage-2;two-..wsl8g 1/1 Running stage-5;
+05:19:17 off=stage-5  fast..7d94n 1/1 Running stage-4;fast..qlph5 1/1 Terminating stage-5;slow..bbvcv 1/1 Terminating stage-5;slow..kc7v2 0/1 Running stage-4;two-..lxxfq 1/1 Running stage-2;two-..rx6bk 0/1 Running stage-4;two-..wsl8g 1/1 Terminating stage-5;
+05:19:25 off=stage-5  fast..7d94n 1/1 Running stage-4;fast..qlph5 1/1 Terminating stage-5;slow..bbvcv 1/1 Terminating stage-5;slow..kc7v2 1/1 Running stage-4;two-..lxxfq 1/1 Running stage-2;two-..rx6bk 1/1 Running stage-4;two-..wsl8g 1/1 Terminating stage-5;
+05:20:31 off= fast..7d94n 1/1 Running stage-4;fast..qlph5 1/1 Terminating stage-5;slow..bbvcv 1/1 Terminating stage-5;slow..kc7v2 1/1 Running stage-4;two-..lxxfq 1/1 Running stage-2;two-..rx6bk 1/1 Running stage-4;two-..wsl8g 1/1 Terminating stage-5;
+05:20:35 off= fast..7d94n 1/1 Running stage-4;slow..kc7v2 1/1 Running stage-4;two-..lxxfq 1/1 Running stage-2;two-..rx6bk 1/1 Running stage-4;
+== fast
+11200 requests, 2265 failed (new connection 1132, kept 1133), slowest 5009 ms; fast-ff12-live-32a5-56162993-6bc6fbf98d-7d94n 8782 fast-ff12-live-32a5-56162993-6bc6fbf98d-qlph5 153
+  began 05:13:19.8; failures, seconds after the start: first 7.7 kept, sent, no answer: Timeout exceeded while awaiting headers), last 120.9 kept, answer began: status 503
+== slow
+11201 requests, 7109 failed (new connection 3554, kept 3555), slowest 5015 ms; slow-2e97-live-32a5-1f9d8bee-6fc6fff975-bbvcv 153 slow-2e97-live-32a5-1f9d8bee-6fc6fff975-kc7v2 3939
+  began 05:13:19.8; failures, seconds after the start: first 7.7 kept, sent, no answer: Timeout exceeded while awaiting headers), last 363.1 new, answer began: status 503
+== two
+11200 requests, 8 failed (new connection 5, kept 3), slowest 5011 ms; two-902b-live-32a5-18fa079c-7b869c664d-lxxfq 9145 two-902b-live-32a5-18fa079c-7b869c664d-rx6bk 1970 two-902b-live-32a5-18fa079c-7b869c664d-wsl8g 77
+  began 05:13:19.8; failures, seconds after the start: first 7.8 kept, sent, no answer: Timeout exceeded while awaiting headers), last 52.2 new, answer began: status 503
+  7.8 kept, sent, no answer: Timeout exceeded while awaiting headers)
+  7.9 new, sent, no answer: Timeout exceeded while awaiting headers)
+  7.9 kept, sent, no answer: Timeout exceeded while awaiting headers)
+ALL-DONE
+05:13:17 runs: fast-ff12-live-32a5-56162993-6bc6fbf98d-qlph5 slow-2e97-live-32a5-1f9d8bee-6fc6fff975-bbvcv two-902b-live-32a5-18fa079c-7b869c664d-wsl8g
+05:13:27 network off
+05:20:27 network on
+05:20:27 reaches stage-1
+05:20:34 runs: 
+END
+ 05:24:27 up  1:37,  1 user,  load average: 0.39, 0.46, 0.35
+
+[exited with code 0]

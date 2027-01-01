@@ -26,6 +26,7 @@ type fakePools struct {
 	strict   bool
 	left     []reconcile.PodRef
 	ready    map[string]reconcile.MachineReady
+	refuses  map[string]string
 	rollouts map[string]reconcile.AppRollout
 	err      error // from EnsureRules
 	setErr   error // from SetMachine
@@ -34,7 +35,7 @@ type fakePools struct {
 
 func (f *fakePools) ReadPlacement(context.Context) (reconcile.PlacementInCluster, error) {
 	f.calls = append(f.calls, "read")
-	out := reconcile.PlacementInCluster{Volumes: f.volumes, Work: f.work, Ready: f.ready}
+	out := reconcile.PlacementInCluster{Volumes: f.volumes, Work: f.work, Ready: f.ready, Refuses: f.refuses}
 	for _, m := range f.machines {
 		out.Machines = append(out.Machines, m)
 	}
@@ -238,6 +239,31 @@ func TestPlacement_LendsAndTakesBack(t *testing.T) {
 	got := f.pool(resource.PoolApps).Status
 	if len(got.Lenders) != 0 || len(got.Outside) != 1 || got.Outside[0].Reason != resource.PoolWorkBorrowed {
 		t.Errorf("status after %+v", got)
+	}
+}
+
+// A machine that refuses work by a mark Serendip didn't set is no room: its
+// pool borrows, it lends to nobody, and the pool says why (RP-395).
+func TestPlacement_MachineRefusesWork(t *testing.T) {
+	f := newPlacementFixture(t, resource.PoolPlatform, resource.PoolApps)
+	f.c.refuses = map[string]string{"w-apps": "example.com/broken=disk"}
+	f.pass()
+	lender := f.node("w-platform").Metadata.ID
+	if got := f.pool(resource.PoolApps).Status; !reflect.DeepEqual(got.Lenders, []string{lender}) || got.On != 0 {
+		t.Errorf("status %+v", got)
+	}
+	if got := f.node("w-apps").Status.Placement; got == nil || got.Refuses != "example.com/broken=disk" {
+		t.Errorf("the machine's record %+v", got)
+	}
+	f.c.refuses["w-platform"] = "example.com/also"
+	f.pass()
+	if got := f.pool(resource.PoolApps).Status; len(got.Lenders) != 0 || !strings.Contains(got.Waits, "w-apps is on, but its mark example.com/broken=disk") {
+		t.Errorf("with no lender %+v", got)
+	}
+	f.c.refuses = nil
+	f.pass()
+	if got := f.pool(resource.PoolApps).Status; got.On != 1 || got.Waits != "" || f.node("w-apps").Status.Placement.Refuses != "" {
+		t.Errorf("after %+v", got)
 	}
 }
 

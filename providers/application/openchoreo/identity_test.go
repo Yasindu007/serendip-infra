@@ -98,9 +98,11 @@ func TestComponentType_IdentityUnsetRendersTodaysPod(t *testing.T) {
 	delete(pod, "securityContext")
 	// Spec 041: where a named pool's app runs. An app of the apps pool has
 	// none of it.
-	for _, k := range []string{"nodeSelector", "tolerations", "affinity"} {
-		if v, _ := pod[k].(string); !strings.HasPrefix(v, `${environmentConfigs.serendipPool != "" ? dyn(`) || !strings.HasSuffix(v, " : oc_omit()}") {
-			t.Errorf("%s = %q, want it omitted without a named pool", k, v)
+	for k, on := range map[string]string{"nodeSelector": `environmentConfigs.serendipPool != "" ? dyn(`, "affinity": `environmentConfigs.serendipPool != "" ? dyn(`,
+		"tolerations":               `(environmentConfigs.serendipPool != "" || (environmentConfigs.serendipServing.awayAfter > 0 && `,
+		"topologySpreadConstraints": `environmentConfigs.serendipServing.spread && `} {
+		if v, _ := pod[k].(string); !strings.HasPrefix(v, "${"+on) || !strings.HasSuffix(v, " : oc_omit()}") {
+			t.Errorf("%s = %q, want it omitted without what gives it", k, v)
 		}
 		delete(pod, k)
 	}

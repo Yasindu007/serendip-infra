@@ -17,9 +17,13 @@ import (
 // 5): a new copy counts once its port answers, and an old one goes on for a
 // moment after it's told to stop, until the gateway sends it nothing more.
 //
-// Both are in the pod's template, so adding them restarts an app. They're
+// Its copies are spread over machines, counting only those of the same
+// version, and as a preference: a full or missing machine holds no copy up
+// (plan decision 6).
+//
+// All of it is in the pod's template, so adding it restarts an app. It's
 // given at its first deploy, or with a change that restarts it anyway, and
-// never by themselves.
+// never by itself.
 
 // servingProperty is the component type's environment-config property with
 // them, reserved like secretEnvProperty. Its path isn't in the binding: it's
@@ -47,7 +51,21 @@ var (
 		`dyn({"tcpSocket": {"port": ` + servingConfig + `.port}, ` + servingProbe + `})) : oc_omit()}`
 	// With files the old copy stops before the new one starts, so waiting
 	// would only make that longer.
+	podSpread = `${` + servingConfig + `.spread && !(` + volOn + `) ? dyn([{"maxSkew": 1, "topologyKey": "kubernetes.io/hostname", "whenUnsatisfiable": "ScheduleAnyway", ` +
+		`"labelSelector": {"matchLabels": metadata.podSelectors}, "matchLabelKeys": ["pod-template-hash"]}]) : oc_omit()}`
+
 	containerLifecycle = `${` + servingConfig + `.stopAfter > 0 && !(` + volOn + `) ? dyn({"preStop": {"sleep": {"seconds": ` + servingConfig + `.stopAfter}}}) : oc_omit()}`
+)
+
+// awayOn: the app starts again sooner than the cluster's five minutes when
+// its machine is gone (resource.RecoveryFast). Its files wouldn't move, so
+// one that has any keeps those.
+const awayOn = `(environmentConfigs.` + servingProperty + `.awayAfter > 0 && !(` + volOn + `))`
+
+const (
+	awayMark = `", "operator": "Exists", "effect": "NoExecute", "tolerationSeconds": environmentConfigs.` + servingProperty + `.awayAfter}`
+
+	awayTolerations = `dyn([{"key": "node.kubernetes.io/not-ready` + awayMark + `, {"key": "node.kubernetes.io/unreachable` + awayMark + `])`
 )
 
 func servingPropertySchema() map[string]any {
@@ -58,57 +76,75 @@ func servingPropertySchema() map[string]any {
 			"port":      map[string]any{"type": "integer", "default": 0},
 			"stopAfter": map[string]any{"type": "integer", "default": 0},
 			"path":      map[string]any{"type": "string", "default": ""},
+			"spread":    map[string]any{"type": "boolean", "default": false},
+			"awayAfter": map[string]any{"type": "integer", "default": 0},
 		},
 	}
 }
 
-// withHealthPath is a component type's spec with path as what its apps are
-// asked. Without a path it's typeSpec, byte for byte, so no release changes.
-func withHealthPath(typeSpec json.RawMessage, path string) (json.RawMessage, error) {
-	if path == "" {
+// servingDefaults is where a release's own copy of the type keeps what the
+// Component says: a health path, and how soon it starts again.
+var servingDefaults = []string{"environmentConfigs", "openAPIV3Schema", "properties", servingProperty, "properties"}
+
+// withServing is a component type's spec with what comp says as its
+// defaults. Without any it's typeSpec, byte for byte, so no release changes.
+func withServing(typeSpec json.RawMessage, comp resource.ComponentSpec) (json.RawMessage, error) {
+	set := map[string]any{}
+	if comp.HealthPath != "" {
+		set["path"] = comp.HealthPath
+	}
+	if comp.Recovery == resource.RecoveryFast {
+		set["awayAfter"] = int(resource.RecoveryFastAfter.Seconds())
+	}
+	if len(set) == 0 {
 		return typeSpec, nil
 	}
 	var spec map[string]any
 	if err := json.Unmarshal(typeSpec, &spec); err != nil {
 		return nil, err
 	}
-	at := spec
-	for _, k := range []string{"environmentConfigs", "openAPIV3Schema", "properties", servingProperty, "properties", "path"} {
-		next, ok := at[k].(map[string]any)
-		if !ok {
-			return typeSpec, nil // a type from before this: it asks nothing yet
+	props := object(spec, servingDefaults...)
+	for name, v := range set {
+		// A type from before the property asks nothing yet.
+		if p, ok := props[name].(map[string]any); ok {
+			p["default"] = v
 		}
-		at = next
 	}
-	at["default"] = path
 	return json.Marshal(spec)
+}
+
+// object is the object at path inside o, nil when there's none.
+func object(o map[string]any, path ...string) map[string]any {
+	for _, k := range path {
+		o, _ = o[k].(map[string]any)
+	}
+	return o
+}
+
+// servingOf is the serving property's own properties in a release's copy of
+// the type.
+func servingOf(release kubernetes.Object) map[string]any {
+	var s struct {
+		ComponentType struct {
+			Spec map[string]any `json:"spec"`
+		} `json:"componentType"`
+	}
+	if json.Unmarshal(release.Spec, &s) != nil {
+		return nil
+	}
+	return object(s.ComponentType.Spec, servingDefaults...)
 }
 
 // healthPath is the path in a release's own copy of the type.
 func healthPath(release kubernetes.Object) string {
-	var s struct {
-		ComponentType struct {
-			Spec struct {
-				EnvironmentConfigs struct {
-					OpenAPIV3Schema struct {
-						Properties struct {
-							Serving struct {
-								Properties struct {
-									Path struct {
-										Default string `json:"default"`
-									} `json:"path"`
-								} `json:"properties"`
-							} `json:"serendipServing"`
-						} `json:"properties"`
-					} `json:"openAPIV3Schema"`
-				} `json:"environmentConfigs"`
-			} `json:"spec"`
-		} `json:"componentType"`
-	}
-	if json.Unmarshal(release.Spec, &s) != nil {
-		return ""
-	}
-	return s.ComponentType.Spec.EnvironmentConfigs.OpenAPIV3Schema.Properties.Serving.Properties.Path.Default
+	path, _ := object(servingOf(release), "path")["default"].(string)
+	return path
+}
+
+// awayAfter is its wait on a machine that's gone, 0 for the cluster's.
+func awayAfter(release kubernetes.Object) float64 {
+	s, _ := object(servingOf(release), "awayAfter")["default"].(float64)
+	return s
 }
 
 // servingPort is the port that must answer before a copy counts: the first
@@ -132,42 +168,106 @@ func servingPort(release kubernetes.Object) int32 {
 	return 0
 }
 
-// addServing puts the serving property in spec, d's binding to release,
-// when d has it already, has never run, or is restarted by this change.
+// addServing puts the serving property in spec, d's binding to release: all
+// of it when d has never run or is restarted by this change, else what the
+// binding has already, so a new version of Serendip that adds to it restarts
+// nothing.
 func (p *Provider) addServing(ctx context.Context, d resource.Deployment, name string, spec *bindingSpec, release kubernetes.Object) error {
 	if !releaseHasProperty(release, servingProperty) {
 		p.noteServing(d.Metadata.ID, false)
 		return nil
 	}
-	p.mu.Lock()
-	on := p.serving[d.Metadata.ID]
-	p.mu.Unlock()
-	if !on {
-		var err error
-		if on, err = p.mayServe(ctx, name, *spec, release); err != nil {
-			return err
-		}
-	}
-	if !on {
-		return nil
-	}
-	if spec.ComponentTypeEnvironmentConfigs == nil {
-		spec.ComponentTypeEnvironmentConfigs = map[string]any{}
-	}
 	serving := map[string]any{"stopAfter": stopAfter}
 	if port := servingPort(release); port > 0 {
 		serving["port"] = port
+	}
+	if servingOf(release)["spread"] != nil {
+		serving["spread"] = true
+	}
+	p.mu.Lock()
+	all := p.serving[d.Metadata.ID]
+	p.mu.Unlock()
+	if !all {
+		// The same binding and the same answer as last time cost no read.
+		key := fmt.Sprintf("%s\n%s", mustJSON(*spec), mustJSON(serving))
+		p.mu.Lock()
+		was, known := p.keptServing[d.Metadata.ID]
+		p.mu.Unlock()
+		have, keep := was.have, true
+		if !known || was.key != key {
+			var err error
+			if have, keep, err = p.keepsServing(ctx, name, *spec, release); err != nil {
+				return err
+			}
+		}
+		if keep && !reflect.DeepEqual(asJSON(have), asJSON(serving)) {
+			p.noteServing(d.Metadata.ID, false)
+			uid := ""
+			if was.key == key {
+				uid = was.uid
+			}
+			p.keepServing(d.Metadata.ID, kept{key, have, uid})
+			if have == nil {
+				return nil
+			}
+			serving = have
+		} else {
+			p.noteServing(d.Metadata.ID, true)
+		}
+	}
+	if spec.ComponentTypeEnvironmentConfigs == nil {
+		spec.ComponentTypeEnvironmentConfigs = map[string]any{}
 	}
 	spec.ComponentTypeEnvironmentConfigs[servingProperty] = serving
 	return nil
 }
 
-// noteServing keeps whether the binding has the property, so an app that
-// has it costs no read.
-func (p *Provider) noteServing(id string, on bool) {
+// kept is what a binding keeps of the property, for the spec and the property
+// in key.
+type kept struct {
+	key  string
+	have map[string]any
+	// uid is the binding's.
+	uid string
+}
+
+// sameBinding gives all of the property to an app whose binding was deleted
+// and made again: it started anew, so nothing is spared by keeping less.
+func (p *Provider) sameBinding(id, uid string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !on {
+	k, ok := p.keptServing[id]
+	if !ok {
+		return
+	}
+	if k.uid != "" && k.uid != uid {
+		delete(p.keptServing, id)
+		if p.serving == nil {
+			p.serving = map[string]bool{}
+		}
+		p.serving[id] = true
+		return
+	}
+	k.uid = uid
+	p.keptServing[id] = k
+}
+
+func (p *Provider) keepServing(id string, k kept) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.keptServing == nil {
+		p.keptServing = map[string]kept{}
+	}
+	p.keptServing[id] = k
+}
+
+// noteServing keeps whether the binding has all of the property, so an app
+// that has it costs no read.
+func (p *Provider) noteServing(id string, all bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.keptServing, id)
+	if !all {
 		delete(p.serving, id)
 		return
 	}
@@ -177,50 +277,51 @@ func (p *Provider) noteServing(id string, on bool) {
 	p.serving[id] = true
 }
 
-// mayServe reads the binding there is now, and says whether want may have
-// the property.
-func (p *Provider) mayServe(ctx context.Context, name string, want bindingSpec, release kubernetes.Object) (bool, error) {
+// keepsServing reads the binding there is now. keep says that nothing in
+// want restarts the app, so it must stay with what it has of the property:
+// have, nil for none.
+func (p *Provider) keepsServing(ctx context.Context, name string, want bindingSpec, release kubernetes.Object) (have map[string]any, keep bool, _ error) {
 	obj, err := p.client.Get(ctx, namespacedPath("releasebindings")+"/"+name)
 	if errors.Is(err, kubernetes.ErrNotFound) {
-		return true, nil // its first deploy
+		return nil, false, nil // its first deploy
 	}
 	if err != nil {
-		return false, fmt.Errorf("get the binding %s: %w", name, err)
+		return nil, false, fmt.Errorf("get the binding %s: %w", name, err)
 	}
-	var have bindingSpec
 	if len(obj.Spec) == 0 {
-		return true, nil // nothing runs by it
+		return nil, false, nil // nothing runs by it
 	}
-	if err := json.Unmarshal(obj.Spec, &have); err != nil {
-		return false, fmt.Errorf("decode the binding %s: %w", name, err)
+	var was bindingSpec
+	if err := json.Unmarshal(obj.Spec, &was); err != nil {
+		return nil, false, fmt.Errorf("decode the binding %s: %w", name, err)
 	}
-	if _, ok := have.ComponentTypeEnvironmentConfigs[servingProperty]; ok {
-		return true, nil
+	have, _ = was.ComponentTypeEnvironmentConfigs[servingProperty].(map[string]any)
+	if restarts(was, want) {
+		return nil, false, nil
 	}
-	if restarts(have, want) {
-		return true, nil
-	}
-	if have.ReleaseName == want.ReleaseName {
-		return false, nil
+	if was.ReleaseName == want.ReleaseName {
+		return have, true, nil
 	}
 	// Another release. A new version of Serendip makes one too, with nothing
 	// in it that restarts the app: that must stay so.
-	old, err := p.client.Get(ctx, namespacedPath("componentreleases")+"/"+have.ReleaseName)
+	old, err := p.client.Get(ctx, namespacedPath("componentreleases")+"/"+was.ReleaseName)
 	if errors.Is(err, kubernetes.ErrNotFound) {
-		return false, nil
+		return have, true, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("get release %s: %w", have.ReleaseName, err)
+		return nil, false, fmt.Errorf("get release %s: %w", was.ReleaseName, err)
 	}
-	return !sameWorkload(old, release) || healthPath(old) != healthPath(release), nil
+	return have, sameWorkload(old, release) && healthPath(old) == healthPath(release) && awayAfter(old) == awayAfter(release), nil
 }
 
 // restarts reports whether going from have to want changes the pods, as far
-// as the bindings say. How many copies there are doesn't.
+// as the bindings say. How many copies there are doesn't, and the serving
+// property is what's being decided.
 func restarts(have, want bindingSpec) bool {
 	plain := func(b bindingSpec) any {
 		config := maps.Clone(b.ComponentTypeEnvironmentConfigs)
 		delete(config, "replicas")
+		delete(config, servingProperty)
 		if len(config) == 0 {
 			config = nil
 		}

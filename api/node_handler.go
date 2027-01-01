@@ -48,6 +48,8 @@ type NodeCluster struct {
 	// Workloads counts Components tied to one machine by a local volume,
 	// and those running one replica.
 	Workloads func(ctx context.Context) (localVolume, singleReplica int, err error)
+	// Failures says what machines' failures do to apps (spec 041).
+	Failures *reconcile.Failures
 }
 
 // WithNodeCluster gives the node routes the cluster's view (spec 031).

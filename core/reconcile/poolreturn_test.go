@@ -344,3 +344,79 @@ func TestPoolReturn_StayedKeptWhileBorrowing(t *testing.T) {
 		t.Errorf("status %+v", st)
 	}
 }
+
+// Two copies on one machine are put on two, once the pool has another that's
+// been on for ten minutes; where that doesn't help it isn't tried every hour.
+func TestPoolReturn_SpreadsCopies(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change  func(*placementFixture)
+		restart bool
+	}{
+		"two on one machine":     {func(*placementFixture) {}, true},
+		"on two already":         {func(f *placementFixture) { f.c.work[1].Machine = "w-2" }, false},
+		"one still waits":        {func(f *placementFixture) { f.c.work[1].Machine = "" }, false},
+		"with files":             {func(f *placementFixture) { f.c.work[0].Volume = true }, false},
+		"the other is marked":    {func(f *placementFixture) { f.c.refuses = map[string]string{"w-2": "x"} }, false},
+		"not asked to run apart": {func(f *placementFixture) { f.c.work[1].Spreads = false }, false},
+		"one copy":               {func(f *placementFixture) { f.c.work = f.c.work[:1] }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := returnFixture(t, "one")
+			f.machine("w-2", resource.NodeRoleWorker, resource.PoolApps, false)
+			f.c.ready["w-2"] = reconcile.MachineReady{Ready: true, Changed: f.now}
+			f.c.work[0].Machine, f.c.work[0].Spreads = "w-apps", true
+			f.c.work = append(f.c.work, f.c.work[0])
+			f.c.work[1].Name = "one-2"
+			f.pass()
+			tt.change(f)
+			f.now = f.now.Add(9 * time.Minute)
+			f.pass()
+			if st := f.apps(); st.Returning != nil {
+				t.Fatalf("before the machine has been on for long: %+v", st.Returning)
+			}
+			f.now = f.now.Add(time.Minute)
+			f.pass()
+			f.pass()
+			if got := len(f.restarts()) == 1; got != tt.restart {
+				t.Fatalf("restarted: %v, want %v", got, tt.restart)
+			}
+			if !tt.restart {
+				return
+			}
+			ro := f.c.rollouts["a/one"]
+			ro.Done = true // and on one machine again
+			f.c.rollouts["a/one"] = ro
+			f.pass()
+			f.pass()
+			if st := f.apps(); st.Returning != nil || len(st.Stayed) != 1 || !st.Stayed[0].Spread ||
+				reconcile.StayedText(st.Stayed[0]) != "its copies couldn't be put on two machines: its new copies are on one machine too. They all stop if that machine fails. It's tried again after a day" {
+				t.Fatalf("no help: %+v", st)
+			}
+			f.update("w-2", func(n *resource.Node) { n.Spec.Schedulable = new(bool) })
+			f.pass()
+			if st := f.apps(); len(st.Stayed) != 1 {
+				t.Fatalf("forgotten while the other machine is off: %+v", st)
+			}
+			f.update("w-2", func(n *resource.Node) { n.Spec.Schedulable = nil })
+			for _, after := range []struct {
+				wait time.Duration
+				want int
+			}{{23 * time.Hour, 0}, {time.Hour, 1}} {
+				f.now = f.now.Add(after.wait)
+				f.pass()
+				f.pass()
+				if got := len(f.restarts()); got != after.want {
+					t.Errorf("%s later: %d restarts, want %d", after.wait, got, after.want)
+				}
+			}
+			f.c.work[1].Machine = "w-2"
+			ro = f.c.rollouts["a/one"]
+			ro.Done = true
+			f.c.rollouts["a/one"] = ro
+			f.pass()
+			if st := f.apps(); st.Returning != nil || len(st.Stayed) != 0 {
+				t.Errorf("on two machines: %+v", st)
+			}
+		})
+	}
+}

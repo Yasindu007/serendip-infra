@@ -90,11 +90,14 @@ type NodePoolStatus struct {
 const MaxPoolWork = 20
 
 // PoolReturn is an app on its way back to its pool, or one that stayed.
+// Spread: it's in its pool, with all its copies on one machine, and is
+// started again to have them on two.
 type PoolReturn struct {
 	// App is the cluster's name for it, namespace/name, and Deployment the
 	// ID of the Deployment it is.
 	App        string `json:"app"`
 	Deployment string `json:"deployment,omitempty"`
+	Spread     bool   `json:"spread,omitempty"`
 	// At is when it began, or was given up.
 	At time.Time `json:"at"`
 	// Before is the mark of the restart before this one, to undo it, and
