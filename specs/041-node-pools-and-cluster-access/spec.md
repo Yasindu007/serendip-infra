@@ -169,6 +169,14 @@ Added by the user, 2026-12-31:
 29. Every text about failure says which of the three it means: the Kubernetes control plane, an app, or the platform.
 30. The console, the CLI and the docs say that blocking a person ends their access through Serendip, and that a credential they made in the cluster stays until spec 039.
 
+Added by the user, 2027-01-01 (ADR 0040):
+
+31. `kubectl` through Serendip does what's on the list and is refused everything else. Each way of T010's findings is refused through Serendip, and again by Kubernetes itself for the same person.
+32. A new namespace outside the platform's has the *baseline* pod rules from its first moment, and nobody can take them away through `kubectl`. A namespace that was there is enforced only if what runs in it passes; otherwise it's named.
+33. No Secret's value is readable with `kubectl`, nor by a workload made with it. Apps, workload identities, builds and backups go on as before.
+34. An assistant's `recovery: fast` waits for a person who is Owner of the app. The assistant can't approve it, and Activity has the decision.
+35. No text calls blocking a person the end of their access to the cluster while spec 039's part is open.
+
 **Limits, said in the docs and not part of criteria 19 and 28:** an app calling another directly keeps connections open past the gateway, and a few requests on them can fail when the called app is
 replaced (2 or 3 of 560 in T001); long-lived connections (WebSockets, streams) end once when their copy moves.
 
@@ -196,6 +204,14 @@ replaced (2 or 3 of 560 in T001); long-lived connections (WebSockets, streams) e
    each costs rightful use. What can be closed simply is closed in this spec. What remains is for spec 039 and **blocks the GA release** (RP-387, S14).
 5. **The experience follows Azure's:** `az login` is `serendip login`, `az aks get-credentials` is `serendip kubeconfig`, Entra ID is the Identity capability, Azure RBAC is Serendip's authorization.
 6. **Order:** 041, 042, 039.
+
+**After T010's investigation** (2027-01-01; `testdata/t010-findings.md`):
+
+13. **`kubectl` from a list** of API groups, resources, subresources, verbs and places; everything else is refused. What the platform owns, its identities, routes and names are protected in every namespace. That Helm charts with roles can't be installed this way is accepted.
+14. **Kubernetes' *baseline* pod rules** on every namespace outside the platform's, new ones included. What's there is checked before it's enforced. *Restricted* is evaluated. Nobody can weaken it through `kubectl`.
+15. **Secrets: not through `kubectl`,** Owners included, neither directly nor by a workload or a service account chosen for it. Apps and workload identities keep what they were given. Token Secrets are refused by admission.
+16. **`recovery: fast` asked for by an assistant** needs an Approval by the app's human Owner. An assistant never approves its own, also when it acts for an Owner. The decision is in Activity.
+17. **Before GA, in spec 039:** root on a machine, credentials from before, the platform's own accounts, and the life of tokens. RP-387 and S14 stay open until they're closed and seen to be.
 
 **After T005,** the same day:
 

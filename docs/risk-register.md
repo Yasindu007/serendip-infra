@@ -8990,6 +8990,7 @@ The text below is the T013 record.
 - **What limits it:** only an Owner at `/` can do it, each change is in Activity with their name, and the API server is on the private network only.
 - **Until it's closed:** no page, command, alert or document may say that blocking somebody ends their access to the cluster. After blocking an Owner, look in Activity for the tokens, certificates and role bindings they made, and delete those.
 - **Investigated 2027-01-01** (`specs/041-node-pools-and-cluster-access/testdata/t010-findings.md`): the ways are more and shorter than this entry says. One `HelmChart` object, or one pod with the host's files, gives the whole cluster. Rules that close them are proposed; the user decides before T010.
+- **Decided by the user, 2027-01-01** (ADR 0040): T010 closes it for what goes through Serendip's `kubectl`. It stays open, and blocks GA, for root on a machine, credentials made before, the platform's own wide accounts and the life of tokens (spec 039).
 - **Revisit when:** before spec 041's T010, and when spec 039 starts.
 
 ## RP-388 — Borrowing, Serendip and the gateway need machine 1
@@ -9084,6 +9085,7 @@ The text below is the T013 record.
 - **So it's never on by itself:** nothing in an app's settings proves that two at once are safe. It's refused with a volume, and it doesn't touch any other app or the cluster's default.
 - **Not solved by leaving it off:** the usual wait only makes it start later. An app that must never run twice needs a lock of its own, or a volume.
 - **Where it's said** (T007): the flag's help, the tool an assistant writes apps with, and `cli-and-mcp.md`. An assistant may set it where its person may change the app; its tool says to do so only when the owner has said it's safe, and the API can't check that.
+- **Decided by the user, 2027-01-01:** an assistant that asks for it needs an Approval by the app's human Owner, enforced by the server (spec 041 T010).
 - **Revisit when:** T013 puts the choice in the console: its text has to say this.
 
 ## RP-397 — When a machine dies, a two-copy app still loses the requests that were on their way to it

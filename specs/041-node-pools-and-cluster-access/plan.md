@@ -126,6 +126,8 @@ address; Serendip checks the person on each request and passes it on under their
 17. **No second identity for a person** *(the user, 2026-12-31)*. Four kinds of identity are kept apart: people (signed in through the Identity capability), workload identities Serendip manages, the platform's own, and Kubernetes' service accounts.
     Workloads keep what they're rightly given, whoever made them; a person can't make or borrow a stronger identity to go around a check, an Approval or a block. How is open: the investigation (`tasks.md`, T010) brings the rules to the user
     **before T010 is built**. It looks at existing means first: Kubernetes' roles, admission policies, ADR 0035's protection and Serendip's authorization. A shell's destructive use inside its own app is accepted.
+18. **`kubectl` from a list** *(the user, 2027-01-01)*: ADR 0040, which replaces decision 11's rights. The same table makes Serendip's check, Kubernetes' roles and the docs. Reading needs Reader at `/`, logs a role with logs there, changing Owner there, and logs of the platform's own pods Owner too.
+19. **An assistant's `recovery: fast`** is an Approval (`fastRecovery`) on the Component, decided by a person who is Owner of it. Turning it off needs none, and a person who may change the app sets it directly, as before.
 
 ## Interfaces and types
 

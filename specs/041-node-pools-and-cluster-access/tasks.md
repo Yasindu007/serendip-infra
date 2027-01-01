@@ -137,15 +137,15 @@ RP-198 is closed. New: RP-399 (two members for some minutes), RP-400 (the backup
 ## Cluster access
 
 ### T010: The proxy
-- **Before it starts:** the investigation below is with the user, and they have approved its rules. (Of ADR 0039's two gaps, the shell is accepted and the credentials aren't: `spec.md`, "Decided by the user, 2026-12-31".)
-- **Investigated 2027-01-01:** `testdata/t010-findings.md`, with five decisions for the user. Plan decision 11 as written isn't enough.
+- **The investigation is done and its rules approved** by the user, 2027-01-01: `testdata/t010-findings.md`, `spec.md` decisions 13 to 17, ADR 0040.
 - **The investigation:** what an Owner's rights allow, tried on a throwaway cluster, not assumed: making and changing service accounts; their tokens; roles, cluster roles and bindings; certificates; privileged containers, `hostPath`, the host's network and
   namespaces; a workload that uses a privileged service account already there; the API from inside a workload; any other way to more rights or lasting access. Reported: a comparison with AKS; each way, with evidence; which are prevented already; which this spec can
   close simply; which need spec 039; the rules and acceptance tests proposed; what it costs administration and workload identities; decisions for the user.
   **Added by the user, 2027-01-01:** whether an assistant may turn on `recovery: fast` only with the owner's explicit consent, and how the server would enforce that. Today the tools' text asks for it and nothing checks: a role that may change a Component may set it (RP-396).
-- **Do:** decisions 10 and 11, with the entries in Activity.
+- **Do:** decisions 10, 18 and 19, with the entries in Activity.
 - **Files:** `api/cluster_access.go`, `core/reconcile/`, `providers/compute/kubernetes/`, `core/policy/`.
 - **Verify:** criteria 12 to 16 and 30, on kind; a test for each refusal, with scaling to zero tried by scale, patch, apply and edit, and writes to each kind without a namespace (a `NoExecute` taint too) and to the platform's namespaces; no write when the record can't be made; reading only while protection is on `report`; a blocked person's open watch ends in the time written down.
+  And criteria 31 to 35: each way of the findings, through Serendip **and** straight at the API server as the person; apps, builds, backups and workload identities go on.
 
 ### T011: `serendip kubeconfig`
 - **Do:** the command and the credential helper, on Windows, macOS and Linux.
@@ -185,5 +185,6 @@ RP-198 is closed. New: RP-399 (two members for some minutes), RP-400 (the backup
 - **Do:** all criteria in `verification.md`; the user's walk; one PR.
 - **Also from T004,** on staging: placement, borrowing, a build pulled on another machine and the policies' repair, with Cilium and real K3s machines that join with their agents, and a machine lost for real (`verification.md`, "Not seen yet").
 - **Also from T008** (the user, 2027-01-01): how long the Kubernetes API is away during the first conversion of the datastore, with a probe that's seen to work first: it has to show a stop that's made on purpose.
+- **Also from T009:** the last changes for Longhorn in named pools (an older install's setting, and its machines not counted until it's in use) are in unit tests only.
 - **Before it closes:** every item of `verification.md`, "Not seen yet", is seen, or the user has accepted that it isn't.
-- **Verify:** 30 of 30 pass, and the user accepts the pages.
+- **Verify:** 35 of 35 pass, and the user accepts the pages.

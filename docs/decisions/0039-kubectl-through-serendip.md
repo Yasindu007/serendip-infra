@@ -1,6 +1,6 @@
 # ADR 0039: `kubectl` goes through Serendip, for people only, and Serendip checks each request
 
-Status: Accepted. Of the two gaps against constitution 5 below, the user accepted the shell and not the credentials (2026-12-31): T010 waits for an investigation and the rules it proposes.
+Status: Accepted. Who may do what is changed by ADR 0040 (2027-01-01): a list of what passes, instead of the exceptions below.
 Date: 2026-12-31 (spec 041 T001, T002)
 
 ## Context
