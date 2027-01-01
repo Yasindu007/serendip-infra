@@ -27,6 +27,27 @@ func (c copiesDefault) machines(ctx context.Context, pool string) (int, error) {
 	return p.Status.On, err
 }
 
+// askedCopies are a new Deployment's overrides when somebody said how many
+// copies it gets, so the default leaves it alone. The platform's schema isn't
+// asked, as it isn't for the default: its one component type always takes
+// replicas, and a promotion shouldn't need the cluster to be read.
+func askedCopies(n *int) resource.DeploymentOverrides {
+	if n == nil {
+		return resource.DeploymentOverrides{}
+	}
+	// A float64, as the decoder gives a hand-made Deployment's.
+	return resource.DeploymentOverrides{Config: map[string]any{"replicas": float64(*n)}}
+}
+
+// runsCopies is how many copies d says it runs: one when it doesn't say, the
+// platform's own default.
+func runsCopies(d resource.Deployment) any {
+	if n, said := d.Spec.Overrides.Config["replicas"]; said && n != nil {
+		return n
+	}
+	return float64(1)
+}
+
 // set writes replicas in a new Deployment's own configuration, so that it's
 // seen and can be changed like any other. What was asked for stays, and so
 // does everything that already runs.

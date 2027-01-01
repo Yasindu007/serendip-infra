@@ -64,6 +64,9 @@ type templateUseRequest struct {
 	// Environment, when set, deploys each new Component there with the
 	// latest release.
 	Environment string `json:"environment,omitempty"`
+	// Replicas is how many copies each of them runs there, instead of the
+	// default (spec 041).
+	Replicas *int `json:"replicas,omitempty"`
 }
 
 // templateResult is what preview would make and create made.
@@ -265,6 +268,13 @@ func (req templateUseRequest) check() resource.FieldErrors {
 	if req.Prefix != "" && !prefixRE.MatchString(req.Prefix) {
 		add("prefix", "lower-case letters, digits and '-', starting with a letter or digit")
 	}
+	switch {
+	case req.Replicas == nil:
+	case *req.Replicas < 1:
+		add("replicas", "1 or more")
+	case req.Environment == "":
+		add("replicas", "needs environment: it's how many copies run there")
+	}
 	return errs
 }
 
@@ -412,7 +422,7 @@ func (u *templateUse) admit(ctx context.Context, t resource.Template, v resource
 		d := resource.Deployment{
 			Metadata: resource.Metadata{ID: id.New(), Kind: resource.KindDeployment, Name: c.Metadata.Name,
 				OwnerRefs: []resource.OwnerRef{{Kind: resource.KindEnvironment, ID: req.Environment}}},
-			Spec: resource.DeploymentSpec{Component: c.Metadata.ID},
+			Spec: resource.DeploymentSpec{Component: c.Metadata.ID, Overrides: askedCopies(req.Replicas)},
 		}
 		if dctx, err = u.deploys.admit(dctx, view, d, req.Environment, nil); err != nil {
 			return b, err

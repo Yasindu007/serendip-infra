@@ -135,6 +135,7 @@ var (
 		{Name: "applicationName", In: InField, Description: "Name of a new Application to create in project (or give application)"},
 		{Name: "prefix", In: InField, Description: "Put before each Component's name, such as shop-"},
 		{Name: "environment", In: InField, Description: "ID of an Environment to deploy the new Components to, with the latest release"},
+		copiesField("How many copies each new Component runs in environment, instead of the default, which can be 2 in production: 1 when they can't run beside themselves"),
 	}
 	principalTypes = []string{"person", "group", "agent", "apiKey", "workload"}
 	scopeParam     = Param{Name: "scope", In: InQuery,
@@ -200,6 +201,13 @@ func crud(k kind) []Operation {
 			}
 		}
 	}
+	// Pools, copies and recovery (spec 041).
+	if ps, ok := placementParams[k.Name]; ok {
+		for _, i := range []int{2, 3} {
+			ops[i].Params = append(ops[i].Params, ps...)
+			ops[i].edit = withPlacement(ops[i].edit)
+		}
+	}
 	return ops
 }
 
@@ -234,7 +242,7 @@ var operations = func() []Operation {
 		ops = append(ops, crud(k)...)
 	}
 	for i := range ops {
-		ops[i].Summary += storageNotes[ops[i].Name]
+		ops[i].Summary += storageNotes[ops[i].Name] + placementNotes[ops[i].Name]
 	}
 	others := otherPaths()
 	ops = append(ops,
@@ -432,10 +440,11 @@ var operations = func() []Operation {
 			Method:  "GET", Path: "/v1/deployments/{id}/terminals",
 			Params: []Param{id("Deployment")}, Hints: Hints{ReadOnly: true}},
 		Operation{Name: "deployments_promote", CLI: []string{"deployments", "promote"}, MCP: true,
-			Summary: "Run the release a Deployment runs now in the next Environment of the Project's pipeline. The target keeps its own overrides",
+			Summary: "Run the release a Deployment runs now in the next Environment of the Project's pipeline. The target keeps its own overrides. The first time, a production Environment may give it 2 copies: replicas says how many instead",
 			Method:  "POST", Path: "/v1/deployments/{id}/promote",
-			Params: []Param{id("Deployment"), {Name: "to", In: InField, Required: true, Description: "ID of the Environment to promote to"}},
-			Hints:  Hints{Destructive: true, Idempotent: true}},
+			Params: []Param{id("Deployment"), {Name: "to", In: InField, Required: true, Description: "ID of the Environment to promote to"},
+				copiesField("How many copies it runs there, the first time it's promoted there: 1 for an app that can't run beside itself. Refused when it runs there already with another number, which it keeps")},
+			Hints: Hints{Destructive: true, Idempotent: true}},
 
 		// Template versions (spec 027 plan decision 1): published, read and
 		// deleted beneath their Template; a version never changes.
@@ -956,6 +965,7 @@ var excluded = func() map[string]Exclusion {
 		infraWrites          = "infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get"
 		vaultWrites          = "a backup vault is set up by people: it names Secrets and where every app's data is sent; read through resources_list and resources_get"
 		policyWrites         = "a backup policy is saved by people: keeping fewer deletes backups, and its schedule may stop the app; read through resources_list and resources_get"
+		poolWrites           = "only a person changes a pool (spec 041); an assistant reads them through resources_list and resources_get, and asks for a machine's move to another with approvals_request (movePool)"
 		costWrites           = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
 	)
 	const (
@@ -1069,6 +1079,8 @@ var excluded = func() map[string]Exclusion {
 			reason = vaultWrites
 		case "BackupPolicy":
 			reason = policyWrites
+		case "NodePool":
+			reason = poolWrites
 		}
 		for verb, r := range map[string]string{"create": "POST /v1/" + k.Path, "update": "PUT /v1/" + k.Path + "/{id}", "delete": "DELETE /v1/" + k.Path + "/{id}"} {
 			if k.has(verb) {

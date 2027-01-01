@@ -596,9 +596,11 @@ func identityStatus(current *resource.Deployment, next resource.DeploymentSpec) 
 	}
 }
 
-// promoteBody names the Environment to promote to.
+// promoteBody names the Environment to promote to, and how many copies run
+// there the first time, when it isn't for the default to say (spec 041).
 type promoteBody struct {
-	To string `json:"to"`
+	To       string `json:"to"`
+	Replicas *int   `json:"replicas,omitempty"`
 }
 
 // Promote runs the release this Deployment runs now in another Environment,
@@ -629,6 +631,10 @@ func (h *DeploymentHandler) Promote(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, deployRefuse(http.StatusBadRequest, "validation failed", "to: the Environment to promote to is required"))
 		return
 	}
+	if body.Replicas != nil && *body.Replicas < 1 {
+		h.fail(w, r, deployRefuse(http.StatusBadRequest, "validation failed", "replicas: 1 or more"))
+		return
+	}
 	write := policy.Action{Name: "serendip/deployments/write"}
 	ctx, ok, err := allowedNoted(ctx, write, resource.Scope{Kind: resource.KindEnvironment, ID: body.To})
 	if err != nil {
@@ -654,7 +660,7 @@ func (h *DeploymentHandler) Promote(w http.ResponseWriter, r *http.Request) {
 	if target == nil {
 		d := resource.Deployment{
 			Metadata: resource.Metadata{Name: src.Metadata.Name, OwnerRefs: []resource.OwnerRef{{Kind: resource.KindEnvironment, ID: body.To}}},
-			Spec:     resource.DeploymentSpec{Component: src.Spec.Component, Release: release},
+			Spec:     resource.DeploymentSpec{Component: src.Spec.Component, Release: release, Overrides: askedCopies(body.Replicas)},
 		}
 		ctx, err := h.admit(ctx, h.view, d, body.To, nil)
 		if err == nil {
@@ -671,6 +677,12 @@ func (h *DeploymentHandler) Promote(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusCreated, created)
+		return
+	}
+	// The same promotion again is no change; another number is refused, since
+	// a promotion never touches the target's own settings.
+	if body.Replicas != nil && runsCopies(*target) != float64(*body.Replicas) {
+		h.fail(w, r, deployRefuse(http.StatusConflict, "conflict", "replicas: it runs in Environment %s already, as Deployment %s, and keeps its own copies; change spec.overrides.config.replicas there", body.To, target.Metadata.ID))
 		return
 	}
 	if target.Spec.Release == release {

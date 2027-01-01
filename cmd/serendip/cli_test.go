@@ -697,6 +697,22 @@ func TestDescribeNodeShowsItsAgentChannel(t *testing.T) {
 			t.Errorf("status %v: %q, want %q", c.status, got, c.want)
 		}
 	}
+	// And its pool, once it has a role (spec 041).
+	for _, c := range []struct {
+		spec map[string]any
+		want string
+	}{
+		{map[string]any{"role": "controlPlane"}, "Joined, pool control-plane, channel plain"},
+		{map[string]any{"role": "worker"}, "Joined, pool apps, channel plain"},
+		{map[string]any{"role": "worker", "pool": "pool-platform"}, "Joined, pool platform, channel plain"},
+		{map[string]any{"role": "worker", "pool": "0190-gpu"}, "Joined, pool 0190-gpu, channel plain"},
+	} {
+		n := node(map[string]any{"phase": "Joined"})
+		n["spec"] = c.spec
+		if _, _, got := describe(n); got != c.want {
+			t.Errorf("spec %v: %q, want %q", c.spec, got, c.want)
+		}
+	}
 	var out bytes.Buffer
 	printHuman([]byte(`[{"metadata":{"id":"n1","name":"worker-1","kind":"Node"},"status":{"phase":"Joined"}}]`), &out)
 	if !strings.Contains(out.String(), "Joined, channel plain") {

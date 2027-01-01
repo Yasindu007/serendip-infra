@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2027-01-01 (spec 041 T006 done, seen on staging)
+Last updated: 2027-01-01 (spec 041 T007 done)
 
 ## Current phase
 
@@ -30,7 +30,10 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
   staging's admin password was changed on 2027-01-01 (it's in the same file), and no secret goes to a session's log.
 - **T006, two copies and what a failure does, is done** (#730): two copies by default for a production app that's open to the outside; the gateway goes around a dead copy and never sends a request twice; `recovery: fast` on a Component is the owner's choice of 60 s (RP-396: it runs twice while its machine is cut off).
   On staging with a machine cut off: 8 of 11,200 requests lost with two copies, 1 min 53 s away with `fast`, 5 min 55 s without.
-- **NOW:** T007, CLI and MCP. T007 to T009 can go on; T010 waits for the investigation below.
+- **T006 is accepted by the user** (2027-01-01): `recovery: fast` stays the owner's choice, background apps stay at one copy, the gateway's retries stay as they are, RP-396 and RP-397 stay tracked. Its open checks are in T013, T015 and T016, **not verified yet**.
+- **T007, CLI and MCP, is done** (#731), in tests only, without a cluster: `replicas` on a promotion and a template, so an app that can't run beside itself never starts with two; flags for pools, copies and recovery; an assistant only asks for a machine's move. RP-398: one copy still overlaps for some seconds at a deploy.
+- **Staging's $0.04 an hour while off** is its seven disks, 250 GB (`docs/guides/staging.md`). Recommended: leave it, about $57 of the trial's credit until 2027-03-05.
+- **NOW:** T008, promoting workers. T008 and T009 can go on; T010 waits for the investigation below.
 - **T004's test is cleaned up:** the test `serendipd`, the kind cluster `t041-place` and `D:\t041\t004` with its admin key are gone.
 - **Default alerts for placement, backups and certificates:** approved by the user 2026-12-31 as a separate small change, spec 043 (`specs/043-default-alerts/spec.md`, a draft with their ten requirements). Next there: its defaults and open questions, for the user's yes. It must not delay T005.
 - **RP-041** (anyone in the cluster can push to the image registry) **blocks GA** (the user, 2026-12-31): a small spec of its own, not written yet, for deploy by digest, then sign-in and TLS for pushes. Not part of T005; its second part goes well with T009.
@@ -200,7 +203,7 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
 - **Drive D: is 93% full** (3.7 GB free on 2026-12-25; a full `go test`
   filled it and failed). `D:\t033\gocache` holds 8.2 GB of build cache.
   Run tests with Go's default cache on C: (unset `GOCACHE`/`GOTMPDIR`; C:
-  had 64 GB free).
+  had 18 GB free on 2027-01-01).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.

@@ -434,6 +434,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-395 | A machine that refuses apps by a mark Serendip didn't set still counts as room for them | Availability (low) | Closed 2027-01-01 (spec 041 T006) | Spec 041 T005 on staging, 2026-12-31 |
 | RP-396 | An app with `recovery: fast` runs twice for as long as its machine is cut off | Correctness | Accepted, by the app owner's choice | Spec 041 T006 on staging, 2027-01-01 |
 | RP-397 | When a machine dies, a two-copy app still loses the requests that were on their way to it | Availability (low) | Accepted | Spec 041 T006, 2027-01-01 |
+| RP-398 | An app with one copy still runs twice for some seconds at a deploy or a move | Correctness (low) | Open | Spec 041 T007, 2027-01-01 |
 
 ---
 
@@ -9070,6 +9071,7 @@ The text below is the T013 record.
 - **Who meets it:** an app that does timed jobs, reads a queue or writes to something outside. Visitors reach only the new copy.
 - **So it's never on by itself:** nothing in an app's settings proves that two at once are safe. It's refused with a volume, and it doesn't touch any other app or the cluster's default.
 - **Not solved by leaving it off:** the usual wait only makes it start later. An app that must never run twice needs a lock of its own, or a volume.
+- **Where it's said** (T007): the flag's help, the tool an assistant writes apps with, and `cli-and-mcp.md`. An assistant may set it where its person may change the app; its tool says to do so only when the owner has said it's safe, and the API can't check that.
 - **Revisit when:** T013 puts the choice in the console: its text has to say this.
 
 ## RP-397 — When a machine dies, a two-copy app still loses the requests that were on their way to it
@@ -9082,3 +9084,12 @@ The text below is the T013 record.
 - **A copy that keeps failing isn't left out** of the gateway's list. kgateway counts an app's own 500s as such failures too, and would take away half the copies of an app with a fault of its own.
 - **Names of machines** are in what an app's reader is told (`/v1/deployments/{id}/failure`). Meant so: the sentence can't be said without them.
 - **Revisit when:** kgateway can count failed connections alone; or T015 measures the gateway again.
+
+## RP-398 — An app with one copy still runs twice for some seconds at a deploy or a move
+
+- **Kind:** correctness (low). **Status:** Open, 2027-01-01 (spec 041 T007).
+- **What:** `replicas: 1` keeps the default of two away, but without a volume a new copy starts before the old one stops: at each deploy, and going back after borrowing. That's what keeps requests from failing then. When its machine is emptied or changes pool it's told to stop first, so it's away until it has started elsewhere, and can still overlap while the old copy ends.
+- **Who meets it:** an app that can't run beside itself at all. It needs a lock of its own, or a volume, which makes the old copy stop first.
+- **Said in** `cli-and-mcp.md`.
+- **A fix, if wanted:** a field on the Component that stops the old copy first, at the price of a short outage at each deploy and return.
+- **Revisit when:** somebody has such an app; or T013 writes the form's text.

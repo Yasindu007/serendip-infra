@@ -187,8 +187,8 @@ spend() {
 		{ n = split($3, p, "/"); vm = p[n]; at = t($1) }
 		$2 ~ /insert$|start$/ { if (!(vm in on)) on[vm] = at; if ($2 ~ /insert$/ && !(vm in born)) born[vm] = at }
 		$2 ~ /stop$|delete$/ { if (vm in on) { x = (at - on[vm]) / 3600; h += x; c += x * rate(vm); delete on[vm] } if ($2 ~ /delete$/ && vm in born) { c += (at - born[vm]) / 3600 * disk(vm); delete born[vm] } }
-		END { for (vm in on) { x = (now - on[vm]) / 3600; h += x; c += x * rate(vm); r += rate(vm) } for (vm in born) { c += (now - born[vm]) / 3600 * disk(vm); r += disk(vm) }
-			printf "staging: %.1f machine-hours so far, about $%.2f with the disks, without downloads; now about $%.2f an hour\n", h, c, r + 0.005 }'
+		END { for (vm in on) { x = (now - on[vm]) / 3600; h += x; c += x * rate(vm); r += rate(vm); nat = 0.005 } for (vm in born) { c += (now - born[vm]) / 3600 * disk(vm); r += disk(vm) }
+			printf "staging: %.1f machine-hours so far, about $%.2f with the disks, without downloads; now about $%.2f an hour\n", h, c, r + nat }'
 }
 
 tunnel() {

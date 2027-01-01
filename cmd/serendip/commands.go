@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/api/catalog"
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // Exit codes (spec 021 scope item 9): scripts can tell why a command
@@ -469,6 +470,8 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		printSetupConfirmed(body, stdout, stderr)
 	case op.Name == "failures_list":
 		printFailures(body, stdout)
+	case op.Name == "deployments_failure", op.Name == "failures_node", op.Name == "environments_copies":
+		printFailureText(body, stdout)
 	case op.Name == "people_list":
 		printPeople(body, stdout, stderr)
 	case op.Name == "groups_list":
@@ -695,6 +698,49 @@ func printFailures(body []byte, out io.Writer) {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Deployment, clean(a.Name), now, back, clean(a.Now.Text))
 	}
 	tw.Flush()
+}
+
+// printFailureText prints the sentences of an answer about a machine's
+// failure, or about how many copies a new app gets: core wrote them for
+// people (spec 041 plan decision 7). --json has the rest.
+func printFailureText(body []byte, out io.Writer) {
+	var v struct {
+		// An app's.
+		Now             *struct{ Text string }
+		IfAMachineFails *struct{ Text string }
+		// A Node's, and an Environment's.
+		Text string
+		Apps []struct{ Deployment, Text string }
+		// OtherApps are those the caller may not read.
+		OtherApps                 int
+		BackgroundText, FilesText string
+		Unknown                   []string
+	}
+	if json.Unmarshal(body, &v) != nil || v.Text == "" && v.IfAMachineFails == nil {
+		printHuman(body, out)
+		return
+	}
+	if v.Now != nil {
+		fmt.Fprintln(out, "Now:", clean(v.Now.Text))
+	}
+	if f := v.IfAMachineFails; f != nil {
+		fmt.Fprintln(out, "If a machine it runs on fails:", clean(f.Text))
+		return
+	}
+	if v.BackgroundText != "" {
+		fmt.Fprintf(out, "An app open to the outside: %s\nA background app: %s\nAn app with a volume: %s\n", clean(v.Text), clean(v.BackgroundText), clean(v.FilesText))
+		return
+	}
+	fmt.Fprintln(out, clean(v.Text))
+	for _, a := range v.Apps {
+		fmt.Fprintf(out, "  Deployment %s: %s\n", clean(a.Deployment), clean(a.Text))
+	}
+	if v.OtherApps > 0 {
+		fmt.Fprintf(out, "  Apps here that you may not read: %d\n", v.OtherApps)
+	}
+	if len(v.Unknown) > 0 {
+		fmt.Fprintf(out, "Couldn't be read, so not counted: %s\n", clean(strings.Join(v.Unknown, ", ")))
+	}
 }
 
 // printHuman prints a list of resources as a table, and anything else as
@@ -928,6 +974,8 @@ func describe(item map[string]any) (id, name, status string) {
 		return id, name, platformBackupStatus(item)
 	case "Node":
 		return id, name, nodeStatus(item)
+	case "NodePool":
+		return id, name, nodePoolStatus(item)
 	}
 	// An Alert's status is its state: firing or resolved.
 	status = cmpOr(str(item, "status", "phase"), str(item, "status", "state"))
@@ -970,7 +1018,44 @@ func nodeStatus(item map[string]any) string {
 	if phase == "" {
 		return "channel " + channel
 	}
-	return clean(phase) + ", channel " + channel
+	// Its pool, once it has one (spec 041): a built-in one by name.
+	spec, _ := item["spec"].(map[string]any)
+	role, _ := spec["role"].(string)
+	named, _ := spec["pool"].(string)
+	pool := ""
+	if id := (resource.NodeSpec{Role: resource.NodeRole(role), Pool: named}).PoolID(); id != "" {
+		pool = ", pool " + clean(resource.BuiltInPoolName(id))
+	}
+	return clean(phase) + pool + ", channel " + channel
+}
+
+// nodePoolStatus is a NodePool's machines, and what's wrong or different
+// from usual in it (spec 041).
+func nodePoolStatus(item map[string]any) string {
+	// Both halves of the document are core's own types.
+	var p resource.NodePool
+	b, err := json.Marshal(item)
+	if err != nil || json.Unmarshal(b, &p) != nil {
+		return ""
+	}
+	s := p.Status
+	parts := []string{fmt.Sprintf("%d of %d machines on", s.On, s.Machines)}
+	if p.Spec.Borrows {
+		parts = append(parts, "may borrow the platform pool's")
+	}
+	if n := len(s.Lenders); n > 0 {
+		parts = append(parts, fmt.Sprintf("borrows %d now", n))
+	}
+	if n := len(s.Waiting); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d waiting", n))
+	}
+	if n := len(s.Outside); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d outside it", n))
+	}
+	if s.Waits != "" {
+		parts = append(parts, s.Waits)
+	}
+	return clean(strings.Join(parts, ", "))
 }
 
 func volumeStatus(item map[string]any) string {

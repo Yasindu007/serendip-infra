@@ -177,6 +177,57 @@ serendip people add --username ann --email ann@example.com --name "Ann Lee" \
   an invitation, approves or rejects a join, or revokes a credential.
 - **Cordon and uncordon** need no approval: `serendip node cordon <id>`.
 
+## Node pools, copies and a machine's failure (spec 041)
+
+- **Pools:** `serendip node pool list` shows each one's machines, how many are
+  on, and what waits or runs outside it; `node list` shows each machine's pool.
+  A new one: `serendip node pool create --resource
+  '{"metadata":{"name":"gpu"}}'`. Whether its apps borrow the platform
+  pool's machines while none of its own is on: `serendip node pool update
+  <id> --borrows true` (`false`: they wait).
+- **Moving a machine:** `serendip node move-pool <id> --pool <pool id>`. It's
+  an approval request: an Owner's is decided at once, anyone else's waits.
+- **Sending an app to a pool:** `--pool <pool id>` on `components update` or
+  `environments update`; `--pool ""` goes back to the default.
+- **How many copies:** a new production app gets two when two machines
+  are on, if it's open to the outside or names a health path, and has no volume. `serendip environments copies <id>` says what
+  a new app gets there, and why.
+- **An app that can't run beside itself** (timed jobs, one reader of a queue,
+  sign-ins kept in memory): say one copy, before it's there or after.
+
+  ```
+  serendip deployments promote <id> --to <environment id> --replicas 1
+  serendip templates create-from <id> ... --environment <id> --replicas 1
+  serendip deployments update <id> --replicas 1
+  ```
+
+  A hand-written Deployment says it as `spec.overrides.config.replicas`. What
+  you say is never changed by the default, and later promotions keep it.
+- **One copy isn't "never two at once".** Without a volume, a new copy starts
+  before the old one stops: at each deploy and when an app goes back after
+  borrowing, for some seconds; and after its machine was cut off, for as
+  long as that lasts. An app that must never run twice needs a lock of its own.
+- **One copy is away while its machine is emptied** (`node drain`,
+  `move-pool`): it's told to stop, and answers again once it has started
+  elsewhere. The two can overlap while the old one ends.
+- **Back sooner after a machine dies:** `serendip components update <id>
+  --recovery fast` starts a new copy after 60 seconds instead of 5 minutes
+  (`--recovery default` undoes it). It works from the app's next release.
+  **The risk: the app can do the same work twice.** A machine that's only cut off from the network
+  looks dead, but goes on running the old copy, beside the new one. On
+  staging both ran for 5 minutes of a 7-minute cut. Visitors reach only the
+  new one, but the old one still does timed jobs, reads queues, sends mail and writes
+  to other systems. It's never on by itself, and it's refused with a volume.
+- **What a failure does:** `serendip deployments failure <id>` for an app,
+  `node failure <id>` for a machine, and `failures` for what's down now.
+- **An AI assistant** reads all of this (`resources_list` with `nodepools`,
+  `deployments_failure`, `failures_node`, `failures_list`, `environments_copies`). It has no tool that changes a
+  pool, and the API refuses it. It asks for a machine's move with `approvals_request`
+  (`movePool`), which waits for a person, also when it acts for an Owner.
+  Copies, `recovery` and an app's pool are fields of an app, so it can write them where
+  its person may change the app. Its tools tell it to set `recovery` only when the app's owner has
+  said that two at once is safe; the API can't check that.
+
 ## Secret values
 
 - **Value commands** need the secrets value data permission
@@ -944,13 +995,13 @@ tools.
 | `serendip clusters get <id>` | — | `GET /v1/clusters/{id}` | Get one Cluster |
 | `serendip clusters list` | — | `GET /v1/clusters` | List clusters the caller may read |
 | `serendip clusters update <id>` | — | `PUT /v1/clusters/{id}` | Replace a Cluster's spec (send the version read, for a conflict check) |
-| `serendip components create` | `components_create` | `POST /v1/components` | Create a Component. Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824}]. Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica |
+| `serendip components create` | `components_create` | `POST /v1/components` | Create a Component. Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824, "storage": "local"}]. storage is "local" (one node, the default) or "replicated" (2 copies on different nodes, with the replicatedstorage package installed; its top directory has a lost+found folder, so a database that wants an empty one needs a folder inside it). Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica. spec.pool is the NodePool it runs in, by ID (its Environment's, or the apps pool, when left out). spec.recovery "fast" starts a new copy 60 seconds after its machine is gone instead of 5 minutes. A machine that's only cut off goes on running the old copy, so the app then runs twice, for as long as that lasts, and can do timed jobs, queued work and writes to other systems twice. It's never on by itself: set it only when the app's owner has said that this is safe. Refused with a volume |
 | `serendip components delete <id>` | `components_delete` | `DELETE /v1/components/{id}` | Delete a Component. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip components dependencies <id>` | `components_dependencies` | `GET /v1/components/{id}/dependencies` | A Component's declared dependencies: the Components it calls, and those of its Application that call it |
 | `serendip components get <id>` | `components_get` | `GET /v1/components/{id}` | Get one Component |
 | `serendip components list` | `components_list` | `GET /v1/components` | List components the caller may read |
 | `serendip components schemas <id>` | `components_schemas` | `GET /v1/components/{id}/schemas` | What can be configured on a Component, as JSON Schemas: its per-environment configuration (a Deployment's overrides.config) and each trait's |
-| `serendip components update <id>` | `components_update` | `PUT /v1/components/{id}` | Replace a Component's spec (send the version read, for a conflict check). Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824}]. Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica |
+| `serendip components update <id>` | `components_update` | `PUT /v1/components/{id}` | Replace a Component's spec (send the version read, for a conflict check). Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824, "storage": "local"}]. storage is "local" (one node, the default) or "replicated" (2 copies on different nodes, with the replicatedstorage package installed; its top directory has a lost+found folder, so a database that wants an empty one needs a folder inside it). Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica. spec.pool is the NodePool it runs in, by ID (its Environment's, or the apps pool, when left out). spec.recovery "fast" starts a new copy 60 seconds after its machine is gone instead of 5 minutes. A machine that's only cut off goes on running the old copy, so the app then runs twice, for as long as that lasts, and can do timed jobs, queued work and writes to other systems twice. It's never on by itself: set it only when the app's owner has said that this is safe. Refused with a volume |
 | `serendip cost nodes` | `cost_nodes` | `GET /v1/costs/nodes` | Each node's capacity, allocatable, overcommitment and reconciled lines over a period, and its cost: hardware, other, electricity by source (with the estimate for comparison), observed, unobserved and no-running-node. Read at / only |
 | `serendip cost expense create` | — | `POST /v1/expenses` | Create an Expense |
 | `serendip cost expense delete <id>` | — | `DELETE /v1/expenses/{id}` | Delete an Expense. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
@@ -961,22 +1012,22 @@ tools.
 | `serendip cost settings set` | — | `PUT /v1/insights/settings` | Set the insights settings from a document. A field left out is its default. The currency can't change while any Expense or Budget exists. Only an Owner at / |
 | `serendip cost show` | `cost_analysis` | `GET /v1/costs` | Cost analysis for a scope and period: units (core-hours, GiB-hours) always, money where expenses price it, each figure labelled, with coverage, the CPU/memory allocation policy and daily points. At / it adds the platform, unattributed, idle, unobserved-hours, shared and no-running-node lines and the expense categories; below / only the scope's own Deployments. `component` narrows it to one Component, `partDays` adds each part's own days, `forecast` this month's expected end |
 | `serendip deliveries --application <id>` | `delivery_records` | `GET /v1/deliveries` | One Application's delivery records requested in a period: kind, release, Build, outcome and its times, and whether each is counted (rollbacks, redeploys and deploys rebuilt from the audit log aren't) |
-| `serendip deployments create` | `deployments_create` | `POST /v1/deployments` | Create a Deployment. Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here |
+| `serendip deployments create` | `deployments_create` | `POST /v1/deployments` | Create a Deployment. Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here, and "storage" another kind, until the volume is made. spec.overrides.config.replicas is how many copies run. Left out of a new one, it's 1, or 2 in a production Environment with two machines on, for an app without a volume that is open to the outside or names a health path (environments copies says which, and why). Set 1 for an app that can't run beside itself |
 | `serendip deployments delete <id>` | `deployments_delete` | `DELETE /v1/deployments/{id}` | Delete a Deployment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip deployments events <id>` | `deployments_events` | `GET /v1/deployments/{id}/events` | Recent platform events about what a Deployment runs as, newest first |
 | `serendip deployments get <id>` | `deployments_get` | `GET /v1/deployments/{id}` | Get one Deployment |
 | `serendip deployments list` | `deployments_list` | `GET /v1/deployments` | List deployments the caller may read |
 | `serendip deployments logs <id>` | `deployments_logs` | `GET /v1/deployments/{id}/logs` | Recent log lines from a Deployment's running instances, oldest first. Logs can hold sensitive data, so they need their own permission |
-| `serendip deployments promote <id>` | `deployments_promote` | `POST /v1/deployments/{id}/promote` | Run the release a Deployment runs now in the next Environment of the Project's pipeline. The target keeps its own overrides |
+| `serendip deployments promote <id>` | `deployments_promote` | `POST /v1/deployments/{id}/promote` | Run the release a Deployment runs now in the next Environment of the Project's pipeline. The target keeps its own overrides. The first time, a production Environment may give it 2 copies: replicas says how many instead |
 | `serendip deployments runtime <id>` | `deployments_runtime` | `GET /v1/deployments/{id}/runtime` | What a Deployment runs as on the platform: its objects with their health, then each running instance |
 | `serendip deployments terminal <id>` | — | `POST /v1/deployments/{id}/terminals` | Open a terminal in a Deployment's running instance, where its Environment allows terminals. Your browser asks for your password first. It ends after 10 minutes without typing, and after 60 in any case. That it was opened is recorded; what's typed and shown isn't |
 | `serendip deployments terminals <id>` | — | `GET /v1/deployments/{id}/terminals` | The running instances of a Deployment and the containers in each that a terminal can be opened in, or why none can |
-| `serendip deployments update <id>` | `deployments_update` | `PUT /v1/deployments/{id}` | Replace a Deployment's spec (send the version read, for a conflict check). Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here |
-| `serendip environments create` | — | `POST /v1/environments` | Create an Environment |
+| `serendip deployments update <id>` | `deployments_update` | `PUT /v1/deployments/{id}` | Replace a Deployment's spec (send the version read, for a conflict check). Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here, and "storage" another kind, until the volume is made. spec.overrides.config.replicas is how many copies run. Left out of a new one, it's 1, or 2 in a production Environment with two machines on, for an app without a volume that is open to the outside or names a health path (environments copies says which, and why). Set 1 for an app that can't run beside itself |
+| `serendip environments create` | — | `POST /v1/environments` | Create an Environment. spec.pool is the NodePool its apps run in, by ID, unless a Component names another; the apps pool when left out |
 | `serendip environments delete <id>` | — | `DELETE /v1/environments/{id}` | Delete an Environment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip environments get <id>` | — | `GET /v1/environments/{id}` | Get one Environment |
 | `serendip environments list` | — | `GET /v1/environments` | List environments the caller may read |
-| `serendip environments update <id>` | — | `PUT /v1/environments/{id}` | Replace an Environment's spec (send the version read, for a conflict check) |
+| `serendip environments update <id>` | — | `PUT /v1/environments/{id}` | Replace an Environment's spec (send the version read, for a conflict check). spec.pool is the NodePool its apps run in, by ID, unless a Component names another; the apps pool when left out |
 | `serendip graph blast-radius <kind> <id>` | `graph_blast_radius` | `GET /v1/graph/{kind}/{id}/blast-radius` | Everything deleting a resource would affect |
 | `serendip graph children <kind> <id>` | `graph_children` | `GET /v1/graph/{kind}/{id}/children` | What a resource directly owns |
 | `serendip graph dependents <kind> <id>` | `graph_dependents` | `GET /v1/graph/{kind}/{id}/dependents` | What depends on a resource |
@@ -1045,11 +1096,11 @@ tools.
 | `serendip node get <id>` | — | `GET /v1/nodes/{id}` | Get one Node |
 | `serendip node list` | — | `GET /v1/nodes` | List nodes the caller may read |
 | `serendip node move-pool <id>` | — | `POST /v1/approvals` | Put a worker in another NodePool; what runs on it moves to its own pool's machines. Recorded as an Approval with what moves; decided at once for an Owner at /, otherwise a person decides |
-| `serendip node pool create` | — | `POST /v1/nodepools` | Create a NodePool |
-| `serendip node pool delete <id>` | — | `DELETE /v1/nodepools/{id}` | Delete a NodePool. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
+| `serendip node pool create` | — | `POST /v1/nodepools` | Create a NodePool. A new pool is for apps: {"metadata": {"name": "gpu"}, "spec": {"borrows": false}}. spec.borrows true lets its apps run on the platform pool's machines while none of its own is on; otherwise they wait. Machines go in with node move-pool. Only an Owner at /, and a person |
+| `serendip node pool delete <id>` | — | `DELETE /v1/nodepools/{id}` | Delete a NodePool. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request. Refused for a built-in one, and while a machine, an app or an Environment names it |
 | `serendip node pool get <id>` | — | `GET /v1/nodepools/{id}` | Get one NodePool |
-| `serendip node pool list` | — | `GET /v1/nodepools` | List nodepools the caller may read |
-| `serendip node pool update <id>` | — | `PUT /v1/nodepools/{id}` | Replace a NodePool's spec (send the version read, for a conflict check) |
+| `serendip node pool list` | — | `GET /v1/nodepools` | List nodepools the caller may read: what each is for, its machines and those on, what runs outside it or waits |
+| `serendip node pool update <id>` | — | `PUT /v1/nodepools/{id}` | Replace a NodePool's spec (send the version read, for a conflict check). A new pool is for apps: {"metadata": {"name": "gpu"}, "spec": {"borrows": false}}. spec.borrows true lets its apps run on the platform pool's machines while none of its own is on; otherwise they wait. Machines go in with node move-pool. Only an Owner at /, and a person |
 | `serendip node reject-join <id>` | — | `POST /v1/nodes/{id}/rejectJoin` | Turn down a machine's join request: nothing is installed on it, its agent's credential is refused, and a pending join approval is rejected with it. Only an Owner at / |
 | `serendip node remove <id>` | — | `POST /v1/approvals` | Take a Node out of the cluster and uninstall the cluster from its machine. Copies of replicated volumes are made on other Nodes first. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides |
 | `serendip node revoke-credential <id>` | — | `POST /v1/nodes/{id}/revokeCredential` | Revoke a Node's agent credential: its agent's next call is refused. The machine stays in the cluster. Not the primary's. Only an Owner at / |
@@ -1185,7 +1236,7 @@ tools.
 | `DELETE /v1/groups/{id}` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
 | `DELETE /v1/heartbeat` | MCP | a platform-wide setting, changed by people |
 | `DELETE /v1/nodes/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
-| `DELETE /v1/nodepools/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `DELETE /v1/nodepools/{id}` | MCP | only a person changes a pool (spec 041); an assistant reads them through resources_list and resources_get, and asks for a machine's move to another with approvals_request (movePool) |
 | `DELETE /v1/notificationchannels/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `DELETE /v1/organizations/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/people/{id}` | MCP | who can sign in, and what they reach, is a person's to change, never an assistant's (spec 040) |
@@ -1232,7 +1283,7 @@ tools.
 | `POST /v1/nodes/{id}/revokeCredential` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/nodes/{id}/uncordon` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/nodes` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
-| `POST /v1/nodepools` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `POST /v1/nodepools` | MCP | only a person changes a pool (spec 041); an assistant reads them through resources_list and resources_get, and asks for a machine's move to another with approvals_request (movePool) |
 | `POST /v1/notificationchannels/{id}/test` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `POST /v1/notificationchannels` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `POST /v1/organizations` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
@@ -1252,7 +1303,7 @@ tools.
 | `PUT /v1/heartbeat` | MCP | a platform-wide setting, changed by people |
 | `PUT /v1/insights/settings` | MCP | the insights settings price every Project's costs; an Owner at / changes them |
 | `PUT /v1/nodes/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
-| `PUT /v1/nodepools/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `PUT /v1/nodepools/{id}` | MCP | only a person changes a pool (spec 041); an assistant reads them through resources_list and resources_get, and asks for a machine's move to another with approvals_request (movePool) |
 | `PUT /v1/notificationchannels/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `PUT /v1/organizations/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `PUT /v1/projects/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |

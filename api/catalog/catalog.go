@@ -290,6 +290,9 @@ func (p Param) check(v any) error {
 		if err != nil || perr != nil {
 			return fmt.Errorf("must be a whole number")
 		}
+		if n < 1 && p.Max == 0 {
+			return fmt.Errorf("must be 1 or more")
+		}
 		if n < 1 || (p.Max > 0 && n > int64(p.Max)) {
 			return fmt.Errorf("must be from 1 to %d", p.Max)
 		}

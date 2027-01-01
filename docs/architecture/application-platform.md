@@ -285,6 +285,7 @@ A version whose port doesn't answer isn't used, and the `Answering` condition sa
 
 - **Two by default** for a new Deployment in an Environment marked as production, when its app is open to the outside (or names a health path) and has no volume and at least two machines of its pool are on.
   It's written as `overrides.config.replicas`, so it's seen and can be changed. What was asked for stays, and so does every app that exists.
+  **Saying one instead** (T007): `replicas` in a hand-made Deployment's config, in a promotion's body and in a template's, so an app that can't run beside itself never starts with two. One copy still overlaps for some seconds at a deploy or a move (`cli-and-mcp.md`).
   Any other stays at one: every app names a port, so a background worker can't be told from a service, and two may do the same work twice.
 - **Spread over machines** (`serendipServing.spread`): a preference, counting only copies of the same version, so a full or missing machine holds nothing up. Given like the readiness check, never by an update.
 - **Spread again:** when all copies of an app deployed since ended on one machine of its pool and another has been on for ten minutes, the placement's reconciler starts it again, one app at a time, a new copy before an old one stops.
@@ -364,7 +365,7 @@ in the console had no Project to deploy through.
   - **Keeping the release a Deployment already has** is always allowed,
     so editing overrides further along doesn't depend on what earlier
     Environments run now.
-- **`POST /v1/deployments/{id}/promote {to}`** runs the source's release in
+- **`POST /v1/deployments/{id}/promote {to, replicas}`** (`replicas` is for the first time only: 409 with another number than it has there) runs the source's release in
   the target, creating or updating its Deployment. The target keeps its
   own overrides.
 - **Rollback** is a `PUT` naming a release from `history`.

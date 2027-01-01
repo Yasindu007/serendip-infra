@@ -113,7 +113,7 @@ valid, with every problem at once:
 ```json
 {"version": "1.0", "parameters": {...}, "project": "<id>",
  "application": "<id>" | "applicationName": "shop",
- "prefix": "shop-", "environment": "<id>"}
+ "prefix": "shop-", "environment": "<id>", "replicas": 1}
 ```
 
 - `version` is optional (the latest). Give exactly one of `application`

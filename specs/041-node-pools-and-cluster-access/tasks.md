@@ -97,6 +97,15 @@ The staging administrator's password was changed first, and every earlier sign-i
 - **Do:** pools, copies and what a failure does, in the CLI and to assistants, who may read and propose.
 - **Files:** `api/catalog/`, `cmd/serendip/`.
 - **Verify:** the parity test; an assistant can't change a pool without an Approval.
+- **Added by the user, 2027-01-01:** T006 is accepted. People can always say one copy for an app that can't run beside itself, and the risk of `recovery: fast` is documented. T006's open checks go to T013, T015 and T016.
+
+**Done** (2027-01-01). T003 and T006 had made most commands. New:
+- **One copy from the first moment.** A promotion to production, and a template's new apps, got two copies with no way to say otherwise. Both take `replicas` now. A promotion never changes the number of one that's there.
+- **Flags** instead of a whole document: `--replicas`, `--recovery fast|default`, `--pool` and `--borrows`. `node list` shows each machine's pool, `node pool list` what's on, and the failure commands print sentences.
+- **Assistants** read pools, copies and failures, and ask for a machine's move; it waits for a person, also for an Owner's assistant (`TestNodePools_AnAssistantOnlyAsks`, `TestNodePoolCommands`).
+  Copies, `recovery` and an app's pool are an app's own fields, which they can write under their person's roles, as since spec 021.
+- **The risks** are in `docs/cli-and-mcp.md`, the flag's help and the tools' text. New: RP-398, one copy still overlaps for some seconds at a deploy.
+- **Staging's cost while off** is its disks (`docs/guides/staging.md`). Nothing was started for it.
 
 ## The three-member layout
 
@@ -135,8 +144,10 @@ The staging administrator's password was changed first, and every earlier sign-i
 
 ### T013: The pages
 - **Do:** what the mockup shows, and *Connect with kubectl*. Also a field for an app's health path, which only the API has (T005), and for `recovery: fast` with what it risks (T006, RP-396), and the failure texts on the app's page, its form and the machine's page: without a path or an open port an app can't go back by itself.
+  And how many copies, where an app is made, promoted or made from a template (T007: the API and the CLI take `replicas`), with what one copy doesn't promise (RP-398).
 - **Files:** `ui/src/screens/`.
 - **Verify:** the console's checks, and the pages in a browser against a real cluster.
+- **From T006, not verified yet:** Home's line in a browser while a machine is off.
 
 ## Closing
 
@@ -150,8 +161,11 @@ The staging administrator's password was changed first, and every earlier sign-i
 - **Files:** `scripts/staging.sh`, `scripts/staging-idle.py`, `docs/guides/staging.md`.
 - **Verify:** criteria 1 to 9, 19, 20, 23 to 28 on staging with Cilium, the gateway's times decided from them, and each state in the spec's table.
 - **From T005:** why one connection in 20,000 to the gateway hangs (RP-394), with a caller on another machine; and the gateway's pod, which an update from before pools leaves on an apps machine without its priority until it next starts.
+- **From T006, not verified yet:** staging ran a build from just before T006's commit, without the table of `serendip failures`. Repeat with the final build: two copies by default, a machine cut off with and without `recovery: fast`, and the gateway's retries read back (`connect-failure` only).
+  The machine alert's text in a real message. A failure's text for the machine with the gateway, and with three control-plane members.
 
 ### T016: Acceptance
 - **Do:** all criteria in `verification.md`; the user's walk; one PR.
 - **Also from T004,** on staging: placement, borrowing, a build pulled on another machine and the policies' repair, with Cilium and real K3s machines that join with their agents, and a machine lost for real (`verification.md`, "Not seen yet").
+- **Before it closes:** every item of `verification.md`, "Not seen yet", is seen, or the user has accepted that it isn't.
 - **Verify:** 30 of 30 pass, and the user accepts the pages.

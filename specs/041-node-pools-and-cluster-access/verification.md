@@ -90,9 +90,21 @@ Scripts and outputs: `testdata/trials/staging-return/`.
 - **The gateway's own configuration,** read back there: `connect-failure` is the only retry condition, and nothing else sends a request again.
 - **The update** restarted no app. Apps in two Environments pinned to an older release don't have the new label yet (RP-397).
 
+## T007: the CLI and assistants (2027-01-01)
+
+In tests only, through the real API and the real `serendip mcp`; no cluster was used.
+
+| Check | Result |
+|---|---|
+| The parity test | **PASS,** with the whole `api`, `cmd/serendip`, `mcp` and `core` suites |
+| An assistant can't change a pool without an Approval: an agent that's Owner, and an Owner's assistant | **PASS.** Making, changing and deleting a pool and writing the machine are refused; the move waits for a person, whom it can't be |
+| One copy asked for: a Deployment by hand, a promotion, a template | **PASS.** One from the start, kept by the next promotion |
+
 ## Not seen yet
 
-- **T006:** the alert's text in a real message, and Home's line in a browser, with a machine off: in tests only. Replicated volumes, the machine with the gateway, and a control plane of three, as a failure's text.
-
+- **T006, for T015:** the alert's text in a real message. The final build on staging, which had one from just before T006's commit. The machine with the gateway, and a control plane of three, as a failure's text.
+- **T006, for T013:** Home's line in a browser, with a machine off.
+- **T006, for T009:** replicated volumes, as a failure's text.
+- **T007, for T015:** its commands against a real cluster.
 - **On staging (T016):** Cilium instead of kindnet, real K3s machines that join with their agents, and a machine lost for real.
 - **Replicated storage** with pools: refused until T009 (RP-390), in unit tests only.

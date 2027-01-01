@@ -68,6 +68,7 @@ address; Serendip checks the person on each request and passes it on under their
     **As built in T006** (2027-01-01), where it's more exact than decisions 6, 7 and 12:
     - **No copy is left out.** That half is dropped, as this decision allows: kgateway can't count failed connections apart from an app's own 500s. Eight retries on a copy picked afresh do as well (8 failures in 1,300, against 59 with three).
       Envoy's own limit of three retries at once per app had to go up, or it turned most of them away.
+    - **Saying one copy is possible everywhere a Deployment is made** (T007): by hand, in a promotion (`replicas`, the first time only) and from a template.
     - **Two copies only for an app that's open to the outside or names a health path.** The plan said "without a volume". Every app names a port, so a background worker can't be told from a service, and two workers may do the same work twice.
     - **The 60 seconds are a choice per app** (`recovery: fast` on a Component), never given by Serendip: what makes two copies at once safe can't be read from an app (`spec.md`, decision 7). Measured: RP-396.
     - **Copies that ended on one machine are spread again** after ten minutes, one app at a time, and only those deployed since T006: an update restarts nothing.
