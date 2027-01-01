@@ -1,0 +1,11 @@
+08:36:55 Proposed 0
+08:36:57 Approved 0
+08:36:58 Running 1 backupDatastore backupDatastore asked of t008-1
+08:37:00 Running 1 backupDatastore backupDatastore on t008-1: taking a snapshot of the replicated datastore (K3s keeps running)
+08:37:05 Running 2 promote leave asked of t008-3
+08:37:30 Running 2 promote readServerToken asked of t008-1
+08:37:35 Running 2 promote joinServer asked of t008-3
+08:38:02 Running 2 promote joinServer on t008-3: installing K3s v1.36.4+k3s1 as a control-plane member of https://10.88.0.11:6443
+08:38:36 Running 2 promote joinServer on t008-3: installed; waiting for the Node to be Ready and a member of the datastore
+08:39:14 Running 3 finalCheck
+08:39:15 Succeeded 3 finalCheck 3 members, 4 machines Ready, 15 Deployments as before

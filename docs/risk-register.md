@@ -234,7 +234,7 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-195 | Cilium nodes accept packets with a local source address (`accept_local=1`), so L7 policies work beside Tailscale | Security | Accepted | Bug #527, 2026-12-12 |
 | RP-196 | A plan's join that failed waits 5 more minutes for the cluster to show the machine before its step fails | Availability | Accepted | Spec 031 T028 (F10), 2026-12-12 |
 | RP-197 | `AddressChanged` compares the agent's reported addresses with the cluster's, so an address the agent doesn't report could read as a change | Correctness | Accepted | Spec 031 T028 (F9), 2026-12-12 |
-| RP-198 | No plan promotes workers that already joined: HA needs a worker removed and joined again | Operations | Accepted | Spec 031 T028 (F7), 2026-12-12 |
+| RP-198 | No plan promotes workers that already joined: HA needs a worker removed and joined again | Operations | Closed 2027-01-01 (spec 041 T008) | Spec 031 T028 (F7), 2026-12-12 |
 | RP-199 | A workload's role assignments are cut to its Project's reach, narrower than Azure's management-group inheritance | Authorization | Accepted | Spec 036 T003, 2026-12-13 |
 | RP-200 | A secret file's 422 tells a Component or Deployment writer whether a Secret ID exists and is in reach, with no Secrets role | Information disclosure | Accepted | Spec 036 T003, 2026-12-13 |
 | RP-201 | Turning an identity on again is 409 until the old principal's clean-up is done (about one resync) | Usability | Accepted | Spec 036 T003, 2026-12-13 |
@@ -435,6 +435,9 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-396 | An app with `recovery: fast` runs twice for as long as its machine is cut off | Correctness | Accepted, by the app owner's choice | Spec 041 T006 on staging, 2027-01-01 |
 | RP-397 | When a machine dies, a two-copy app still loses the requests that were on their way to it | Availability (low) | Accepted | Spec 041 T006, 2027-01-01 |
 | RP-398 | An app with one copy still runs twice for some seconds at a deploy or a move | Correctness (low) | Open | Spec 041 T007, 2027-01-01 |
+| RP-399 | While a plan to three members runs, the cluster has two for some minutes, and losing either stops its API | Availability | Accepted | Spec 041 T008, 2027-01-01 |
+| RP-400 | The backup a plan to three members takes stays on the primary's own disk | Operations | Accepted | Spec 041 T008, 2027-01-01 |
+| RP-401 | On a cluster of one or two members the planner reads every machine's volumes at each pass | Performance (low) | Accepted | Spec 041 T008, 2027-01-01 |
 
 ---
 
@@ -5206,6 +5209,11 @@ The text below is the T013 record.
     Kubernetes word, not a product.
   - **Polling.** A Running plan is looked at every 5 s while it waits;
     a pass that finds nothing new writes nothing.
+- **Changed by spec 041 T008:** a stopped plan to three members is proposed
+  again, each time for a person to approve; the machine promoted last is
+  emptied before the cluster has two members; a machine with a volume's only
+  copy isn't installed again in another role; a machine that's away for a
+  while no longer replaces the plan.
 - **Revisit:** T021 (demotion and removal plans, `PlanDown`); T024/T027
   on real machines (timeouts, the promotion window); comparing claims in
   the final check if a promotion ever loses one.
@@ -5596,8 +5604,9 @@ The text below is the T013 record.
 
 ## RP-198 — No plan promotes workers that already joined
 
-- **Kind:** operations. **Status:** Accepted, 2026-12-12 (spec 031
-  T028, F7; the user chose to leave it to the Node pools spec).
+- **Kind:** operations. **Status:** Closed, 2027-01-01 (spec 041 T008: a plan
+  promotes two joined workers). Accepted 2026-12-12 (spec 031 T028, F7; the
+  user chose to leave it to the Node pools spec).
 - **What:** the planner proposes the HA plan only when a machine asks
   to join a cluster of one member with at least one worker. A cluster
   whose machines all joined as workers (one approved "as worker", or
@@ -9091,5 +9100,36 @@ The text below is the T013 record.
 - **What:** `replicas: 1` keeps the default of two away, but without a volume a new copy starts before the old one stops: at each deploy, and going back after borrowing. That's what keeps requests from failing then. When its machine is emptied or changes pool it's told to stop first, so it's away until it has started elsewhere, and can still overlap while the old copy ends.
 - **Who meets it:** an app that can't run beside itself at all. It needs a lock of its own, or a volume, which makes the old copy stop first.
 - **Said in** `cli-and-mcp.md`.
-- **A fix, if wanted:** a field on the Component that stops the old copy first, at the price of a short outage at each deploy and return.
+- **Investigated 2027-01-01: an optional *Recreate*** (the user's request; not built). It would be a field on the Component, `deployStrategy: recreate`, off by default. The name and the choice are Kubernetes' own.
+  - **It's cheap to add.** An app with a volume is rendered that way today (`volStrategy`, `providers/application/openchoreo/volumes.go`), and a live app is already switched both ways. A new field changes the release, so each app that sets it is deployed once.
+  - **What it gives:** at a deploy, a settings change, a restart and a return after borrowing, every old copy has ended before a new one starts.
+  - **What it costs:** the app is away each time, for its stop (up to 30 s by default) plus its start and its first health check. A slow image pull adds to that. If the new version doesn't start, **nothing serves**, where today the old copy goes on; *Roll back* is then also an outage.
+  - **What it can't promise:** *never twice*. Kubernetes keeps the order only for a rollout. When a copy is evicted or deleted, or its machine is emptied, the new one starts while the old one is still ending (seconds). When a machine is cut off, the old copy can go on running beside the new one for as long as that lasts, minutes or hours, as with `recovery: fast` (RP-396).
+  - **So with it:** refuse more than one copy and `recovery: fast` beside it, and say on the form that it's for apps that *mind* an overlap, not for ones that lose data by it. Those need a lock of their own (a database lock or a Kubernetes Lease), or a volume only one copy can have.
+  - **Recommended:** build it only for a real app that needs it, with the form of T013 or after GA. An app with files has it already.
 - **Revisit when:** somebody has such an app; or T013 writes the form's text.
+
+## RP-399 — While a plan to three members runs, the cluster has two for some minutes
+
+- **Kind:** availability. **Status:** Accepted, 2027-01-01 (spec 041 T008).
+- **What:** members join one at a time, so there are two between the first promotion and the second. Two need both: losing either stops the Kubernetes API until it's back. Pods keep running.
+- **How long:** 2 min 26 s on four Google Cloud machines (2 processors, 8 GB), with no API check of 662 failed. With a promotion made to fail in between it was about 10 min, most of it the wait for a person and the 5 minutes a slow machine gets.
+- **Made shorter and safer by:** emptying the second machine beforehand; starting no promotion while a member is missing; refusing to drain, remove or move the machines the plan names; a snapshot first when the datastore is replicated already.
+- **If the plan stops there,** the window lasts until a person applies the next one. Availability then counts the machine as a member that's down.
+- **Why not otherwise:** the datastore takes one new member at a time, and three at once from nothing is a new cluster.
+- **Revisit when:** a promotion is ever seen to hang in between.
+
+## RP-400 — The backup a plan to three members takes stays on the primary's own disk
+
+- **Kind:** operations. **Status:** Accepted, 2027-01-01 (spec 041 T008; the same for the conversion's copy since spec 031).
+- **What:** the datastore's copy or snapshot is under `/var/lib/serendip-agent/backups` there. It's the way back from a plan that went wrong, not from a lost disk. It holds every Secret of the cluster as the datastore has them, readable by root only.
+- **For a lost disk:** Serendip's own backup (spec 038), which goes elsewhere.
+- **An older agent** can't take the snapshot and fails that step before anything changed: update it, and apply the next plan.
+- **Revisit when:** platform updates (before GA) need a copy elsewhere.
+
+## RP-401 — On a cluster of one or two members the planner reads every machine's volumes at each pass
+
+- **Kind:** performance (low). **Status:** Accepted, 2027-01-01 (spec 041 T008).
+- **What:** to promote no machine with a volume's only copy, each pass lists the cluster's volumes once per machine but the primary. It's for an even number of members, or one member with at least three machines. On one laptop, or with three members, there's no read.
+- **Cost:** about 15 ms and 30 KB for each machine, every 30 s, measured on four machines with five volumes.
+- **Revisit when:** a cluster has hundreds of volumes: then one list for all machines.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
@@ -31,6 +32,9 @@ func PlanHA(inv Inventory, newNode string) (resource.TopologyPlanSpec, error) {
 	if members := controlPlane(inv.Nodes); len(members) != 1 {
 		return resource.TopologyPlanSpec{}, refuse("the HA plan starts from one control-plane member, and the cluster has %d", len(members))
 	}
+	if err := noneUnfinished(inv); err != nil {
+		return resource.TopologyPlanSpec{}, err
+	}
 	primary, err := joinedPrimary(inv)
 	if err != nil {
 		return resource.TopologyPlanSpec{}, err
@@ -41,62 +45,25 @@ func PlanHA(inv Inventory, newNode string) (resource.TopologyPlanSpec, error) {
 	if why := canLead(n, primary.Address); why != "" {
 		return resource.TopologyPlanSpec{}, refuse("%s", why)
 	}
-	var workers []NodeView
-	firstWhy := ""
-	for _, w := range inv.Nodes {
-		if w.Role == resource.NodeRoleControlPlane {
-			continue
-		}
-		if w.Cordoned {
-			// A cordoned machine is usually being drained or retired.
-			firstWhy = cmp.Or(firstWhy, w.ID+" is cordoned")
-			continue
-		}
-		if why := canLead(w, primary.Address); why != "" {
-			firstWhy = cmp.Or(firstWhy, why)
-			continue
-		}
-		workers = append(workers, w)
+	chosen, excluded := chooseWorkers(inv, primary, 1)
+	if len(chosen) == 0 {
+		return resource.TopologyPlanSpec{}, refuse("no joined worker can become the third member: %s", cmp.Or(strings.Join(excluded, "; "), "no worker has joined"))
 	}
-	if len(workers) == 0 {
-		return resource.TopologyPlanSpec{}, refuse("no joined worker can become the third member: %s", cmp.Or(firstWhy, "no worker has joined"))
-	}
-	slices.SortFunc(workers, byStrength)
-	promote := workers[0]
+	promote := chosen[0]
 	if err := CheckEndState(inv, map[string]resource.NodeRole{n.ID: resource.NodeRoleControlPlane, promote.ID: resource.NodeRoleControlPlane}); err != nil {
 		return resource.TopologyPlanSpec{}, err
 	}
 
 	var s steps
-	if inv.Datastore != resource.DatastoreReplicated {
-		s.add(resource.PlanSnapshotObjects, "",
-			"to prove the conversion keeps every object",
-			"none: it only reads",
-			"the objects Serendip manages are counted, with their IDs")
-		s.add(resource.PlanBackupDatastore, primary.ID,
-			"a way back if the conversion fails",
-			"the cluster's API is down for the seconds the copy takes; workloads keep running",
-			"the backup's files are present and their sizes match")
-		s.add(resource.PlanConvertDatastore, primary.ID,
-			"a replicated datastore is what lets three members share the cluster's state",
-			"the cluster's API restarts; if the conversion fails, the backup restores it (operations.md)",
-			"the datastore is replicated with one member, and the machine is Ready")
-		s.add(resource.PlanCompareObjects, "",
-			"the conversion must keep every object",
-			"none: it only reads; a missing object stops the plan here, with the backup's path",
-			"every object counted before the conversion is present")
-		s.add(resource.PlanRefreshWatchers, "",
-			"the new datastore numbers its changes below the old one, so whatever ran through the conversion watches from a number not reached yet and misses every change (a new Service isn't found)",
-			"every workload restarts once, the cluster's system first, through its own rollout; a single-instance one is briefly down; each other machine's cluster service restarts (workloads keep running)",
-			"each other machine Ready again, every workload back at its replicas with no pod from before the conversion, and a Service made now resolves (checked where this server can ask the cluster's DNS)")
-	}
+	s.datastore(inv, primary)
+	s.drain(promote)
 	s.add(resource.PlanJoinControlPlane, n.ID,
 		"the second of three members",
 		"until the next step finishes, the cluster has two members and stops if either is lost (minutes)",
 		"the machine is Ready and the cluster shows two members")
 	s.add(resource.PlanPromote, promote.ID,
 		fmt.Sprintf("the third member, on the joined worker best suited to it (%s, %s of memory)", orUnknown(promote.DiskType), gb(promote.MemoryBytes)),
-		"its pods move to other machines while it rejoins; the cluster has two members until it's back",
+		"it's out of the cluster while it's installed again; the cluster has two members until it's back",
 		"the machine is Ready again as a control-plane member, and the cluster shows three members")
 	s.add(resource.PlanFinalCheck, "",
 		"the end state",
@@ -115,6 +82,9 @@ func PlanAdd(inv Inventory, newNode string) (resource.TopologyPlanSpec, error) {
 	members := controlPlane(inv.Nodes)
 	if len(members)%2 == 1 {
 		return resource.TopologyPlanSpec{}, ErrNothingToPlan
+	}
+	if err := noneUnfinished(inv); err != nil {
+		return resource.TopologyPlanSpec{}, err
 	}
 	if err := allHealthy(inv.Nodes); err != nil {
 		return resource.TopologyPlanSpec{}, err
@@ -137,7 +107,7 @@ func PlanAdd(inv Inventory, newNode string) (resource.TopologyPlanSpec, error) {
 // PlanDown plans the cluster back to an odd count after removing leaves
 // it even (empty removing: the cluster as it is). It demotes one member,
 // an unhealthy one first, else the weakest. The primary is never demoted
-// or removed. Unlike the plans that add members, it doesn't require every
+// or removed, nor is a member with a volume's only copy. Unlike the plans that add members, it doesn't require every
 // machine healthy: shrinking is how a cluster recovers from a lost one.
 func PlanDown(inv Inventory, removing string) (resource.TopologyPlanSpec, error) {
 	remaining := inv.Nodes
@@ -159,10 +129,18 @@ func PlanDown(inv Inventory, removing string) (resource.TopologyPlanSpec, error)
 		return resource.TopologyPlanSpec{}, ErrNothingToPlan
 	}
 	var candidates []NodeView
+	var holding []string
 	for _, m := range members {
-		if !m.Primary {
+		switch {
+		case m.Primary:
+		case len(m.Volumes) > 0:
+			holding = append(holding, holdsFiles(m))
+		default:
 			candidates = append(candidates, m)
 		}
+	}
+	if len(candidates) == 0 && len(holding) > 0 {
+		return resource.TopologyPlanSpec{}, refuse("%s", strings.Join(holding, "; "))
 	}
 	if len(candidates) == 0 {
 		return resource.TopologyPlanSpec{}, refuse("no member but the primary to demote")
@@ -286,10 +264,19 @@ func joinedPrimary(inv Inventory) (NodeView, error) {
 	return p, nil
 }
 
+// noneUnfinished refuses to add a member while a machine may be one
+// already: its promotion stopped halfway, and comes first.
+func noneUnfinished(inv Inventory) error {
+	if len(inv.Unfinished) == 0 {
+		return nil
+	}
+	return refuse("%s was being promoted when the last plan stopped: finish that plan first, or remove the machine", inv.Unfinished[0].ID)
+}
+
 func allHealthy(ns []NodeView) error {
 	for _, n := range ns {
 		if !n.Healthy {
-			return refuse("%s is unhealthy: fix it before changing the control plane", n.ID)
+			return &Refusal{Reason: n.ID + " is unhealthy: fix it before changing the control plane", unhealthy: true}
 		}
 	}
 	return nil

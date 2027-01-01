@@ -74,8 +74,11 @@ type TopologyConfig struct {
 	// ReplicatedStorage reports whether the replicated storage package is
 	// installed, so its machines need preparing; nil: never.
 	ReplicatedStorage func(ctx context.Context) (bool, error)
-	// Copies is as in NodeJoin.
-	Copies VolumeCopies
+	// Copies and LocalVolumes are as in NodeJoin. A machine with a volume's
+	// only copy is never installed again by a plan; nil LocalVolumes: none
+	// is, since nobody can say what it holds.
+	Copies       VolumeCopies
+	LocalVolumes LocalVolumesFunc
 }
 
 // TopologyReconciler is the planner (PlannerRef) and the runner (every
@@ -192,6 +195,7 @@ func inventoryOf(all []resource.Node) planInventory {
 		out.inv.Pending = append(out.inv.Pending, v)
 	}
 	out.inv.Datastore = primaryDatastore(all)
+	out.addStopped(all)
 	out.inv.Version = inventoryVersion(out.inv)
 	if p, ok := joinedPrimary(all); ok {
 		// The Node reconciler reads the cluster for it (spec 037).
@@ -218,6 +222,9 @@ func inventoryVersion(inv topology.Inventory) string {
 	for _, v := range inv.Pending {
 		line("pending", v)
 	}
+	for _, v := range inv.Unfinished {
+		line("unfinished", v)
+	}
 	fmt.Fprintf(h, "datastore %s\n", inv.Datastore)
 	return hex.EncodeToString(h.Sum(nil))[:32]
 }
@@ -239,7 +246,8 @@ func (pi planInventory) withIDs(spec resource.TopologyPlanSpec) (resource.Topolo
 }
 
 // planKey says what a plan is for: the machine it joins to the control
-// plane. Plans that join none (PlanDown's demotion) share one key.
+// plane. Plans that join none share their goal's (the promotion of joined
+// workers, PlanDown's demotion).
 func planKey(spec resource.TopologyPlanSpec) string {
 	for _, s := range spec.Steps {
 		if s.Action == resource.PlanJoinControlPlane {
@@ -262,7 +270,14 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	plans, err := r.c.Plans.List(ctx, store.ListOptions{})
+	if err != nil {
+		return err
+	}
 	pi := inventoryOf(all)
+	if err := r.readVolumes(ctx, &pi); err != nil {
+		return err
+	}
 	desired := map[string]resource.TopologyPlanSpec{}
 	byNode := map[string]string{} // pending Node ID -> its plan's key
 	if _, ok := joinedPrimary(all); ok {
@@ -280,10 +295,6 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 		}
 	}
 
-	plans, err := r.c.Plans.List(ctx, store.ListOptions{})
-	if err != nil {
-		return err
-	}
 	for _, p := range plans {
 		if p.Status.Phase == resource.PlanRunning {
 			// Nothing is proposed while a plan runs: its steps change the
@@ -293,7 +304,30 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 			return nil
 		}
 	}
-	if _, ok := joinedPrimary(all); ok && len(desired) == 0 && !changing(all, plans) {
+	blocked := ""
+	if _, ok := joinedPrimary(all); ok && len(desired) == 0 && !changing(pi.settled(all), plans) {
+		// Joined workers promoted, with no new machine (spec 041 plan
+		// decision 8). With two members it's offered beside the way down:
+		// whichever is applied first supersedes the other.
+		spec, err := topology.PlanPromote(pi.inv)
+		switch {
+		case err == nil:
+			if spec, err = pi.withIDs(spec); err != nil {
+				return err
+			}
+			desired[planKey(spec)] = spec
+		case errors.Is(err, topology.ErrRefused):
+			blocked = "the cluster has machines for three control-plane members, and no plan can be made now: " + reasonOf(err)
+			if spec, ok := pi.stillWanted(plans); ok && errors.Is(err, topology.ErrUnhealthy) {
+				desired[planKey(spec)] = spec
+				blocked = "the plan to three control-plane members is offered, and would stop if it ran now: " + reasonOf(err)
+			}
+		case !errors.Is(err, topology.ErrNothingToPlan):
+			return err
+		}
+	}
+	joins := slices.ContainsFunc(slices.Collect(maps.Keys(desired)), func(k string) bool { return strings.HasPrefix(k, "join:") })
+	if _, ok := joinedPrimary(all); ok && !joins && !changing(all, plans) {
 		// An even count with no machine waiting to make it odd: back down
 		// to an odd one (plan decision 12).
 		spec, err := topology.PlanDown(pi.inv, "")
@@ -303,9 +337,14 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 				return err
 			}
 			desired[planKey(spec)] = spec
-		case !errors.Is(err, topology.ErrNothingToPlan) && !errors.Is(err, topology.ErrRefused):
+		case errors.Is(err, topology.ErrRefused):
+			blocked = strings.TrimPrefix(blocked+"; the cluster has an even number of control-plane members, and no plan back to an odd one can be made: "+reasonOf(err), "; ")
+		case !errors.Is(err, topology.ErrNothingToPlan):
 			return err
 		}
+	}
+	if err := r.sayBlocked(ctx, all, blocked); err != nil {
+		return err
 	}
 	if _, ok := joinedPrimary(all); ok && !changing(all, plans) {
 		// The bundled ingress controller's removal (spec 037 decision 3),
@@ -328,13 +367,13 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 	var errs []error
 	for _, p := range plans {
 		// The same plan isn't proposed again after it failed: a person
-		// looks first; a changed cluster makes a new one. The bundled
-		// ingress controller's removal is an exception (spec 037 plan
-		// Amendment 1), and so is preparing for replicated storage: their
-		// steps are safe to repeat, and their failure says to apply a new
-		// plan; that plan still waits for a person.
-		if want, ok := desired[planKey(p.Spec)]; ok && p.Status.Phase == resource.PlanFailed && want.InventoryVersion == p.Spec.InventoryVersion &&
-			p.Spec.Goal != resource.PlanGoalRemoveBundledIngress && p.Spec.Goal != resource.PlanGoalReplicatedStorage {
+		// looks first; a changed cluster, or other steps, make a new one. Plans whose steps
+		// are safe to repeat are, and wait for a person again: the bundled
+		// ingress controller's removal (spec 037 plan Amendment 1),
+		// preparing for replicated storage, and three control-plane members
+		// (spec 041 T008: each step finds what the last plan left).
+		if want, ok := desired[planKey(p.Spec)]; ok && p.Status.Phase == resource.PlanFailed && sameSteps(want, p.Spec) &&
+			p.Spec.Goal != resource.PlanGoalRemoveBundledIngress && p.Spec.Goal != resource.PlanGoalReplicatedStorage && p.Spec.Goal != resource.PlanGoalHA {
 			delete(desired, planKey(p.Spec))
 		}
 	}
@@ -365,7 +404,7 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 			have[key] = p
 		}
 		if p.Status.Phase == resource.PlanProposed {
-			if err := r.askApply(ctx, p); err != nil {
+			if err := r.askApply(ctx, p, pi, plans); err != nil {
 				errs = append(errs, err)
 			}
 		}
@@ -414,6 +453,19 @@ func changing(all []resource.Node, plans []resource.TopologyPlan) bool {
 	return false
 }
 
+// sameSteps reports whether two plans, made from the same inventory, do the
+// same to the same machines. Their texts may differ.
+func sameSteps(a, b resource.TopologyPlanSpec) bool {
+	return a.InventoryVersion == b.InventoryVersion && slices.EqualFunc(a.Steps, b.Steps, func(x, y resource.PlanStep) bool {
+		return x.Action == y.Action && x.NodeID == y.NodeID
+	})
+}
+
+// reasonOf is a refusal's reason alone.
+func reasonOf(err error) string {
+	return strings.TrimPrefix(err.Error(), topology.ErrRefused.Error()+": ")
+}
+
 func (r *TopologyReconciler) supersede(ctx context.Context, p resource.TopologyPlan) error {
 	if err := resource.PlanTransition(p.Status.Phase, resource.PlanSuperseded); err != nil {
 		return err
@@ -446,6 +498,9 @@ func (r *TopologyReconciler) create(ctx context.Context, spec resource.TopologyP
 			}
 		}
 	}
+	if name == string(resource.PlanGoalHA) {
+		name += ": promote " + strings.Join(pi.names(spec, resource.PlanPromote), ", ")
+	}
 	p := resource.TopologyPlan{Metadata: resource.Metadata{Name: name}, Spec: spec, Status: resource.TopologyPlanStatus{Phase: resource.PlanProposed}}
 	if err := resource.ValidateTopologyPlan(p.Metadata, p.Spec); err != nil {
 		return p, err
@@ -461,7 +516,7 @@ func (r *TopologyReconciler) create(ctx context.Context, spec resource.TopologyP
 // askApply files a plan's apply approval, once. Like a join's, it's filed
 // by the reconciler (approvals.md, "Filed by the server") and waits for a
 // person; it names the plan's version, so a plan that changed can't run.
-func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPlan) error {
+func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPlan, pi planInventory, plans []resource.TopologyPlan) error {
 	if r.c.Approvals == nil || r.c.ApprovalsFor == nil {
 		return nil
 	}
@@ -499,7 +554,7 @@ func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPl
 			TargetName:      p.Metadata.Name,
 			TargetVersion:   p.Metadata.ResourceVersion,
 			BlastRadius:     []resource.ApprovalRef{{Kind: resource.KindTopologyPlan, ID: p.Metadata.ID, Name: p.Metadata.Name}},
-			Preview:         &resource.ApprovalPreview{Steps: len(p.Spec.Steps), Consequence: r.planConsequence(ctx, p.Spec)},
+			Preview:         &resource.ApprovalPreview{Steps: len(p.Spec.Steps), Consequence: r.planConsequence(ctx, p.Spec, pi, plans)},
 		},
 	}
 	a.Status.Conditions = setCondition(nil, resource.ApprovalConditionDecided, resource.ConditionFalse, "AwaitingDecision",
@@ -518,7 +573,10 @@ func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPl
 // cluster service restarts, in order, and counts the gateway definitions
 // kept (criterion 4), as read when the approval is filed; a Node or a
 // count that can't be read is left unnamed or uncounted, not guessed.
-func (r *TopologyReconciler) planConsequence(ctx context.Context, spec resource.TopologyPlanSpec) string {
+func (r *TopologyReconciler) planConsequence(ctx context.Context, spec resource.TopologyPlanSpec, pi planInventory, plans []resource.TopologyPlan) string {
+	if spec.Goal == resource.PlanGoalHA {
+		return pi.promotionConsequence(spec, plans)
+	}
 	if spec.Goal == resource.PlanGoalReplicatedStorage {
 		return replicatedStorageConsequence
 	}
@@ -580,15 +638,15 @@ func (r *TopologyReconciler) start(ctx context.Context, p resource.TopologyPlan)
 	if err != nil {
 		return err
 	}
+	plans, err := r.c.Plans.List(ctx, store.ListOptions{})
+	if err != nil {
+		return err
+	}
 	if inventoryOf(all).inv.Version != p.Spec.InventoryVersion {
 		return ignoreConflict(r.supersede(ctx, p))
 	}
 	if r.c.Cluster == nil {
 		return RequeueAfter{}
-	}
-	plans, err := r.c.Plans.List(ctx, store.ListOptions{})
-	if err != nil {
-		return err
 	}
 	for _, o := range plans {
 		if o.Status.Phase == resource.PlanRunning && o.Metadata.ID != p.Metadata.ID {
@@ -730,6 +788,9 @@ const (
 	ReasonPlanRunning    = "Running"
 	ReasonPlanSucceeded  = "Succeeded"
 	ReasonPlanStopped    = "StepFailed"
+	// ReasonPromotionStopped: the Joined condition of a worker whose
+	// promotion stopped halfway; it may be a control-plane member.
+	ReasonPromotionStopped = "PromotionStopped"
 )
 
 // release hands a failed step's Node back from the plan: a machine the
@@ -748,7 +809,11 @@ func (r *TopologyReconciler) release(ctx context.Context, p resource.TopologyPla
 		n.Status.PlanID = ""
 		if n.Status.Phase == resource.NodeJoining {
 			n.Status.Phase = resource.NodeFailed
-			n.Status.Conditions = setCondition(n.Status.Conditions, resource.NodeConditionJoined, resource.ConditionFalse, ReasonJoinFailed,
+			reason := ReasonJoinFailed
+			if s.Action == resource.PlanPromote {
+				reason = ReasonPromotionStopped
+			}
+			n.Status.Conditions = setCondition(n.Status.Conditions, resource.NodeConditionJoined, resource.ConditionFalse, reason,
 				fmt.Sprintf("plan %s stopped at step %d: %s", p.Metadata.Name, s.N, why), now)
 		}
 		return true
@@ -796,6 +861,8 @@ func (r *TopologyReconciler) step(ctx context.Context, p *resource.TopologyPlan,
 		return r.refresh(ctx, p, s, res)
 	case resource.PlanJoinControlPlane:
 		return r.joinMember(ctx, p, s, res)
+	case resource.PlanDrain:
+		return r.drainStep(ctx, p.Metadata.ID, s, res)
 	case resource.PlanPromote:
 		return r.promote(ctx, p, s, res)
 	case resource.PlanDemote:
@@ -807,6 +874,9 @@ func (r *TopologyReconciler) step(ctx context.Context, p *resource.TopologyPlan,
 	}
 	return stepFailed("this server can't run a %s step yet", s.Action), nil
 }
+
+// drainedText is said of the machines an earlier step emptied.
+const drainedText = "Machines that an earlier step emptied stay cordoned, and the new plan takes them as they are; make them schedulable again if no plan will"
 
 // clusterState is what a person reads after a failed step: where the
 // cluster is, and what to do.
@@ -840,13 +910,17 @@ func clusterState(s resource.PlanStep, p resource.TopologyPlan) string {
 		return "the datastore is converted and every object kept; what the step names as waiting may still watch from before the conversion " +
 			"and miss changes: restart it by hand, and each other machine's cluster service (operations.md, \"After a datastore conversion\"), " +
 			"then apply a new plan"
+	case resource.PlanDrain:
+		return "the control plane is unchanged; the machine is still in the cluster, cordoned. Settle what kept it from being emptied, " +
+			"then apply the new plan: it goes on with this machine, or takes another if this one has a volume's only copy. " +
+			"To have another taken anyway, make this one schedulable again and cordon it yourself"
 	case resource.PlanJoinControlPlane:
 		return "the new machine may be a member already: check the cluster's members; while there are two the cluster stops if either is lost. " +
-			"Remove the new Node to go back to one member, or check the machine and apply a new plan"
+			"Check the machine, then remove the new Node: a new plan is proposed after that, if there are machines for it. " + drainedText
 	case resource.PlanPromote:
-		return "if the drain didn't finish, the worker is still in the cluster, cordoned: make it schedulable again to go back. " +
-			"Past the drain, the machine may be out of the cluster, or a member already: check the cluster's members; " +
-			"with two members the cluster stops if either is lost, so remove one, or finish the promotion by hand (operations.md)"
+		return "if the machine is still joined, it's cordoned and nothing else changed: settle what the step says and make it schedulable again. " +
+			"If it's Failed, it may be out of the cluster, or a member already; with two members the cluster's API stops if either is lost. " +
+			"Once its agent answers, a new plan is proposed that goes on from here: apply it, or remove the machine (operations.md, \"When a promotion stops\"). " + drainedText
 	case resource.PlanDemote:
 		return "if the drain didn't finish, the member is still in the cluster, cordoned: make it schedulable again to go back. " +
 			"Past the drain, the machine may be out of the cluster, or rejoining as a worker: check the cluster's members, " +
@@ -1242,6 +1316,11 @@ func (r *TopologyReconciler) joinMember(ctx context.Context, p *resource.Topolog
 			n.Status.Recommendation == nil || n.Status.Recommendation.Address == "" {
 			return stepFailed("%s is %s, not waiting to join", n.Metadata.Name, phaseText(n.Status.Phase)), nil
 		}
+		if why, err := r.membersSteady(ctx, n.Metadata.ID); err != nil {
+			return stepOutcome{}, err
+		} else if why != "" {
+			return r.waitFor(res.StartedAt, "%s isn't joined yet: %s", n.Metadata.Name, why), nil
+		}
 		now := r.now().UTC()
 		// Its join approval (as a worker, the choice offered beside the
 		// plan) is settled first, so it can't be approved once the plan
@@ -1390,7 +1469,7 @@ func (r *TopologyReconciler) verifyMember(ctx context.Context, p *resource.Topol
 	now := r.now().UTC()
 	if err := r.changeNode(ctx, n.Metadata.ID, func(n *resource.Node) bool {
 		n.Spec.Role, n.Spec.Pool, n.Spec.Schedulable = resource.NodeRoleControlPlane, "", nil
-		n.Status.Phase, n.Status.PlanID = resource.NodeJoined, ""
+		n.Status.Phase, n.Status.PlanID, n.Status.EmptiedBy = resource.NodeJoined, "", ""
 		n.Status.Datastore = resource.DatastoreReplicated
 		n.Status.ClusterName, n.Status.ClusterUID = m.Name, m.UID
 		n.Status.Ready, n.Status.ClusterVersion = string(condStatus(m.Ready)), m.Version
@@ -1401,71 +1480,6 @@ func (r *TopologyReconciler) verifyMember(ctx context.Context, p *resource.Topol
 		return stepOutcome{}, err
 	}
 	return stepDone("%s is Ready as a control-plane member; the cluster shows %s", m.Name, topology.MemberCount(members)), nil
-}
-
-// promote makes a joined worker a control-plane member (plan decision 11,
-// step 6): cordoned and drained, its cluster install removed (leave), its
-// cluster record deleted, then joined as a member. There is no in-place
-// change (T001).
-func (r *TopologyReconciler) promote(ctx context.Context, p *resource.TopologyPlan, s resource.PlanStep, res resource.StepResult) (stepOutcome, error) {
-	w, ok, err := r.stepNode(ctx, s)
-	if err != nil || !ok {
-		return stepFailed("the Node to promote is gone"), err
-	}
-	mine, err := r.planOps(ctx, w.Metadata.ID, *p, s.N)
-	if err != nil {
-		return stepOutcome{}, err
-	}
-	leave, hasLeave := lastOf(mine, resource.OpLeave)
-	if !hasLeave {
-		if w.Status.PlanID != p.Metadata.ID {
-			if w.Status.Phase != resource.NodeJoined || w.Spec.Role != resource.NodeRoleWorker {
-				return stepFailed("%s is %s as %s, not a joined worker", w.Metadata.Name, phaseText(w.Status.Phase), roleText(w.Spec.Role)), nil
-			}
-			if out, drained, err := r.planDrain(ctx, w, res); !drained {
-				return out, err
-			}
-			now := r.now().UTC()
-			if err := r.changeNode(ctx, w.Metadata.ID, func(n *resource.Node) bool {
-				n.Status.Phase, n.Status.PlanID = resource.NodeJoining, p.Metadata.ID
-				joinProgress(n, fmt.Sprintf("being promoted to the control plane: step %d of plan %s", s.N, p.Metadata.Name), now)
-				return true
-			}); err != nil {
-				return stepOutcome{}, err
-			}
-		}
-		if err := r.createOp(ctx, w, resource.OpLeave, map[string]string{"role": string(resource.NodeRoleWorker)}, *p, s.N); err != nil {
-			return stepOutcome{}, err
-		}
-		return going("%s is drained; its worker install is removed next", w.Metadata.Name), nil
-	}
-	switch leave.Status.Phase {
-	case resource.OpFailed:
-		return stepFailed("leave on %s failed: %s", w.Metadata.Name, leave.Status.Error), nil
-	case resource.OpPending:
-		return r.untaken(leave, w), nil
-	case resource.OpClaimed:
-		return going("leave on %s: %s", w.Metadata.Name, lastProgress(leave, "removing its worker install")), nil
-	}
-	primary, _, err := r.primary(ctx)
-	if errors.Is(err, errNoPrimary) {
-		return stepFailed("no joined primary to rejoin %s through", w.Metadata.Name), nil
-	}
-	if err != nil {
-		return stepOutcome{}, err
-	}
-	asked, err := r.planOps(ctx, primary.Metadata.ID, *p, s.N)
-	if err != nil {
-		return stepOutcome{}, err
-	}
-	if !slices.ContainsFunc(asked, func(op resource.NodeOperation) bool { return op.Spec.Type == resource.OpReadServerToken }) && w.Status.ClusterName != "" {
-		// Its old record goes before it rejoins, so the cluster doesn't
-		// refuse the name (T001). Deleting one that's gone is no error.
-		if err := r.c.Cluster.DeleteNode(ctx, w.Status.ClusterName); err != nil {
-			return stepOutcome{}, fmt.Errorf("deleting %s's cluster record: %w", w.Metadata.Name, err)
-		}
-	}
-	return r.joinMember(ctx, p, s, res)
 }
 
 // finalCheck: every joined machine Ready, the member count matching the

@@ -1386,22 +1386,120 @@ tokens).
 
 ### The HA plan
 
-Applying it runs eight steps (`deployment-profiles.md`); the plan's page
-(`serendip plan get <id>`) shows each step's progress. The primary's
-Kubernetes API restarts during the conversion; pods keep serving. A
-failed step stops the plan `Failed`, with the step, the cluster's state
-and, from step 2 on, the backup's path. Nothing is undone automatically.
-What to do depends on the step: the plan's message says it, and the two
-by-hand cases are below.
+It makes three control-plane members, on any cluster of one or two (five and
+seven machines have three too). One Approval covers all its steps
+(`deployment-profiles.md`); the plan's page (`serendip plan get <id>`) shows
+each step's progress.
 
-**Workers that joined before a third machine:** the HA plan is proposed
-only when a machine asks to join a cluster of one member and at least
-one worker. If every machine already joined as a worker (approved as a
-worker, or joined before the third arrived), no plan promotes them.
-Remove one worker (`serendip node remove <id>`), then run the install
-command on it again with a new invitation: it asks to join and the HA
-plan is offered (spec 031 T028 F7, RP-198). A plan that promotes joined
-workers is left to the proposed Node pools spec (`PRD.md`).
+**When it's offered:**
+
+- A machine asks to join a cluster of one member that has a worker: that
+  machine and one worker become members.
+- Or enough machines have joined as workers: two of them become members, with
+  no new machine (spec 041 T008).
+
+**What it gives, and what it doesn't:** Kubernetes' control plane survives
+losing any one of the three. Serendip, sign-in, secrets and the gateway keep
+one copy each, and an app is as available as its own copies make it. Home and
+`serendip availability` show each apart.
+
+**Which workers it takes:** the strongest of the built-in pool with the most
+machines, the Platform pool first on a tie. So five machines end as 3, 1 and
+1, and seven as 3, 2 and 2, when the pools were given that way. Never one
+that's cordoned, in a named pool, too small, or with a volume's only copy: the
+plan names those, and the volumes. **To keep a machine out,** cordon it
+(`serendip node cordon <id>`): a new plan comes within a minute.
+
+**While it runs:**
+
+- The primary's Kubernetes API is away during the backup and the conversion,
+  each about half a minute at most. Pods keep serving. A snapshot of a
+  datastore that's replicated already stops nothing.
+- Every workload restarts once after the conversion, and each promoted
+  machine's pods move: an app with one copy is away while it starts again.
+- The second machine is emptied **before** the first is a member, so nothing
+  can hold the plan up while the cluster has two.
+- **With two members, losing either stops the API** until it's back. That's
+  from the first promotion's end to the second's, a few minutes. Don't
+  restart a machine then.
+- The machines it names can't be drained, removed or moved to another pool.
+
+**If no plan is offered** and there are machines enough, the primary's
+`ControlPlanePlan` condition says why (`serendip node get <id>`).
+
+A failed step stops the plan `Failed`, with the step, the cluster's state and,
+from step 2 on, the backup's path. Nothing is undone automatically.
+
+### When a promotion stops
+
+The plan's message says what happened. **Settle that, then apply the new
+plan** the planner offers within a minute: it starts from what the cluster
+shows, not from what the old plan meant to do, and again waits for a person.
+Its approval says where the last one stopped.
+
+| What's left | What the new plan does |
+|---|---|
+| A machine that was emptied | Takes it as it is. It stays cordoned meanwhile |
+| A worker whose install wouldn't go | Finishes it first: empties it again, removes the install, joins it |
+| A machine that's out of the cluster | Joins it as a member |
+| A member that came back Ready late | Only checks it |
+| A member that isn't Ready, with a majority left | Waits 5 minutes for it, then takes its record away and joins it again. Without a majority the API is down: "When the control plane lost its majority" |
+| A machine that has a volume's only copy by now | Stops, and names the volume. Nothing is removed from it. A replicated volume's other copies are waited for, up to 10 minutes |
+
+- **Until it's done, availability counts the worst:** Home says the machine
+  *may be a member too*, and that losing a machine may stop the API.
+- **If you don't want three members any more:** remove the `Failed` machine
+  (`serendip node remove <id>`), and make the emptied one schedulable again
+  (`serendip node uncordon <id>`). With two members left, apply the plan back
+  to one.
+- **If no new plan comes,** look at the primary's `ControlPlanePlan`
+  condition: most often the machine's agent isn't connected.
+
+### When the control plane lost its majority
+
+Three members need two, and two need both. With fewer, the API doesn't
+answer; pods keep running, and nothing moves or restarts on another machine.
+
+**First bring the machines back.** One that's only off or cut off joins again
+by itself, and nothing below is needed.
+
+**If a majority is gone for good,** make the primary the only member, with its
+own copy of the data. Only do this once the others are off, or cut off. On the
+**primary**, as root (tried on three machines, 2027-01-01: the API was back
+after 25 s, nothing was lost, and apps ran on):
+
+```sh
+systemctl stop k3s
+k3s server --cluster-reset          # ends by saying it can be restarted without the flag
+systemctl start k3s
+k3s kubectl get nodes
+```
+
+- **If its own copy is damaged,** restore the plan's snapshot instead. It's the
+  backup the plan took before it changed the members, when the datastore was
+  replicated already. **Everything since then is lost,** and K3s needs the
+  server token the snapshot was made with, which stays on that machine:
+
+  ```sh
+  B=/var/lib/serendip-agent/backups/<the directory from the plan's message>
+  cat $B/serendip-backup.json && cd $B && sha256sum serendip-*   # must match
+  systemctl stop k3s
+  k3s server --cluster-reset --cluster-reset-restore-path=$B/<the serendip-… file>
+  systemctl start k3s
+  ```
+
+  A backup of `state.db` files is from before a conversion: use "Restore after
+  a failed datastore conversion".
+- **Then remove each lost member's Node** (`serendip node remove <id>`). If
+  its agent is connected, that also uninstalls the machine. If not, uninstall
+  it by hand before it's on the network again ("Uninstalling by hand…",
+  below): it must not start with its old data. Join it from a new invitation;
+  the planner then offers the way to three again.
+- **After a restore,** machines that were gone can be back in `k3s kubectl get
+  nodes`. Delete each that isn't there any more: `k3s kubectl delete node
+  <name>`.
+- **The backup is on the primary's own disk.** If that disk is gone, this
+  isn't the way: "Recovering from a lost machine".
 
 ### Restore after a failed datastore conversion
 
@@ -1430,9 +1528,8 @@ systemctl start k3s
   heartbeat). Writes made between the backup and the conversion are
   lost (RP-182).
 - The plan stays `Failed`, and the machine it was joining is handed
-  back `Failed`: remove it. The same plan isn't proposed again for the
-  same cluster; look for the cause (the plan's message, `journalctl -u
-  k3s` on the primary) before inviting the machine again.
+  back `Failed`: remove it. Look for the cause (the plan's message,
+  `journalctl -u k3s` on the primary) before applying a new plan.
 - Not yet run live: T026 checks it on Google Cloud. Keep the
   `failed` directory until the cluster is checked.
 
@@ -1469,9 +1566,10 @@ converts).
 
 ### Finishing a promotion or demotion by hand
 
-If a promotion (step 7) or a `PlanDown` demotion stopped past its
-drain, the machine may be out of the cluster, half reinstalled, or a
-member already. First check the members, on the primary:
+A promotion that stopped is finished by the next plan ("When a promotion
+stops"). This is for a `PlanDown` demotion that stopped past its drain, or
+when no plan can: the machine may be out of the cluster, half reinstalled,
+or a member already. First check the members, on the primary:
 `k3s kubectl get nodes -o wide` (roles `control-plane,etcd` for
 members). With two members the cluster stops if either is lost, so act
 soon:

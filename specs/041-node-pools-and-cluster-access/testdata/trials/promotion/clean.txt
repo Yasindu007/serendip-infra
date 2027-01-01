@@ -1,0 +1,16 @@
+08:46:31 Proposed 0
+08:46:33 Approved 0
+08:46:34 Running 1 backupDatastore backupDatastore asked of t008-1
+08:47:05 Running 3 promote leave asked of t008-2
+08:47:28 Running 3 promote leave on t008-2: uninstalling K3s (/usr/local/bin/k3s-agent-uninstall.sh)
+08:47:33 Running 3 promote readServerToken asked of t008-1
+08:47:38 Running 3 promote joinServer asked of t008-2
+08:48:04 Running 3 promote joinServer on t008-2: installing K3s v1.36.4+k3s1 as a control-plane member of https://10.88.0.11:6443
+08:48:38 Running 3 promote joinServer on t008-2: installed; waiting for the Node to be Ready and a member of the datastore
+08:49:15 Running 4 promote t008-3 runs nothing of the cluster's work; its install is removed next
+08:49:16 Running 4 promote leave asked of t008-3
+08:49:33 Running 4 promote readServerToken asked of t008-1
+08:50:07 Running 4 promote joinServer asked of t008-3
+08:50:34 Running 4 promote joinServer on t008-3: installing K3s v1.36.4+k3s1 as a control-plane member of https://10.88.0.11:6443
+08:51:08 Running 4 promote joinServer on t008-3: installed; waiting for the Node to be Ready and a member of the datastore
+08:51:42 Succeeded 5 finalCheck 3 members, 4 machines Ready, 15 Deployments as before

@@ -114,6 +114,12 @@ The staging administrator's password was changed first, and every earlier sign-i
 - **Files:** `core/topology/`, `core/reconcile/topology.go`.
 - **Verify:** on a throwaway cluster of 4, one Approval gives three members; a step made to fail stops the plan, says the state, and it can go on.
 
+**Done** (2027-01-01). What's more exact than the plan is under its decision 8. Seen on four real K3s machines on Google Cloud (`verification.md`): one Approval gave three members in 5 min 8 s, with 0 requests and 0 API checks failed; a promotion made to fail stopped with its state, and the next plan finished it;
+the recovery from a lost majority works as written. The datastore's snapshot is new in the agent, for clusters that are replicated already.
+Found on the way and fixed: a member was demoted, or a worker promoted, without looking for a volume no pod uses, whose files would have been deleted; apps were reported as running on machines they can't start on.
+The contract review went three rounds: it found that a plan that failed early forgot the machine left halfway, and that removing that machine could fail for good. Fixed, each with a test.
+RP-198 is closed. New: RP-399 (two members for some minutes), RP-400 (the backup stays on the primary's disk), RP-401 (the planner's reads). *Recreate* is studied in RP-398, and the consent question is in T010's investigation.
+
 ### T009: Moving the platform services
 - **Do:** decision 9, with its two Approvals.
 - **Files:** `core/reconcile/`, `providers/identity/`, `providers/secrets/`, `providers/observability/`, `providers/build/`, `providers/application/`.
@@ -126,6 +132,7 @@ The staging administrator's password was changed first, and every earlier sign-i
 - **The investigation:** what an Owner's rights allow, tried on a throwaway cluster, not assumed: making and changing service accounts; their tokens; roles, cluster roles and bindings; certificates; privileged containers, `hostPath`, the host's network and
   namespaces; a workload that uses a privileged service account already there; the API from inside a workload; any other way to more rights or lasting access. Reported: a comparison with AKS; each way, with evidence; which are prevented already; which this spec can
   close simply; which need spec 039; the rules and acceptance tests proposed; what it costs administration and workload identities; decisions for the user.
+  **Added by the user, 2027-01-01:** whether an assistant may turn on `recovery: fast` only with the owner's explicit consent, and how the server would enforce that. Today the tools' text asks for it and nothing checks: a role that may change a Component may set it (RP-396).
 - **Do:** decisions 10 and 11, with the entries in Activity.
 - **Files:** `api/cluster_access.go`, `core/reconcile/`, `providers/compute/kubernetes/`, `core/policy/`.
 - **Verify:** criteria 12 to 16 and 30, on kind; a test for each refusal, with scaling to zero tried by scale, patch, apply and edit, and writes to each kind without a namespace (a `NoExecute` taint too) and to the platform's namespaces; no write when the record can't be made; reading only while protection is on `report`; a blocked person's open watch ends in the time written down.

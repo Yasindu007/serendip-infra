@@ -28,12 +28,41 @@ func AvailabilityNodes(nodes []resource.Node) []topology.NodeView {
 			ID:          n.Metadata.Name,
 			Role:        n.Spec.Role,
 			Primary:     n.Status.Primary,
+			Pool:        n.Spec.PoolID(),
 			Healthy:     conditionIs(n.Status.Conditions, resource.NodeConditionHealthy, resource.ConditionTrue),
 			Cordoned:    !n.Spec.IsSchedulable() || n.Status.Phase == resource.NodeDraining,
 			MemoryBytes: n.Status.MemoryBytes,
 			DiskType:    n.Status.DiskType,
+			NotMember:   notAMember(n),
 		})
 	}
+	return out
+}
+
+// notAMember reports whether a control-plane Node on a replicated datastore
+// isn't shown as one of its members by the cluster.
+func notAMember(n resource.Node) bool {
+	return n.Spec.Role == resource.NodeRoleControlPlane && n.Status.Datastore == resource.DatastoreReplicated &&
+		n.Status.Membership != nil && !n.Status.Membership.Member
+}
+
+// ChangingMembers are the machines that may hold a member of the control
+// plane without counting as one: a plan is changing them, or a change of
+// theirs stopped halfway.
+func ChangingMembers(nodes []resource.Node) []string {
+	var out []string
+	for _, n := range nodes {
+		st := n.Status
+		changing := st.Phase == resource.NodeJoining && st.PlanID != ""
+		// A worker's own failed join leaves no member.
+		c := findCondition(st.Conditions, resource.NodeConditionJoined)
+		stopped := st.Phase == resource.NodeFailed && (n.Spec.Role == resource.NodeRoleControlPlane || (c != nil && c.Reason == ReasonPromotionStopped))
+		removing := st.Phase == resource.NodeRemoving && st.Membership != nil && st.Membership.Member
+		if changing || stopped || removing {
+			out = append(out, n.Metadata.Name)
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 

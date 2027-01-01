@@ -1,0 +1,55 @@
+08:20:00 Proposed 0
+08:20:02 Running 1 snapshotObjects
+08:20:04 Running 2 backupDatastore backupDatastore asked of t008-1
+08:20:25 Running 2 backupDatastore backupDatastore on t008-1: stopping K3s to copy its datastore (workloads keep running)
+08:21:00 Running 3 convertDatastore convertDatastore asked of t008-1
+08:21:26 Running 3 convertDatastore convertDatastore on t008-1: converting the datastore: restarting K3s with cluster-init (the backup is in /var/lib/serendip-agent/backups/20270101T082023Z-01a2d055-a6a7-7aab-a0ce-b196ab83a295)
+08:22:00 Running 3 convertDatastore checking: t008-1 Ready true, a datastore member false, 0 members (want Ready, a member, 1)
+08:22:06 Running 4 compareObjects
+08:22:12 Running 5 refreshWatchers
+08:22:13 Running 5 refreshWatchers restartCluster asked of t008-3
+08:22:46 Running 5 refreshWatchers restartCluster asked of t008-2
+08:23:38 Running 5 refreshWatchers restartCluster asked of t008-4
+08:23:48 Running 5 refreshWatchers restartCluster on t008-4: restarting k3s-agent
+08:23:54 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (4 of 4 ready, 4 from before), DaemonSet kube-system/cilium-envoy (4 of 4 ready, 4 from before), 
+08:23:58 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (4 of 4 ready, 2 from before), DaemonSet kube-system/cilium-envoy (4 of 4 ready, 3 from before), 
+08:24:00 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (2 of 4 ready, 2 from before), DaemonSet kube-system/cilium-envoy (2 of 4 ready, 2 from before), 
+08:24:02 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (2 of 4 ready, 2 from before), DaemonSet kube-system/cilium-envoy (2 of 4 ready, 2 from before), 
+08:24:09 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (2 of 4 ready, 2 from before), DaemonSet kube-system/cilium-envoy (3 of 4 ready, 2 from before), 
+08:24:12 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (2 of 4 ready, 2 from before), DaemonSet kube-system/cilium-envoy (2 of 4 ready, 1 from before), 
+08:24:22 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (3 of 4 ready, 1 from before), DaemonSet kube-system/cilium-envoy (3 of 4 ready, 0 from before), 
+08:24:26 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (3 of 4 ready, 1 from before), DaemonSet kube-system/cilium-envoy (2 of 4 ready, 0 from before), 
+08:24:28 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (3 of 4 ready, 0 from before), DaemonSet kube-system/cilium-envoy (2 of 4 ready, 0 from before), 
+08:24:29 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (2 of 4 ready, 0 from before), DaemonSet kube-system/cilium-envoy (2 of 4 ready, 0 from before), 
+08:24:38 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (2 of 4 ready, 0 from before), DaemonSet kube-system/cilium-envoy (3 of 4 ready, 0 from before), 
+08:24:44 Running 5 refreshWatchers restarting what ran through the conversion: 6 restarted, waiting for DaemonSet kube-system/cilium (3 of 4 ready, 0 from before), DaemonSet kube-system/cilium-envoy (3 of 4 ready, 0 from before), 
+08:25:07 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment cert-manager/cert-manager (1 of 1 ready, 1 from before), Deployment cert-manager/cert-manager-cainjector (1 of 1 r
+08:25:36 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment cert-manager/cert-manager (2 of 1 ready, 1 from before), Deployment cert-manager/cert-manager-webhook (1 of 1 read
+08:25:37 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment cert-manager/cert-manager (1 of 1 ready, 1 from before), Deployment cert-manager/cert-manager-webhook (1 of 1 read
+08:25:45 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment kgateway-system/kgateway (1 of 1 ready, 1 from before), Deployment kgateway-system/serendip-external (1 of 1 ready
+08:25:48 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment kgateway-system/kgateway (1 of 1 ready, 1 from before), Deployment kgateway-system/serendip-external (1 of 1 ready
+08:25:54 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment kgateway-system/serendip-external (1 of 1 ready, 1 from before), Deployment openchoreo-control-plane/controller-ma
+08:25:57 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment kgateway-system/serendip-external (1 of 1 ready, 1 from before), Deployment openchoreo-control-plane/controller-ma
+08:26:00 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment openchoreo-control-plane/controller-manager (1 of 1 ready, 1 from before), Deployment serendip-identity/thunderid-
+08:26:06 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment serendip-identity/thunderid-deployment (1 of 1 ready, 1 from before), StatefulSet serendip-system/openbao (0 of 1 
+08:26:24 Running 5 refreshWatchers restarting what ran through the conversion: 20 restarted, waiting for Deployment serendip-identity/thunderid-deployment (1 of 1 ready, 1 from before)
+08:26:34 Running 6 drain t008-3 is cordoned
+08:26:35 Running 6 drain checking: 1 pods haven't left t008-3: shop/web-6689b76f4f-wrpfk (Terminating: stopping)
+08:26:45 Running 7 promote checking: 4 pods haven't left t008-2: kube-system/cilium-operator-6686484df-5zjmx (Terminating: asked to leave), kube-system/coredns-5d7f77d497-rk9b2 (Terminating: asked to leave), kube-system/metrics-se
+08:26:46 Running 7 promote checking: 3 pods haven't left t008-2: kube-system/cilium-operator-6686484df-5zjmx (Terminating: stopping), kube-system/metrics-server-5dd7d55b4f-fqgr4 (Terminating: stopping), shop/web-6689b76f4f-hr48l (
+08:26:50 Running 7 promote checking: 1 pods haven't left t008-2: shop/web-6689b76f4f-hr48l (Terminating: stopping)
+08:26:55 Running 7 promote leave asked of t008-2
+08:27:33 Running 7 promote the primary makes the join token for t008-2 (readServerToken)
+08:27:34 Running 7 promote readServerToken asked of t008-1
+08:28:02 Running 7 promote joinServer on t008-2 asked
+08:28:03 Running 7 promote joinServer asked of t008-2
+08:28:28 Running 7 promote joinServer on t008-2: installing K3s v1.36.4+k3s1 as a control-plane member of https://10.88.0.11:6443
+08:29:02 Running 7 promote joinServer on t008-2: installed; waiting for the Node to be Ready and a member of the datastore
+08:29:36 Running 8 promote
+08:29:37 Running 8 promote leave asked of t008-3
+08:29:47 Running 8 promote leave on t008-3: removed the network links Cilium left (3)
+08:29:52 Running 8 promote readServerToken asked of t008-1
+08:30:02 Running 8 promote joinServer asked of t008-3
+08:30:20 Running 8 promote joinServer on t008-3: installing K3s v1.36.4+k3s1 as a control-plane member of https://10.88.0.11:6443
+08:30:25 Running 8 promote checking: joinServer on t008-3 failed (install K3s as a control-plane member: sh: exit status 1: Created symlink /etc/systemd/system/multi-user.target.wants/k3s.service → /etc/systemd/system/k3s.service.
+08:35:33 Failed 8 promote joinServer on t008-3 failed: install K3s as a control-plane member: sh: exit status 1: Created symlink /etc/systemd/system/multi-user.target.wants/k3s.service → /etc/systemd/system/k3s.service. | Job for 

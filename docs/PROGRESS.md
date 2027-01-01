@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2027-01-01 (spec 041 T007 done)
+Last updated: 2027-01-01 (spec 041 T008 done)
 
 ## Current phase
 
@@ -32,8 +32,11 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
   On staging with a machine cut off: 8 of 11,200 requests lost with two copies, 1 min 53 s away with `fast`, 5 min 55 s without.
 - **T006 is accepted by the user** (2027-01-01): `recovery: fast` stays the owner's choice, background apps stay at one copy, the gateway's retries stay as they are, RP-396 and RP-397 stay tracked. Its open checks are in T013, T015 and T016, **not verified yet**.
 - **T007, CLI and MCP, is done** (#731), in tests only, without a cluster: `replicas` on a promotion and a template, so an app that can't run beside itself never starts with two; flags for pools, copies and recovery; an assistant only asks for a machine's move. RP-398: one copy still overlaps for some seconds at a deploy.
-- **Staging's $0.04 an hour while off** is its seven disks, 250 GB (`docs/guides/staging.md`). Recommended: leave it, about $57 of the trial's credit until 2027-03-05.
-- **NOW:** T008, promoting workers. T008 and T009 can go on; T010 waits for the investigation below.
+- **T007 is accepted by the user** (2027-01-01).
+- **T008, promoting workers, is done** (#732): one Approval takes joined workers to three control-plane members, on four real machines with no failed request; a stopped plan is followed by one that goes on from there. **It makes Kubernetes' control plane survive one machine, not the platform:** Serendip, sign-in, secrets and the gateway have one copy each.
+  RP-398 stays tracked, with a study of an optional *Recreate*: build it only for an app that needs it.
+- **Staging's disks stay as they are** (the user, 2027-01-01): about $57 is accepted. Don't delete or move them. They use all of the trial's disk room in Singapore, so throwaway machines go to another region (T008 used `asia-south1`, scripts in `D:\t041\t008`).
+- **NOW:** T009, moving the platform services. T010 waits for the investigation below, which also asks whether an assistant may turn on `recovery: fast` without the owner's enforced consent. Order: 041, 042, 039; 043 beside them.
 - **T004's test is cleaned up:** the test `serendipd`, the kind cluster `t041-place` and `D:\t041\t004` with its admin key are gone.
 - **Default alerts for placement, backups and certificates:** approved by the user 2026-12-31 as a separate small change, spec 043 (`specs/043-default-alerts/spec.md`, a draft with their ten requirements). Next there: its defaults and open questions, for the user's yes. It must not delay T005.
 - **RP-041** (anyone in the cluster can push to the image registry) **blocks GA** (the user, 2026-12-31): a small spec of its own, not written yet, for deploy by digest, then sign-in and TLS for pushes. Not part of T005; its second part goes well with T009.
@@ -124,6 +127,8 @@ tree); `GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`; GCP is
 `D:\t032\env.sh` and `t017-tunnel.sh` (IAP), no VM is running; Garage
 (`D:\t038\garage`) is removed; GitHub task closes go through
 `D:\t033\gh\close_task.sh <issue> "<msg>"`.
+
+**Flaky CLI test on Windows:** `TestConcurrentRefreshHappensOnce` fails now and then in a full run ("credentials.lock: Access is denied": Windows answers that while the lock file is being deleted, and `lockCredentials` only waits on "exists"). It can also hit a person. Issue #743.
 
 **Flaky console tests:** under a full `vitest run` here one jsdom test fails
 per run, a different one each time (`platformbackup`, `costs`); each passes

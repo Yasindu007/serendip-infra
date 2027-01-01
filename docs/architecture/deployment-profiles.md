@@ -191,15 +191,27 @@ Concrete behavior:
      every workload with a pod from before the conversion rolls out
      again, the system namespace first; a Service created now must
      resolve (RP-192);
-  6. join the 3rd machine as a member;
-  7. promote the 2nd: drain it, uninstall its worker, delete its node
-     record, join it as a member;
-  8. final check: three members, all Ready, every Deployment as before.
+  6. empty the machine that's promoted last, so nothing can hold its
+     promotion up later;
+  7. the second member: join the machine that asks to, or promote a joined
+     worker (drain it, uninstall its worker, delete its node record, join
+     it as a member);
+  8. the third member, by promoting the machine emptied in 6;
+  9. final check: three members, all Ready, every Deployment as before.
 
-  Between 6 and 7 the cluster has two members for minutes (RP-186). A
-  failed step stops the plan `Failed` with the step, the cluster's state
-  and the backup's path; nothing is undone automatically
-  (`operations.md`, "Restore after a failed datastore conversion").
+  On a datastore that's replicated already, a snapshot of it takes the
+  place of 1 to 5. No machine is taken out, and none joins, while a member
+  is missing. From 7 to 8 the cluster has two members for minutes (RP-186).
+  A failed step stops the plan `Failed` with the step, the cluster's state
+  and the backup's path; nothing is undone automatically, and the next plan
+  goes on from what the cluster shows (`operations.md`, "When a promotion
+  stops").
+- **Three members, whatever the size** (spec 041 T008): five machines are 3
+  members, 1 for the platform and 1 for apps; seven are 3, 2 and 2. Joined
+  workers are promoted without a new machine, from the pool with the most
+  machines left. **This makes Kubernetes' control plane survive one machine,
+  not the platform:** Serendip, sign-in, secrets and the gateway have one
+  copy each, and each layer is reported apart.
 - **The bundled ingress controller's removal** (spec 037, goal
   `removeBundledIngress`): proposed when the primary's `BundledIngress`
   condition is True (a cluster set up before spec 037), beside the other

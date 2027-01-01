@@ -294,6 +294,18 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 		return nil, "", err
 	}
 	name, phase := n.Metadata.Name, n.Status.Phase
+	if act.Verb != resource.ApprovalVerbJoin {
+		// A plan that empties or reinstalls machines counts on all of them:
+		// with one gone it could stop where the cluster has two members
+		// (spec 041 T008).
+		plan, err := r.planNaming(ctx, n.Metadata.ID, resource.PlanDrain, resource.PlanPromote, resource.PlanDemote)
+		if err != nil {
+			return nil, "", err
+		}
+		if plan != "" {
+			return nil, "", notNow(ReasonStaleTarget, "plan %s, approved, changes the role of %s: ask again once it's done", plan, name)
+		}
+	}
 	switch act.Verb {
 	case resource.ApprovalVerbJoin:
 		if phase != resource.NodeRequested {
@@ -302,7 +314,7 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 		if err := CheckJoin(n, act.Role); err != nil {
 			return nil, "", notNow(ReasonRefused, "%s", err.Error())
 		}
-		if plan, err := r.joiningPlan(ctx, n.Metadata.ID); err != nil {
+		if plan, err := r.planNaming(ctx, n.Metadata.ID, resource.PlanJoinControlPlane); err != nil {
 			return nil, "", err
 		} else if plan != "" {
 			// The plan joins it; a join of its own would race the plan's
@@ -379,9 +391,9 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 	}
 }
 
-// joiningPlan names an approved or running plan that joins the Node to
-// the control plane, or "".
-func (r *ApprovalReconciler) joiningPlan(ctx context.Context, nodeID string) (string, error) {
+// planNaming names an approved or running plan with a step that does one of
+// actions to the Node, or "".
+func (r *ApprovalReconciler) planNaming(ctx context.Context, nodeID string, actions ...resource.PlanAction) (string, error) {
 	if r.nodes.Plans == nil {
 		return "", nil
 	}
@@ -394,7 +406,7 @@ func (r *ApprovalReconciler) joiningPlan(ctx context.Context, nodeID string) (st
 			continue
 		}
 		if slices.ContainsFunc(p.Spec.Steps, func(s resource.PlanStep) bool {
-			return s.Action == resource.PlanJoinControlPlane && s.NodeID == nodeID
+			return slices.Contains(actions, s.Action) && s.NodeID == nodeID
 		}) {
 			return p.Metadata.Name, nil
 		}

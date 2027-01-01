@@ -169,7 +169,8 @@ func TestDeleteNode(t *testing.T) {
 // node-2's but unbound; pv-d has no affinity; pv-e has two terms, one
 // elsewhere; pv-f lists another host besides node-2's; pv-g (an
 // ephemeral volume's claim) and pv-h (a claim named as pv-a's, in another
-// namespace) are node-2's.
+// namespace) are node-2's, and so are pv-i and pv-j, whose claims are gone:
+// only pv-i's policy keeps its files.
 const volumes = `
 {"metadata":{"name":"pv-a"},"spec":{"claimRef":{"namespace":"app","name":"data"},
   "nodeAffinity":{"required":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"In","values":["host-2"]}]}]}}},
@@ -180,6 +181,12 @@ const volumes = `
 {"metadata":{"name":"pv-c"},"spec":{
   "nodeAffinity":{"required":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"In","values":["node-2"]}]}]}}},
   "status":{"phase":"Available"}},
+{"metadata":{"name":"pv-i"},"spec":{"claimRef":{"namespace":"app","name":"kept"},"persistentVolumeReclaimPolicy":"Retain",
+  "nodeAffinity":{"required":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"In","values":["host-2"]}]}]}}},
+  "status":{"phase":"Released"}},
+{"metadata":{"name":"pv-j"},"spec":{"claimRef":{"namespace":"app","name":"going"},"persistentVolumeReclaimPolicy":"Delete",
+  "nodeAffinity":{"required":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"In","values":["host-2"]}]}]}}},
+  "status":{"phase":"Released"}},
 {"metadata":{"name":"pv-d"},"spec":{"claimRef":{"namespace":"app","name":"shared"}},"status":{"phase":"Bound"}},
 {"metadata":{"name":"pv-e"},"spec":{"claimRef":{"namespace":"app","name":"either"},
   "nodeAffinity":{"required":{"nodeSelectorTerms":[
@@ -209,6 +216,7 @@ func TestLocalVolumes(t *testing.T) {
 	want := []reconcile.VolumeRef{
 		{Volume: "pv-a", ClaimNamespace: "app", Claim: "data"},
 		{Volume: "pv-g", ClaimNamespace: "app", Claim: "eph-scratch"},
+		{Volume: "pv-i", ClaimNamespace: "app", Claim: "kept"},
 		{Volume: "pv-h", ClaimNamespace: "other", Claim: "data"},
 	}
 	if !reflect.DeepEqual(got, want) {

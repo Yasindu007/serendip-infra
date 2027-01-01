@@ -1,6 +1,6 @@
 # Verification: Spec 041, Node pools and cluster access
 
-In progress. T004 (placement), T005 (moving without an interruption) and T006 (two copies) are here so far. What was seen on kind and on staging, and what still needs staging, are kept apart.
+In progress. T004 (placement) to T008 (promoting workers) are here so far. What was seen on kind and on staging, and what still needs staging, are kept apart.
 
 ## T004 on kind, with the real platform (2026-12-31)
 
@@ -100,7 +100,35 @@ In tests only, through the real API and the real `serendip mcp`; no cluster was 
 | An assistant can't change a pool without an Approval: an agent that's Owner, and an Owner's assistant | **PASS.** Making, changing and deleting a pool and writing the machine are refused; the move waits for a person, whom it can't be |
 | One copy asked for: a Deployment by hand, a promotion, a template | **PASS.** One from the start, kept by the next promotion |
 
+## T008: promoting workers (2027-01-01)
+
+On four throwaway machines on Google Cloud (Mumbai: staging's disks use all of the trial's room in Singapore), installed with `install.sh` and joined with their agents: K3s 1.36.4, Cilium, the whole platform, Ubuntu 24.04, 2 processors and 8 GB each.
+Deleted afterwards. Scripts and timelines: `testdata/trials/promotion/`. Two apps ran: one with two copies, asked four times a second, and one with a volume on t008-4.
+
+| Check | Result |
+|---|---|
+| One Approval gives three members | **PASS.** 5 min 8 s, on a datastore that was replicated already. With the conversion first, the steps up to the promotions took another 6 min 40 s |
+| A machine with a volume | **PASS.** The plan made before the volume existed was replaced within 30 s; the new one left t008-4 out and named `shop/data`. Its file was there at the end |
+| A step made to fail (t008-3's way to the API blocked during its join) | **PASS.** Stopped at step 8 of 9 after its 5 minutes, said the state; two members stayed up |
+| It can go on | **PASS.** A new plan within a minute, its approval saying where the last stopped: a snapshot, t008-3 first, the check. Three members 2 min 20 s after the Approval |
+| `serendipd` restarted during steps 5 and 7 | **PASS.** The plan went on; nothing ran twice |
+| Requests to the two-copy app, both stops included | **PASS.** 0 failed of 5,583 |
+| The Kubernetes API during the promotions | **PASS.** 0 failed of 1,671 checks |
+| The window with two members | 2 min 26 s (RP-399) |
+| One of three members stopped | **PASS.** 0 failed of 116 API checks in the next minute, and a write went through |
+| Two of three stopped: the written recovery | **PASS.** The API stopped, as said; `--cluster-reset` brought it back in 25 s with the last write; apps ran on. Both lost members were then removed by Serendip, uninstalled by their agents |
+| The plan's snapshot restored by the written commands | **PASS.** The checksum matched; the API was back after 25 s. What was written since was gone, and a machine removed since was listed again (now in the guide) |
+| Node identity | **PASS.** Each promoted machine has the same name and address, a new record in the cluster. Its Serendip Node and its agent's credential stay. Its certificates are made by its own join, as its old installation is deleted first; they weren't looked at one by one |
+| What's reported | **PASS,** after a fix. During the stop: *tolerates 0 failures*, and *t008-3 may be a member too*. At the end the control plane survives one machine and the whole is still *single-instance*: Serendip, the platform's services and storage have one copy. Apps were called available on four machines, while they only start in the Apps pool, which had one left: fixed |
+
+**In tests:** each way a promotion can stop, and the next plan finishing it; a restart of `serendipd` before every pass; a lost write; a volume that appears in the middle; a member that's down; a person's cordon, drain or removal meanwhile; five and seven machines.
+
+**Not measured:** how long the API was away during the backup and the conversion (that probe was broken; the steps took about 35 s each).
+
 ## Not seen yet
+
+- **T008, for T016:** five and seven real machines, and a demotion on them. Serendip's own store isn't on the other members: losing the primary for good is still "Recovering from a lost machine".
+- **T008 with replicated storage:** a copy made again between two promotions, in unit tests only.
 
 - **T006, for T015:** the alert's text in a real message. The final build on staging, which had one from just before T006's commit. The machine with the gateway, and a control plane of three, as a failure's text.
 - **T006, for T013:** Home's line in a browser, with a machine off.

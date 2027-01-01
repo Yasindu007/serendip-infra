@@ -122,7 +122,8 @@ type (
 			Namespace string `json:"namespace"`
 			Name      string `json:"name"`
 		} `json:"claimRef"`
-		NodeAffinity struct {
+		ReclaimPolicy string `json:"persistentVolumeReclaimPolicy"`
+		NodeAffinity  struct {
 			Required struct {
 				NodeSelectorTerms []struct {
 					MatchExpressions []struct {
@@ -231,7 +232,7 @@ func (p *Provider) DeleteNode(ctx context.Context, name string) error {
 	return nil
 }
 
-// LocalVolumes are the bound PersistentVolumes whose required node
+// LocalVolumes are the PersistentVolumes with files to keep whose required node
 // affinity pins them to this machine, by its name or its hostname label.
 func (p *Provider) LocalVolumes(ctx context.Context, name string) ([]reconcile.VolumeRef, error) {
 	hosts := map[string]bool{name: true}
@@ -258,7 +259,7 @@ func (p *Provider) LocalVolumes(ctx context.Context, name string) ([]reconcile.V
 		if err := decode(pv.Status, &st); err != nil {
 			return nil, fmt.Errorf("decode volume %s: %w", pv.Metadata.Name, err)
 		}
-		if st.Phase != "Bound" || spec.ClaimRef == nil || !pinnedTo(spec, hosts) {
+		if !holdsData(spec, st) || spec.ClaimRef == nil || !pinnedTo(spec, hosts) {
 			continue
 		}
 		out = append(out, reconcile.VolumeRef{Volume: pv.Metadata.Name, ClaimNamespace: spec.ClaimRef.Namespace, Claim: spec.ClaimRef.Name})
@@ -267,6 +268,12 @@ func (p *Provider) LocalVolumes(ctx context.Context, name string) ([]reconcile.V
 		return strings.Compare(a.ClaimNamespace+"/"+a.Claim, b.ClaimNamespace+"/"+b.Claim)
 	})
 	return out, nil
+}
+
+// holdsData reports whether a volume has files to keep: it's bound, or
+// its claim is gone and its policy keeps them.
+func holdsData(spec volumeSpec, st volumeStatus) bool {
+	return st.Phase == "Bound" || (st.Phase == "Released" && spec.ReclaimPolicy == "Retain")
 }
 
 // pinnedTo reports whether every required term pins the volume to one of

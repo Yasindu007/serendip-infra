@@ -15,11 +15,20 @@ import (
 // won't make.
 var ErrRefused = errors.New("topology: refused")
 
-// Refusal is a refused plan or end state, with the reason for a person.
-type Refusal struct{ Reason string }
+// ErrUnhealthy matches a Refusal only because a machine isn't healthy now:
+// the plan stands once it is.
+var ErrUnhealthy = errors.New("topology: a machine is unhealthy")
 
-func (r *Refusal) Error() string        { return "topology: refused: " + r.Reason }
-func (r *Refusal) Is(target error) bool { return target == ErrRefused }
+// Refusal is a refused plan or end state, with the reason for a person.
+type Refusal struct {
+	Reason    string
+	unhealthy bool
+}
+
+func (r *Refusal) Error() string { return "topology: refused: " + r.Reason }
+func (r *Refusal) Is(target error) bool {
+	return target == ErrRefused || (r.unhealthy && target == ErrUnhealthy)
+}
 
 func refuse(format string, args ...any) error {
 	return &Refusal{Reason: fmt.Sprintf(format, args...)}
@@ -48,12 +57,22 @@ type NodeView struct {
 	DiskType string
 	// Address is the machine's address with its prefix length.
 	Address netip.Prefix
+	// Volumes are the claims of the volumes whose only copy is on the
+	// machine, where that was read: they'd be lost by installing it again.
+	Volumes []string
+	// NotMember: a control-plane machine that the cluster doesn't show as
+	// a member of its replicated datastore.
+	NotMember bool
 }
 
 // Inventory is the cluster as the planner sees it.
 type Inventory struct {
 	Nodes   []NodeView // joined
 	Pending []NodeView // asking to join, in the order they asked
+	// Unfinished are machines whose promotion to the control plane stopped
+	// halfway: they may be a member, or out of the cluster. Healthy is
+	// whether their agent is connected.
+	Unfinished []NodeView
 	// Datastore is resource.DatastoreEmbedded or DatastoreReplicated.
 	Datastore string
 	// Version identifies the inventory a plan was made from, so a plan

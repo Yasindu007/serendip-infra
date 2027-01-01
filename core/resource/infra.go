@@ -253,6 +253,11 @@ type NodeStatus struct {
 	// PlanID is the TopologyPlan joining or promoting the machine now:
 	// the plan's runner, not the join flow, takes it through Joining.
 	PlanID string `json:"planId,omitempty"`
+	// EmptiedBy is the TopologyPlan that cordoned the machine and emptied
+	// it, to install it again in another role. Cleared once that's done,
+	// and by anyone who cordons, uncordons or drains it: what it is from
+	// then on is that person's.
+	EmptiedBy string `json:"emptiedBy,omitempty"`
 	// ClusterName and ClusterUID are the cluster's own Node object.
 	ClusterName string `json:"clusterName,omitempty"`
 	ClusterUID  string `json:"clusterUid,omitempty"`
@@ -292,6 +297,10 @@ const (
 	// NodeConditionDrained: every pod that can leave has left (an executed
 	// drain Approval); False names the pods that wouldn't.
 	NodeConditionDrained = "Drained"
+	// NodeConditionControlPlanePlan, on the primary only: False while the
+	// cluster has the machines for three control-plane members and no plan
+	// can be made, saying why. Gone otherwise.
+	NodeConditionControlPlanePlan = "ControlPlanePlan"
 	// NodeConditionSchedulable: whether the cluster lets new pods land on
 	// the machine, as the Node reconciler last set it (cordon, uncordon).
 	NodeConditionSchedulable = "Schedulable"

@@ -221,7 +221,7 @@ func (r *NodeReconciler) draining(ctx context.Context, n *resource.Node, now tim
 		return err
 	}
 	end := func(status resource.ConditionStatus, reason, msg string) error {
-		n.Spec.Drain, n.Spec.Schedulable = false, new(false)
+		n.Spec.Drain, n.Spec.Schedulable, st.EmptiedBy = false, new(false), ""
 		st.Phase = resource.NodeJoined
 		st.Conditions = setCondition(st.Conditions, resource.NodeConditionDrained, status, reason, msg, now)
 		r.logf("serendipd: node %s (%s): drain ended: %s", n.Metadata.Name, n.Metadata.ID, msg)
@@ -441,6 +441,14 @@ func (r *NodeReconciler) removing(ctx context.Context, n *resource.Node, now tim
 		if m.ControlPlane {
 			role = resource.NodeRoleControlPlane
 		}
+	} else if role == resource.NodeRoleWorker && r.opsFor != nil {
+		// A promotion that stopped after the member's install: the record
+		// still says worker, and the agent refuses to leave as one.
+		all, err := r.opsFor(ctx, n.Metadata.ID)
+		if err != nil {
+			return err
+		}
+		role = installedRole(all)
 	}
 
 	// 2. A control-plane member's record goes first, while it's up: its
@@ -627,11 +635,14 @@ func (r *NodeReconciler) failRemoval(ctx context.Context, n *resource.Node, ops 
 	}
 	st := &n.Status
 	n.Spec.Remove, st.PlanID = false, ""
-	if changed {
+	if c := findCondition(st.Conditions, resource.NodeConditionJoined); !changed && c != nil && c.Reason == ReasonPromotionStopped {
+		// It was halfway to the control plane before, and still is.
+		st.Phase = resource.NodeFailed
+	} else if changed {
 		st.Phase = resource.NodeFailed
 		why += ". The machine may be partly out of the cluster: check it, then remove it again"
 	} else {
-		st.Phase = resource.NodeJoined
+		st.Phase, st.EmptiedBy = resource.NodeJoined, ""
 		n.Spec.Schedulable = new(false)
 	}
 	st.Conditions = setCondition(st.Conditions, resource.NodeConditionRemoved, resource.ConditionFalse, ReasonRemoveFailed,
@@ -643,10 +654,21 @@ func (r *NodeReconciler) failRemoval(ctx context.Context, n *resource.Node, ops 
 // planDrain cordons a joined Node for a plan step, then drains it, each
 // pass one eviction pass, bounded by PlanStepTimeout from the step's start
 // (plan decision 12). drained is true once no pod is left.
-func (r *TopologyReconciler) planDrain(ctx context.Context, w resource.Node, res resource.StepResult) (stepOutcome, bool, error) {
+//
+// Its caller installs the machine again next, which deletes its disk's
+// volumes. So one that has a volume's only copy stops the step, before the
+// cordon and again once it's empty: a volume no pod uses holds up no
+// eviction (spec 041 T008).
+func (r *TopologyReconciler) planDrain(ctx context.Context, planID string, w resource.Node, res resource.StepResult) (stepOutcome, bool, error) {
+	if out, holds, err := r.holdsFiles(ctx, w, res.StartedAt); err != nil || holds {
+		return out, false, err
+	}
 	if w.Spec.IsSchedulable() {
 		off := false
-		if err := r.changeNode(ctx, w.Metadata.ID, func(n *resource.Node) bool { n.Spec.Schedulable = &off; return true }); err != nil {
+		if err := r.changeNode(ctx, w.Metadata.ID, func(n *resource.Node) bool {
+			n.Spec.Schedulable, n.Status.EmptiedBy = &off, planID
+			return true
+		}); err != nil {
 			return stepOutcome{}, false, err
 		}
 		return going("%s is cordoned", w.Metadata.Name), false, nil
@@ -704,7 +726,7 @@ func (r *TopologyReconciler) demote(ctx context.Context, p *resource.TopologyPla
 			case n.Status.Phase != resource.NodeJoined || n.Spec.Role != resource.NodeRoleControlPlane:
 				return stepFailed("%s is %s as %s, not a joined control-plane member", n.Metadata.Name, phaseText(n.Status.Phase), roleText(n.Spec.Role)), nil
 			}
-			if out, drained, err := r.planDrain(ctx, n, res); !drained {
+			if out, drained, err := r.planDrain(ctx, p.Metadata.ID, n, res); !drained {
 				return out, err
 			}
 			now := r.now().UTC()
@@ -821,7 +843,7 @@ func (r *TopologyReconciler) verifyWorker(ctx context.Context, p *resource.Topol
 	}
 	now := r.now().UTC()
 	if err := r.changeNode(ctx, n.Metadata.ID, func(n *resource.Node) bool {
-		n.Spec.Role, n.Spec.Schedulable = resource.NodeRoleWorker, nil
+		n.Spec.Role, n.Spec.Schedulable, n.Status.EmptiedBy = resource.NodeRoleWorker, nil, ""
 		n.Status.Phase, n.Status.PlanID = resource.NodeJoined, ""
 		n.Status.Datastore, n.Status.Membership = "", nil
 		n.Status.ClusterName, n.Status.ClusterUID = m.Name, m.UID

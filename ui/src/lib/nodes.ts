@@ -109,8 +109,9 @@ export function isMember(n: NodeResource): boolean {
     case "Removing":
       return true;
     case "Failed":
-      // A failed removal is still in the cluster; a failed join never was.
-      return n.status.conditions?.some((c) => c.type === "Removed") ?? false;
+      // A failed removal is still in the cluster, and so may be a worker
+      // whose promotion stopped halfway; a failed join never was.
+      return n.status.conditions?.some((c) => c.type === "Removed" || (c.type === "Joined" && c.reason === "PromotionStopped")) ?? false;
     default:
       return false;
   }
@@ -197,6 +198,7 @@ export const planActionWord: Record<PlanAction, string> = {
   convertDatastore: "Convert the datastore to the replicated one",
   compareObjects: "Check every object is still there",
   refreshWatchers: "Restart what ran through the conversion",
+  drain: "Move its work to other machines",
   joinControlPlane: "Join as a control-plane member",
   promote: "Promote to the control plane",
   demote: "Demote to a worker",
@@ -208,7 +210,7 @@ export const planActionWord: Record<PlanAction, string> = {
 };
 
 export const planGoalWord: Record<string, string> = {
-  ha: "Survive losing a machine: three control-plane members",
+  ha: "Kubernetes' control plane survives losing a machine: three members",
   oddMembers: "An odd number of control-plane members",
   removeBundledIngress: "Remove the cluster's bundled ingress controller",
   prepareReplicatedStorage: "Set every machine up for replicated storage",

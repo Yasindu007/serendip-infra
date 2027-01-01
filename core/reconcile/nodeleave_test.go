@@ -18,6 +18,16 @@ import (
 // the approval reconciler executes it in the same call.
 func (f *joinFixture) ask(n resource.Node, verb resource.ApprovalVerb, ack ...string) resource.Approval {
 	f.t.Helper()
+	a := f.tryAsk(n, verb, ack...)
+	if a.Status.Phase != resource.ApprovalExecuted {
+		f.t.Fatalf("%s approval: %s %+v", verb, a.Status.Phase, a.Status.Conditions)
+	}
+	return a
+}
+
+// tryAsk is ask where the approval may not be executed.
+func (f *joinFixture) tryAsk(n resource.Node, verb resource.ApprovalVerb, ack ...string) resource.Approval {
+	f.t.Helper()
 	a, err := f.approvals.Create(context.Background(), resource.Approval{
 		Metadata: resource.Metadata{Name: string(verb) + " Node/" + n.Metadata.Name},
 		Spec: resource.ApprovalSpec{Action: resource.ApprovalAction{Verb: verb,
@@ -28,11 +38,7 @@ func (f *joinFixture) ask(n resource.Node, verb resource.ApprovalVerb, ack ...st
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	a = f.decide(a, resource.ApprovalApproved)
-	if a.Status.Phase != resource.ApprovalExecuted {
-		f.t.Fatalf("%s approval: %s %+v", verb, a.Status.Phase, a.Status.Conditions)
-	}
-	return a
+	return f.decide(a, resource.ApprovalApproved)
 }
 
 func (f *joinFixture) wantVerified(a resource.Approval, status resource.ConditionStatus, reason string) {

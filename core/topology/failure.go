@@ -283,7 +283,7 @@ func StopsControlPlane(ns []NodeView, gone string) bool {
 	for _, m := range members {
 		if m.ID == gone {
 			one = true
-		} else if m.Healthy {
+		} else if m.Healthy && !m.NotMember {
 			left++
 		}
 	}

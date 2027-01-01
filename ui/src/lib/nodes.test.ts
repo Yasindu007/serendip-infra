@@ -17,6 +17,7 @@ describe("nodes", () => {
     expect(isMember(node({ phase: "Requested" }))).toBe(false);
     expect(isMember(node({ phase: "Removed" }))).toBe(false);
     expect(isMember(node({ phase: "Failed", conditions: [{ type: "Joined", status: "False", reason: "JoinFailed", lastTransitionTime: at }] }))).toBe(false);
+    expect(isMember(node({ phase: "Failed", conditions: [{ type: "Joined", status: "False", reason: "PromotionStopped", lastTransitionTime: at }] }))).toBe(true);
     expect(isMember(node({ phase: "Failed", conditions: [{ type: "Removed", status: "False", reason: "InProgress", lastTransitionTime: at }] }))).toBe(true);
   });
 

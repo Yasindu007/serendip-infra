@@ -192,10 +192,11 @@ func (h *NodeHandler) setSchedulable(w http.ResponseWriter, r *http.Request, on 
 			conflict(w, r, fmt.Sprintf("%s is %s; only a joined Node is cordoned or uncordoned", n.Metadata.Name, lowerPhase(n.Status.Phase)))
 			return
 		}
-		if n.Spec.IsSchedulable() == on {
+		if n.Spec.IsSchedulable() == on && n.Status.EmptiedBy == "" {
 			h.respond(w, r, http.StatusOK, n)
 			return
 		}
+		n.Status.EmptiedBy = "" // it's a person's choice now, not a plan's
 		if on {
 			n.Spec.Schedulable = nil
 		} else {

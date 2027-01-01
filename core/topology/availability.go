@@ -45,7 +45,10 @@ func (s ServiceView) name() string {
 type AvailabilityInput struct {
 	// Nodes are the joined machines, with their health; Cordoned ones
 	// take no new workloads.
-	Nodes    []NodeView
+	Nodes []NodeView
+	// Changing are the machines that may hold a member without counting as
+	// one: being promoted or demoted now, or left halfway.
+	Changing []string
 	Services []ServiceView
 	// LocalVolumeComponents counts Components tied to one machine by a
 	// local volume.
@@ -90,7 +93,7 @@ type AvailabilityReport struct {
 // instance), so none is ever ha: honest by construction.
 func Availability(in AvailabilityInput) AvailabilityReport {
 	layers := []LayerAvailability{
-		clusterControlPlane(in.Nodes),
+		clusterControlPlane(in.Nodes, in.Changing),
 		serendipControlPlane(in.Nodes),
 		platformServices(in.Services, in.Nodes),
 		workloads(in.Nodes, in.LocalVolumeComponents, in.SingleReplicaComponents, in.ComponentsUnknown),
@@ -118,18 +121,24 @@ func level(tolerance int) resource.AvailabilityLevel {
 }
 
 // clusterControlPlane: N members tolerate (N-1)/2 failures; with some
-// down, what's left above a majority.
-func clusterControlPlane(ns []NodeView) LayerAvailability {
+// down, what's left above a majority. A machine the cluster doesn't show
+// as a member counts as one that's down. Each machine in changing may be a
+// member that's down, so it counts against the tolerance, never for it
+// (spec 041 T008).
+func clusterControlPlane(ns []NodeView, changing []string) LayerAvailability {
 	l := LayerAvailability{Layer: LayerClusterControlPlane, Level: resource.AvailabilitySingleInstance}
 	members := controlPlane(ns)
 	n := len(members)
 	healthy := 0
 	for _, m := range members {
-		if m.Healthy {
+		if m.Healthy && !m.NotMember {
 			healthy++
 		}
 	}
 	quorum := n/2 + 1
+	if len(changing) > 0 {
+		l.Details = append(l.Details, fmt.Sprintf("%s may be a member too: its change of role isn't finished, and until it is, losing a machine may stop the cluster's API", strings.Join(changing, ", ")))
+	}
 	switch {
 	case n == 0:
 		l.Summary = "no control-plane member has joined"
@@ -141,12 +150,15 @@ func clusterControlPlane(ns []NodeView) LayerAvailability {
 		l.Summary = "single member on " + members[0].ID + ", tolerates 0 failures"
 		return l
 	}
-	l.FaultTolerance = healthy - quorum
+	l.FaultTolerance = max(0, healthy-((n+len(changing))/2+1))
 	l.Level = level(l.FaultTolerance)
 	if healthy == n {
 		l.Summary = fmt.Sprintf("%d members, tolerates %d %s", n, l.FaultTolerance, failures(l.FaultTolerance))
 	} else {
 		l.Summary = fmt.Sprintf("%d members, %d down, tolerates %d more %s", n, n-healthy, l.FaultTolerance, failures(l.FaultTolerance))
+	}
+	if n == 2 && healthy == n {
+		l.Summary += ": losing either stops the cluster's API"
 	}
 	return l
 }
@@ -241,6 +253,32 @@ func platformServices(svcs []ServiceView, ns []NodeView) LayerAvailability {
 	return l
 }
 
+// appMachines are the healthy, schedulable machines an app that names no
+// pool can start on, by the placement rules (Place): every machine while
+// none is a worker, else the Apps pool's, and the Platform pool's only
+// while the Apps pool has none that's healthy and may borrow. Whether it
+// may isn't known here, so borrowed says it: nothing is promised on them.
+func appMachines(ns []NodeView) (machines []NodeView, borrowed bool) {
+	split := slices.ContainsFunc(ns, func(n NodeView) bool { return n.Role == resource.NodeRoleWorker })
+	in := func(pool string) []NodeView {
+		var out []NodeView
+		for _, n := range ns {
+			p := n.Pool
+			if p == "" && n.Role == resource.NodeRoleWorker {
+				p = resource.PoolApps // a worker from before pools
+			}
+			if n.Healthy && !n.Cordoned && (!split || (n.Role == resource.NodeRoleWorker && p == pool)) {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	if apps := in(resource.PoolApps); len(apps) > 0 {
+		return apps, false
+	}
+	return in(resource.PoolPlatform), split
+}
+
 // workloads: how many machines can take workloads, how many Components
 // can't move off theirs, and how many stop with their machine. It's ha
 // only when every Component has a second replica and can move. It counts
@@ -248,17 +286,16 @@ func platformServices(svcs []ServiceView, ns []NodeView) LayerAvailability {
 // the others is Kubernetes's scheduling, not checked here.
 func workloads(ns []NodeView, tied, oneReplica int, unknown bool) LayerAvailability {
 	l := LayerAvailability{Layer: LayerWorkloads}
-	can := 0
-	for _, n := range ns {
-		if n.Healthy && !n.Cordoned {
-			can++
-		}
-	}
+	machines, borrowed := appMachines(ns)
+	can := len(machines)
 	nodes := "nodes"
 	if can == 1 {
 		nodes = "node"
 	}
 	l.Summary = fmt.Sprintf("can run on %d %s", can, nodes)
+	if borrowed && can > 0 {
+		l.Summary += " of the Platform pool, if the Apps pool may borrow"
+	}
 	if tied > 0 {
 		l.Summary += fmt.Sprintf("; %d %s tied to one node by %s volumes", tied, plural(tied, "Component", "Components"), plural(tied, "its", "their"))
 	}
@@ -268,7 +305,7 @@ func workloads(ns []NodeView, tied, oneReplica int, unknown bool) LayerAvailabil
 	switch {
 	case unknown:
 		l.Summary += "; which Components are tied to a node or run one replica is unknown"
-	case tied == 0 && oneReplica == 0:
+	case tied == 0 && oneReplica == 0 && !borrowed:
 		l.FaultTolerance = max(can-1, 0)
 	}
 	l.Level = level(l.FaultTolerance)

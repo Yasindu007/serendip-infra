@@ -159,7 +159,7 @@ describe("nodes page", () => {
     mockFetch({ "/v1/session": session, "/v1/nodes": [primary, asking], "/v1/topologyplans": [plan] });
     render(<App />);
     expect(await screen.findByText("You have one machine, so nothing protects this install if it fails.")).toBeTruthy();
-    const link = await screen.findByRole("link", { name: "Survive losing a machine: three control-plane members" });
+    const link = await screen.findByRole("link", { name: "Kubernetes' control plane survives losing a machine: three members" });
     expect(link.getAttribute("href")).toBe("/nodes/plans/pl1");
   });
 

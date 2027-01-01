@@ -47,11 +47,100 @@ type backupFile struct {
 	SHA256 string `json:"sha256"`
 }
 
+// etcdDB is the replicated datastore's own file.
+const etcdDB = etcdDir + "/member/snap/db"
+
+// snapshotDatastore takes a snapshot of a replicated datastore (spec 041
+// T008), while K3s runs: the way back if the cluster loses its majority
+// (operations.md, "When the control plane lost its majority"). Restoring
+// it also needs this machine's server token file, which is not copied.
+func (h Host) snapshotDatastore(ctx context.Context, op client.Operation, s *run.Session) (run.Outcome, error) {
+	if dir, m, err := h.findBackup(op.Metadata.ID); err == nil {
+		s.Progress("this operation's backup is already complete")
+		return backupOutcome(dir, m), nil
+	}
+	h.removeIncomplete(s)
+	var size int64
+	if fi, err := os.Stat(h.path(etcdDB)); err == nil {
+		size = fi.Size()
+	}
+	dir, err := h.newBackupDir(op, size)
+	if err != nil {
+		return run.Outcome{}, err
+	}
+	fail := func(err error) (run.Outcome, error) {
+		_ = os.RemoveAll(h.path(dir))
+		return run.Outcome{}, err
+	}
+	s.Progress("taking a snapshot of the replicated datastore (K3s keeps running)")
+	if _, err := h.Run.Run(ctx, Command{Name: k3sBin, Args: []string{"etcd-snapshot", "save", "--etcd-snapshot-dir", dir, "--name", "serendip"}}); err != nil {
+		return fail(fmt.Errorf("take the datastore's snapshot: %w", err))
+	}
+	entries, err := os.ReadDir(h.path(dir))
+	if err != nil {
+		return fail(fmt.Errorf("read the snapshot's directory: %w", err))
+	}
+	m := backupManifest{Operation: op.Metadata.ID, Plan: op.Spec.PlanID}
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		f, err := hashFile(filepath.Join(h.path(dir), e.Name()))
+		if err != nil {
+			return fail(err)
+		}
+		m.Files = append(m.Files, f)
+	}
+	if len(m.Files) != 1 || m.Files[0].Bytes == 0 {
+		return fail(fmt.Errorf("K3s reported a snapshot, and %s holds %d files where one was expected", dir, len(m.Files)))
+	}
+	if err := writeManifest(h.path(dir), m); err != nil {
+		return fail(err)
+	}
+	s.Progress("the datastore's snapshot is in " + dir)
+	return backupOutcome(dir, m), nil
+}
+
+// hashFile is a file's entry in a backup's manifest.
+func hashFile(name string) (backupFile, error) {
+	in, err := os.Open(name)
+	if err != nil {
+		return backupFile{}, err
+	}
+	defer in.Close()
+	sum := sha256.New()
+	n, err := io.Copy(sum, in)
+	if err != nil {
+		return backupFile{}, fmt.Errorf("read %s: %w", filepath.Base(name), err)
+	}
+	return backupFile{Name: filepath.Base(name), Bytes: n, SHA256: hex.EncodeToString(sum.Sum(nil))}, nil
+}
+
+// newBackupDir makes an operation's backup directory, when size and the
+// headroom fit beside the agent's state.
+func (h Host) newBackupDir(op client.Operation, size int64) (string, error) {
+	dir := path.Join(backupsDir, h.Now().UTC().Format("20060102T150405Z"))
+	if idRE.MatchString(op.Metadata.ID) {
+		dir += "-" + op.Metadata.ID
+	}
+	if err := os.MkdirAll(h.path(dir), 0o700); err != nil {
+		return "", fmt.Errorf("make the backup directory: %w", err)
+	}
+	if need, free := size+backupHeadroom, h.FreeSpace(h.path(dir)); free < need {
+		_ = os.Remove(h.path(dir))
+		return "", fmt.Errorf("refused: the backup needs %d MiB free beside the agent's state, and %d MiB are", need>>20, free>>20)
+	}
+	return dir, nil
+}
+
 // backupDatastore copies a single server's SQLite datastore aside (spec
 // 031 plan decision 11, step 2): stop K3s, copy, start K3s. Pods keep
 // serving while it's stopped (T001, U9). K3s is started again whatever
-// the copy did.
+// the copy did. A replicated datastore is snapshotted instead.
 func (h Host) backupDatastore(ctx context.Context, op client.Operation, s *run.Session) (run.Outcome, error) {
+	if h.installed() == installServer && h.exists(etcdDir) && !h.exists(stateDB) {
+		return h.snapshotDatastore(ctx, op, s)
+	}
 	if err := h.singleServer(); err != nil {
 		return run.Outcome{}, err
 	}
@@ -60,18 +149,10 @@ func (h Host) backupDatastore(ctx context.Context, op client.Operation, s *run.S
 		return backupOutcome(dir, m), nil
 	}
 	h.removeIncomplete(s)
-	dir := path.Join(backupsDir, h.Now().UTC().Format("20060102T150405Z"))
-	if idRE.MatchString(op.Metadata.ID) {
-		dir += "-" + op.Metadata.ID
+	dir, err := h.newBackupDir(op, h.dbBytes())
+	if err != nil {
+		return run.Outcome{}, err
 	}
-	if err := os.MkdirAll(h.path(dir), 0o700); err != nil {
-		return run.Outcome{}, fmt.Errorf("make the backup directory: %w", err)
-	}
-	if need, free := h.dbBytes()+backupHeadroom, h.FreeSpace(h.path(dir)); free < need {
-		_ = os.Remove(h.path(dir))
-		return run.Outcome{}, fmt.Errorf("refused: the backup needs %d MiB free beside the agent's state, and %d MiB are", need>>20, free>>20)
-	}
-
 	s.Progress("stopping K3s to copy its datastore (workloads keep running)")
 	if _, err := h.Run.Run(ctx, Command{Name: "systemctl", Args: []string{"stop", serverService}}); err != nil {
 		_ = os.Remove(h.path(dir))

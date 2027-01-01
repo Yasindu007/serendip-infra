@@ -52,7 +52,7 @@ func (h *AvailabilityHandler) get(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	in := topology.AvailabilityInput{Nodes: reconcile.AvailabilityNodes(nodes)}
+	in := topology.AvailabilityInput{Nodes: reconcile.AvailabilityNodes(nodes), Changing: reconcile.ChangingMembers(nodes)}
 	var unknown []string
 	reqID := audit.RequestIDFrom(ctx)
 	if f := h.cluster.PlatformWorkloads; f == nil {

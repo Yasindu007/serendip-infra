@@ -147,3 +147,15 @@ func TestStopsControlPlane(t *testing.T) {
 		}
 	}
 }
+
+// A member the cluster doesn't show isn't one that keeps the others going.
+func TestStopsControlPlane_AMissingMember(t *testing.T) {
+	ns := []NodeView{cp("a", true, true), cp("b", false, true), cp("c", false, true)}
+	if StopsControlPlane(ns, "b") {
+		t.Error("three members stop without one")
+	}
+	ns[2].NotMember = true
+	if !StopsControlPlane(ns, "b") {
+		t.Error("two of three, one of them no member, go on without the other")
+	}
+}

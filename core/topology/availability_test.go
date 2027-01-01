@@ -53,7 +53,7 @@ func TestAvailabilityStages(t *testing.T) {
 			name: "two control-plane members",
 			in:   AvailabilityInput{Nodes: []NodeView{cp("a", true, true), cp("b", false, true)}, Services: onPrimary, LocalVolumeComponents: 1},
 			layer: map[string]want{
-				LayerClusterControlPlane:  {"2 members, tolerates 0 failures", 0, single},
+				LayerClusterControlPlane:  {"2 members, tolerates 0 failures: losing either stops the cluster's API", 0, single},
 				LayerSerendipControlPlane: {"single instance on a", 0, single},
 				LayerWorkloads:            {"can run on 2 nodes; 1 Component tied to one node by its volumes", 0, single},
 			},
@@ -63,14 +63,14 @@ func TestAvailabilityStages(t *testing.T) {
 			in:   AvailabilityInput{Nodes: []NodeView{cp("a", true, true), worker("w", true)}, Services: onPrimary},
 			layer: map[string]want{
 				LayerClusterControlPlane: {"single member on a, tolerates 0 failures", 0, single},
-				LayerWorkloads:           {"can run on 2 nodes", 1, resource.AvailabilityHA},
+				LayerWorkloads:           {"can run on 1 node", 0, single},
 			},
 		},
 		{
 			name: "single-replica Components",
 			in:   AvailabilityInput{Nodes: []NodeView{cp("a", true, true), worker("w", true)}, SingleReplicaComponents: 3},
 			layer: map[string]want{
-				LayerWorkloads: {"can run on 2 nodes; 3 Components run one replica", 0, single},
+				LayerWorkloads: {"can run on 1 node; 3 Components run one replica", 0, single},
 			},
 		},
 		{
@@ -107,7 +107,7 @@ func TestAvailabilityStages(t *testing.T) {
 			name: "cordoned worker",
 			in:   AvailabilityInput{Nodes: []NodeView{cp("a", true, true), {ID: "w", Role: resource.NodeRoleWorker, Healthy: true, Cordoned: true}}},
 			layer: map[string]want{
-				LayerWorkloads: {"can run on 1 node", 0, single},
+				LayerWorkloads: {"can run on 0 nodes", 0, single},
 			},
 		},
 	}
@@ -253,5 +253,58 @@ func TestWorkloads_UnknownNeverHA(t *testing.T) {
 	}
 	if l := Availability(AvailabilityInput{Nodes: up}).Layers[3]; l.Level != resource.AvailabilityHA || l.FaultTolerance != 2 {
 		t.Errorf("workloads, counts read = %+v", l)
+	}
+}
+
+// A machine halfway to the control plane may hold a member that's down: it
+// counts against what the control plane survives, never for it.
+func TestAvailability_ChangingAndMissingMembers(t *testing.T) {
+	three := []NodeView{cp("a", true, true), cp("b", false, true), cp("c", false, true)}
+	notMember := []NodeView{cp("a", true, true), cp("b", false, true), {ID: "c", Role: resource.NodeRoleControlPlane, Healthy: true, NotMember: true}}
+	for _, tc := range []struct {
+		name     string
+		nodes    []NodeView
+		changing []string
+		tol      int
+		level    resource.AvailabilityLevel
+	}{
+		{"three members", three, nil, 1, resource.AvailabilityHA},
+		{"three, and a fourth halfway", three, []string{"d"}, 0, resource.AvailabilitySingleInstance},
+		{"two, and the third halfway", three[:2], []string{"c"}, 0, resource.AvailabilitySingleInstance},
+		{"one, and the second halfway", three[:1], []string{"b"}, 0, resource.AvailabilitySingleInstance},
+		{"a control-plane machine that isn't a member", notMember, nil, 0, resource.AvailabilitySingleInstance},
+	} {
+		l := layer(t, Availability(AvailabilityInput{Nodes: tc.nodes, Changing: tc.changing}), LayerClusterControlPlane)
+		if l.FaultTolerance != tc.tol || l.Level != tc.level {
+			t.Errorf("%s: %+v", tc.name, l)
+		}
+		if said := strings.Contains(strings.Join(l.Details, " "), "may be a member too"); said != (len(tc.changing) > 0) {
+			t.Errorf("%s: details %q", tc.name, l.Details)
+		}
+	}
+}
+
+// Apps that name no pool start on the Apps pool's machines only, so only
+// those count (spec 041): promoting to three members can leave one.
+func TestAvailability_WorkloadsCountTheAppsPool(t *testing.T) {
+	w := func(id, pool string, healthy bool) NodeView {
+		return NodeView{ID: id, Role: resource.NodeRoleWorker, Pool: pool, Healthy: healthy}
+	}
+	members := []NodeView{cp("a", true, true), cp("b", false, true), cp("c", false, true)}
+	for _, tc := range []struct {
+		name  string
+		nodes []NodeView
+		want  string
+		tol   int
+	}{
+		{"three members alone run everything", members, "can run on 3 nodes", 2},
+		{"four: one for apps", append(slices.Clone(members), w("d", resource.PoolApps, true)), "can run on 1 node", 0},
+		{"five: 3, 1 and 1", append(slices.Clone(members), w("d", resource.PoolApps, true), w("e", resource.PoolPlatform, true)), "can run on 1 node", 0},
+		{"seven: 3, 2 and 2", append(slices.Clone(members), w("d", resource.PoolApps, true), w("e", resource.PoolApps, true), w("f", resource.PoolPlatform, true), w("g", resource.PoolPlatform, true)), "can run on 2 nodes", 1},
+		{"borrowing", append(slices.Clone(members), w("d", resource.PoolApps, false), w("e", resource.PoolPlatform, true), w("f", resource.PoolPlatform, true)), "can run on 2 nodes of the Platform pool, if the Apps pool may borrow", 0},
+	} {
+		if l := layer(t, Availability(AvailabilityInput{Nodes: tc.nodes}), LayerWorkloads); l.Summary != tc.want || l.FaultTolerance != tc.tol {
+			t.Errorf("%s: %+v", tc.name, l)
+		}
 	}
 }

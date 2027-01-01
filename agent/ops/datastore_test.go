@@ -349,3 +349,46 @@ func TestConvertDatastoreRefusals(t *testing.T) {
 		})
 	}
 }
+
+// A replicated datastore is snapshotted while K3s runs (spec 041 T008).
+func TestBackupDatastoreSnapshotsAReplicatedOne(t *testing.T) {
+	r := &fakeRunner{}
+	h := host(t, r)
+	h.Now = func() time.Time { return time.Date(2026, 12, 8, 10, 15, 0, 0, time.UTC) }
+	touch(t, h.Root, k3sBin, serverUnit, etcdDir+"/member/x")
+	saves := true
+	r.answer = func(c Command) (string, error) {
+		if len(c.Args) > 1 && c.Args[0] == "etcd-snapshot" && saves {
+			write(t, h.Root, c.Args[3]+"/serendip-cp-1-1798800000", "snapshot")
+		}
+		return "", nil
+	}
+	s, _ := session("")
+	op := planOp("backupDatastore", "plan-1", nil)
+	out, err := h.backupDatastore(context.Background(), op, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Result["backup"] != testBackupDir || out.Result["bytes"] != "8" {
+		t.Errorf("result: %v", out.Result)
+	}
+	equal(t, "commands", r.lines(), []string{k3sBin + " etcd-snapshot save --etcd-snapshot-dir " + testBackupDir + " --name serendip"})
+	r.cmds = nil
+	if again, err := h.backupDatastore(context.Background(), op, s); err != nil || again.Result["backup"] != testBackupDir || len(r.lines()) != 0 {
+		t.Errorf("re-run: %v %v %q", again.Result, err, r.lines())
+	}
+	// A conversion never takes it for a database to go back to.
+	conv := planOp("convertDatastore", "plan-1", map[string]string{"backup": testBackupDir})
+	if _, err := h.convertDatastore(context.Background(), conv, s); err == nil || !strings.Contains(err.Error(), "holds no datastore") {
+		t.Errorf("converted with a snapshot: %v", err)
+	}
+	// A snapshot that left no file is no backup.
+	saves = false
+	op.Metadata.ID = "op3"
+	if _, err := h.backupDatastore(context.Background(), op, s); err == nil || !strings.Contains(err.Error(), "holds 0 files") {
+		t.Errorf("an empty snapshot: %v", err)
+	}
+	if _, _, err := h.findBackup("op3"); err == nil {
+		t.Error("an empty snapshot counts as a backup")
+	}
+}

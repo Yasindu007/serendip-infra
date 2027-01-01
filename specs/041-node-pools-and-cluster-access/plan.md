@@ -42,6 +42,14 @@ address; Serendip checks the person on each request and passes it on under their
 8. **Promotion.** The topology plan can already promote a joined worker, by draining and reinstalling it. What's missing is proposing it without
    a new machine at the door (RP-198), and promoting two. The steps: backup, datastore, machine 2, then 3, each checked. One Approval for all.
    It stops at the first failure and says how to go on. A worker with a volume on its own disk isn't promoted: the plan names the volume.
+
+   **As built in T008** (2027-01-01), where it's more exact:
+    - The machine promoted last is emptied **before** there's a second member, also in the older plan for a machine that asks to join. So nothing can hold the plan up while losing either of two members stops the API.
+    - No machine is taken out, and none joins, unless every member is Ready, the cluster shows no others, and the primary sees a leader and every peer.
+    - Who is promoted: the strongest of the built-in pool with the most machines left, the Platform pool first on a tie. Five machines give 3, 1 and 1; seven give 3, 2 and 2. Not one that's cordoned, in a named pool, or has a volume's only copy.
+    - After a stop a new plan is proposed, which again waits for a person. It goes on from what the cluster shows, and finishes the machine left halfway first. On a datastore that's replicated already it starts with a snapshot of it.
+    - While it's unfinished, that machine counts against what the control plane survives.
+    - A demotion installs a machine again too, so it keeps to the same rule about volumes.
 9. **Moving platform services** to the platform pool: a platform backup, then one at a time stop, copy the volume, start, check. The old
    volume is kept until the user confirms. Serendip and the gateway stay on machine 1. A person asks for it on the platform pool; it's a plan
    like the promotion, with one Approval that lists every service and its interruption. Deleting the old volumes is a second Approval.

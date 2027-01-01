@@ -269,7 +269,7 @@ export interface InvitationCreated {
   commandNote?: string;
 }
 
-export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck" | "claimDefinitions" | "disableBundledIngress" | "prepareReplicatedStorage";
+export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "drain" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck" | "claimDefinitions" | "disableBundledIngress" | "prepareReplicatedStorage";
 export type PlanPhase = "Proposed" | "Approved" | "Running" | "Succeeded" | "Failed" | "Superseded";
 export interface PlanStep {
   n: number;

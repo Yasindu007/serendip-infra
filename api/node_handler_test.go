@@ -155,6 +155,17 @@ func TestNodes_CordonIsAuditedWithoutAnApproval(t *testing.T) {
 	if got := approvalsOf(t, w.authzWorld, resource.Scope{Kind: resource.KindNode, ID: w.worker}); len(got) != 0 {
 		t.Errorf("cordon left approvals %+v, want none", got)
 	}
+	// A machine a plan emptied is the person's once they cordon it, though
+	// it's cordoned already (spec 041 T008).
+	n := w.node(w.worker)
+	n.Spec.Schedulable, n.Status.EmptiedBy = new(false), "plan-1"
+	if _, err := sqlite.NewNodeStores(w.db, nil).Nodes.Update(context.Background(), n); err != nil {
+		t.Fatal(err)
+	}
+	w.expect("tok-owner", http.MethodPost, path+"/cordon", nil, http.StatusOK)
+	if n := w.node(w.worker); n.Status.EmptiedBy != "" || n.Spec.IsSchedulable() {
+		t.Errorf("after a person's cordon: emptied by %q, schedulable %t", n.Status.EmptiedBy, n.Spec.IsSchedulable())
+	}
 	// Only a joined Node is cordoned.
 	w.expect("tok-owner", http.MethodPost, "/v1/nodes/"+w.asking+"/cordon", nil, http.StatusConflict)
 }
@@ -562,7 +573,7 @@ func TestAvailability_FromTheCluster(t *testing.T) {
 	if len(r.Unknown) != 0 || svc.Summary != "1 of 2 workloads single instance" || !slices.Equal(svc.Details, wantDetails) {
 		t.Errorf("platform services %+v, unknown %v", svc, r.Unknown)
 	}
-	if l := r.Layers[3]; l.Summary != "can run on 2 nodes; 1 Component tied to one node by its volumes; 2 Components run one replica" || l.Level != "single-instance" {
+	if l := r.Layers[3]; l.Summary != "can run on 1 node; 1 Component tied to one node by its volumes; 2 Components run one replica" || l.Level != "single-instance" {
 		t.Errorf("workloads %+v", l)
 	}
 	if r.Environment != "single-instance" {

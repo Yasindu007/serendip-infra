@@ -70,7 +70,7 @@ sums came within 5%. Google's own page is a day or two late.
 **What $0.04 an hour is while everything is off** (looked up 2027-01-01, with nothing started): the seven disks, 250 GB of Google's Balanced kind at $0.11 a GB a month in Singapore, so $27.50 a month.
 Nothing else is charged then: no snapshots, images, reserved addresses or load balancers, and the NAT gateway gives its address back when no machine is on.
 
-- **Recommended: leave it.** Until 2027-03-05 that's about $57, from the trial's credit, which ends then anyway.
+- **Left as it is** (the user, 2027-01-01): about $57 until 2027-03-05, accepted, from the trial's credit, which ends then anyway. **Don't delete or move these disks before that.**
 - **Nothing lowers it while these disks stay.** A disk can't be made smaller or changed to another kind: it's copied to a new one, and the saving starts once the old one is deleted. That needs the user's yes.
 - **If staging is kept longer,** copy the disks of stage-4 to stage-7 (130 GB) to the Standard kind, at $0.044: $8.58 a month less. Check each copy before its old disk goes. Not stage-1 to stage-3: Kubernetes' database needs the faster kind.
 - **If it's unused for months,** snapshots cost $0.061 a GB, only for what's used. Every start then takes making the disks again, and the buttons stop working.

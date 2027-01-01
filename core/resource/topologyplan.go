@@ -45,10 +45,13 @@ const (
 	// resumed across it sees nothing (plan Amendment 2, T026 F11).
 	PlanRefreshWatchers  PlanAction = "refreshWatchers"
 	PlanJoinControlPlane PlanAction = "joinControlPlane"
-	PlanPromote          PlanAction = "promote"
-	PlanDemote           PlanAction = "demote"
-	PlanRemove           PlanAction = "remove"
-	PlanFinalCheck       PlanAction = "finalCheck"
+	// PlanDrain empties a worker before its own promotion, while the
+	// cluster doesn't yet depend on two members (spec 041 T008).
+	PlanDrain      PlanAction = "drain"
+	PlanPromote    PlanAction = "promote"
+	PlanDemote     PlanAction = "demote"
+	PlanRemove     PlanAction = "remove"
+	PlanFinalCheck PlanAction = "finalCheck"
 	// PlanClaimDefinitions makes Serendip the gateway definitions' only
 	// owner, marked to be kept when another owner uninstalls (spec 037).
 	PlanClaimDefinitions PlanAction = "claimDefinitions"
@@ -61,7 +64,7 @@ const (
 )
 
 var planActions = []PlanAction{PlanSnapshotObjects, PlanBackupDatastore, PlanConvertDatastore,
-	PlanCompareObjects, PlanRefreshWatchers, PlanJoinControlPlane, PlanPromote, PlanDemote, PlanRemove, PlanFinalCheck,
+	PlanCompareObjects, PlanRefreshWatchers, PlanJoinControlPlane, PlanDrain, PlanPromote, PlanDemote, PlanRemove, PlanFinalCheck,
 	PlanClaimDefinitions, PlanDisableBundledIngress, PlanPrepareReplicatedStorage}
 
 // clusterWide are the actions that read the whole cluster and act on no

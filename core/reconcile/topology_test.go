@@ -40,6 +40,12 @@ type planFixture struct {
 	// tick moves the clock on each of drive's rounds (a failed join's
 	// grace only runs out as time passes).
 	tick time.Duration
+	// volumeErr fails the reads of what a machine holds.
+	volumeErr error
+	// copied: those volumes have copies, and this is the last for now.
+	copied bool
+	// restartPlanner replaces the reconciler, as a restart of serendipd does.
+	restartPlanner func()
 }
 
 var baseline = []reconcile.ObjectRef{
@@ -55,15 +61,25 @@ func newPlanFixture(t *testing.T) *planFixture {
 	opsFor := func(ctx context.Context, id string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return f.opsList(ctx, id, phases...)
 	}
-	f.tr = reconcile.NewTopologyReconciler(reconcile.TopologyConfig{
-		Plans: f.ns.Plans, Nodes: f.ns.Nodes, Operations: f.ns.Operations, OpsFor: opsFor, Approvals: f.approvals,
-		ApprovalsFor: func(ctx context.Context, id string) ([]resource.Approval, error) {
-			return f.listApprovals(ctx, id)
-		},
-		Cluster: f.cluster, TokenHeld: func(n string, _ resource.NodeOperationType) bool { return f.tokens[n] }, ClusterAPIPort: "6443",
-		ReplicatedStorage: func(context.Context) (bool, error) { return f.replicated, nil },
-	}).WithClock(func() time.Time { return f.now }, f.now.Add(-time.Hour)).
-		WithLogf(func(format string, args ...any) { f.logs = append(f.logs, format) })
+	f.restartPlanner = func() {
+		f.tr = reconcile.NewTopologyReconciler(reconcile.TopologyConfig{
+			Plans: f.ns.Plans, Nodes: f.ns.Nodes, Operations: f.ns.Operations, OpsFor: opsFor, Approvals: f.approvals,
+			ApprovalsFor: func(ctx context.Context, id string) ([]resource.Approval, error) {
+				return f.listApprovals(ctx, id)
+			},
+			Cluster: f.cluster, TokenHeld: func(n string, _ resource.NodeOperationType) bool { return f.tokens[n] }, ClusterAPIPort: "6443",
+			LocalVolumes: func(_ context.Context, id string) ([]reconcile.VolumeRef, error) {
+				refs := volumeRefs(f.volumes[id]...)
+				for i := range refs {
+					refs[i].Replicated = f.copied
+				}
+				return refs, f.volumeErr
+			},
+			ReplicatedStorage: func(context.Context) (bool, error) { return f.replicated, nil },
+		}).WithClock(func() time.Time { return f.now }, f.now.Add(-time.Hour)).
+			WithLogf(func(format string, args ...any) { f.logs = append(f.logs, format) })
+	}
+	f.restartPlanner()
 
 	f.primary = f.adoptPrimary()
 	w2 := machineReport("w-2", "10.0.0.2")
@@ -147,6 +163,9 @@ func (f *planFixture) outcome(op resource.NodeOperation) agentOutcome {
 				f.cluster.machines[i].DatastoreMember = true
 			}
 		}
+		f.setNode(f.primary, func(n *resource.Node) { // its agent's next heartbeat
+			n.Status.Membership = &resource.NodeMembership{Member: true, HasLeader: true}
+		})
 		return agentOutcome{result: map[string]string{"datastore": resource.DatastoreReplicated}}
 	case resource.OpJoinServer:
 		if f.dropOnFinal && owner.Metadata.ID == f.w2.Metadata.ID {
@@ -252,23 +271,23 @@ func (f *planFixture) drive(id string) resource.TopologyPlan {
 }
 
 // Criterion 10-12 at unit level: the third machine's HA plan is proposed
-// with its apply approval, waits for a person, then runs its 8 steps in
+// with its apply approval, waits for a person, then runs its 9 steps in
 // order, each checked, ending with three control-plane members.
 func TestTopology_HAPlanRunsToThreeMembers(t *testing.T) {
 	f := newPlanFixture(t)
 	p, a := f.proposedHA()
 	want := []resource.PlanAction{resource.PlanSnapshotObjects, resource.PlanBackupDatastore, resource.PlanConvertDatastore,
-		resource.PlanCompareObjects, resource.PlanRefreshWatchers, resource.PlanJoinControlPlane, resource.PlanPromote, resource.PlanFinalCheck}
+		resource.PlanCompareObjects, resource.PlanRefreshWatchers, resource.PlanDrain, resource.PlanJoinControlPlane, resource.PlanPromote, resource.PlanFinalCheck}
 	var got []resource.PlanAction
 	for _, s := range p.Spec.Steps {
 		got = append(got, s.Action)
 	}
-	if !slices.Equal(got, want) || p.Spec.Steps[5].NodeID != f.w3.Metadata.ID || p.Spec.Steps[6].NodeID != f.w2.Metadata.ID ||
+	if !slices.Equal(got, want) || p.Spec.Steps[5].NodeID != f.w2.Metadata.ID || p.Spec.Steps[6].NodeID != f.w3.Metadata.ID || p.Spec.Steps[7].NodeID != f.w2.Metadata.ID ||
 		p.Spec.Steps[1].NodeID != f.primary.Metadata.ID {
 		t.Fatalf("steps %+v", p.Spec.Steps)
 	}
 	if a.Spec.Action.Verb != resource.ApprovalVerbApply || a.Status.Phase != resource.ApprovalPending || a.Status.RequestedBy.Actor != reconcile.ActorName ||
-		a.Status.TargetVersion != p.Metadata.ResourceVersion || a.Status.Preview == nil || a.Status.Preview.Steps != 8 {
+		a.Status.TargetVersion != p.Metadata.ResourceVersion || a.Status.Preview == nil || a.Status.Preview.Steps != 9 {
 		t.Fatalf("apply approval %+v %+v", a.Spec, a.Status)
 	}
 	if rec := f.node(f.w3).Status.Recommendation; rec == nil || rec.PlanID != p.Metadata.ID || rec.Role != resource.NodeRoleControlPlane {
@@ -302,7 +321,7 @@ func TestTopology_HAPlanRunsToThreeMembers(t *testing.T) {
 	f.setNode(f.primary, func(n *resource.Node) { n.Status.Datastore = resource.DatastoreEmbedded })
 	f.cluster.refreshWaits = 2 // the workloads take two passes to come back
 	p = f.drive(p.Metadata.ID)
-	if p.Status.Phase != resource.PlanSucceeded || len(p.Status.Steps) != 8 || p.Status.Backup != backupPath || len(p.Status.Baseline) != 3 {
+	if p.Status.Phase != resource.PlanSucceeded || len(p.Status.Steps) != 9 || p.Status.Backup != backupPath || len(p.Status.Baseline) != 3 {
 		t.Fatalf("plan %s, %d step results, backup %q, %d baseline objects: %+v", p.Status.Phase, len(p.Status.Steps), p.Status.Backup,
 			len(p.Status.Baseline), p.Status.Steps)
 	}
@@ -311,8 +330,8 @@ func TestTopology_HAPlanRunsToThreeMembers(t *testing.T) {
 			t.Errorf("step %d: %+v", i+1, s)
 		}
 	}
-	if !strings.Contains(p.Status.Steps[7].Message, "3 members") {
-		t.Errorf("final check: %q", p.Status.Steps[7].Message)
+	if !strings.Contains(p.Status.Steps[8].Message, "3 members") {
+		t.Errorf("final check: %q", p.Status.Steps[8].Message)
 	}
 	// Amendment 2 (T026 F11): the refresh asked from the conversion's
 	// start until nothing waited, restarted w-2's cluster service (w-3
@@ -355,7 +374,7 @@ func TestTopology_HAPlanRunsToThreeMembers(t *testing.T) {
 	// Each operation belongs to the plan's step.
 	for _, n := range []resource.Node{f.primary, f.w2, f.w3} {
 		for _, op := range f.ops(n) {
-			if op.Spec.PlanID != "" && (op.Spec.PlanID != p.Metadata.ID || op.Spec.PlanStep < 2 || op.Spec.PlanStep > 7) {
+			if op.Spec.PlanID != "" && (op.Spec.PlanID != p.Metadata.ID || op.Spec.PlanStep < 2 || op.Spec.PlanStep > 8) {
 				t.Errorf("operation %s %+v", op.Spec.Type, op.Spec)
 			}
 		}
@@ -449,7 +468,7 @@ func (f *planFixture) drivePassOnly(id string) resource.TopologyPlan {
 	return f.plan(id)
 }
 
-// Criterion 11 (unit): a failure injected at each of the 8 steps stops the
+// Criterion 11 (unit): a failure injected at each of the 9 steps stops the
 // plan there, with its message and what state the cluster is in; later
 // steps never start. A missing object after the conversion stops at step
 // 4, naming it and the backup.
@@ -474,11 +493,15 @@ func TestTopology_AFailureStopsThePlanAtItsStep(t *testing.T) {
 		{4, nil, "Secret shop/db-password", backupPath},
 		{5, func(f *planFixture) { f.fail[resource.OpRestartCluster] = "k3s-agent didn't start" }, "didn't start", "restart it by hand"},
 		{6, func(f *planFixture) {
+			f.cluster.evictLeft = []reconcile.PodRef{{Namespace: "shop", Name: "db-0", Reason: reconcile.PodDisruptionBudget, Message: "0 allowed"}}
+			f.tick = time.Minute
+		}, "shop/db-0", "control plane is unchanged"},
+		{7, func(f *planFixture) {
 			f.fail[resource.OpJoinServer] = "the install script exited 1"
 			f.tick = time.Minute // the failed join's grace runs out
 		}, "exited 1", "two"},
-		{7, func(f *planFixture) { f.fail[resource.OpLeave] = "the uninstall script is missing" }, "uninstall script is missing", "Past the drain"},
-		{8, nil, "Deployment shop/web", "final check"},
+		{8, func(f *planFixture) { f.fail[resource.OpLeave] = "the uninstall script is missing" }, "uninstall script is missing", "goes on from here"},
+		{9, nil, "Deployment shop/web", "final check"},
 	} {
 		t.Run(fmt.Sprintf("step %d", tc.step), func(t *testing.T) {
 			f := newPlanFixture(t)
@@ -489,7 +512,7 @@ func TestTopology_AFailureStopsThePlanAtItsStep(t *testing.T) {
 				// The conversion loses an object it should have kept.
 				f.cluster.objects = append(f.cluster.objects, reconcile.ObjectRef{Kind: "Secret", Namespace: "shop", Name: "db-password", UID: "s1"})
 				f.dropOnConvert = true
-			case 8:
+			case 9:
 				f.dropOnFinal = true
 			}
 			if tc.step == 1 {
@@ -522,22 +545,35 @@ func TestTopology_AFailureStopsThePlanAtItsStep(t *testing.T) {
 			}
 			// The Node the plan took is handed back, Failed, not left
 			// Joining under a plan that's over.
-			if taken := map[int]resource.Node{6: f.w3, 7: f.w2}[tc.step]; taken.Metadata.ID != "" {
+			if taken := map[int]resource.Node{7: f.w3, 8: f.w2}[tc.step]; taken.Metadata.ID != "" {
+				reason := map[int]string{7: reconcile.ReasonJoinFailed, 8: reconcile.ReasonPromotionStopped}[tc.step]
 				if n := f.node(taken); n.Status.Phase != resource.NodeFailed || n.Status.PlanID != "" ||
-					condition2(n.Status.Conditions, resource.NodeConditionJoined).Reason != reconcile.ReasonJoinFailed {
+					condition2(n.Status.Conditions, resource.NodeConditionJoined).Reason != reason {
 					t.Errorf("%s: %s, plan %q", n.Metadata.Name, n.Status.Phase, n.Status.PlanID)
 				}
 			}
-			// The same plan isn't proposed again. (After step 4 or 5 the
-			// datastore is converted: a changed cluster, so a new plan
-			// without the conversion is proposed, for a person to weigh;
-			// after step 5, its cluster state says what to restart by
-			// hand first.)
+			// A new plan is proposed wherever one can go on, for a person to
+			// apply, and its approval says where this one stopped. Not
+			// after step 7: w-3 is Failed, and one worker is too few, so
+			// a person settles that first.
+			f.cluster.objectErr = nil
+			f.cluster.evictLeft = nil
 			f.beat()
 			f.propose()
+			var next []resource.TopologyPlan
 			for _, q := range f.plans() {
-				if tc.step != 4 && tc.step != 5 && q.Metadata.ID != p.Metadata.ID && q.Status.Phase == resource.PlanProposed {
-					t.Errorf("a failed plan was proposed again: %s", q.Metadata.Name)
+				if q.Status.Phase == resource.PlanProposed {
+					next = append(next, q)
+				}
+			}
+			if want := tc.step != 7 && tc.step != 9; (len(next) == 1) != want {
+				t.Fatalf("after step %d: %d plans proposed", tc.step, len(next))
+			}
+			if len(next) == 1 {
+				na := f.onlyApproval(resource.Node{Metadata: resource.Metadata{ID: next[0].Metadata.ID}})
+				if c := na.Status.Preview.Consequence; na.Status.Phase != resource.ApprovalPending || !strings.Contains(c, fmt.Sprintf("at step %d (", tc.step)) ||
+					!strings.Contains(c, "Only the Kubernetes control plane") {
+					t.Errorf("the next plan's approval is %s and says %q", na.Status.Phase, c)
 				}
 			}
 		})
@@ -622,7 +658,7 @@ func TestTopology_LostWriteAfterAJoinDoesntFailThePlan(t *testing.T) {
 	p, a := f.proposedHA()
 	f.decide(a, resource.ApprovalApproved)
 	for range 80 {
-		if p = f.drivePassOnly(p.Metadata.ID); p.Status.Current == 7 {
+		if p = f.drivePassOnly(p.Metadata.ID); p.Status.Current == 8 {
 			break
 		}
 		all, _ := f.ns.Nodes.List(context.Background(), store.ListOptions{})
@@ -631,18 +667,18 @@ func TestTopology_LostWriteAfterAJoinDoesntFailThePlan(t *testing.T) {
 		}
 		f.beat()
 	}
-	if p.Status.Current != 7 || f.node(f.w3).Status.Phase != resource.NodeJoined {
+	if p.Status.Current != 8 || f.node(f.w3).Status.Phase != resource.NodeJoined {
 		t.Fatalf("plan at %d, w-3 %s", p.Status.Current, f.node(f.w3).Status.Phase)
 	}
-	// Back to step 6 Running, as if its success was never written.
-	p.Status.Current, p.Status.Steps = 6, p.Status.Steps[:6]
-	p.Status.Steps[5].Phase, p.Status.Steps[5].FinishedAt = resource.StepRunning, time.Time{}
+	// Back to step 7 Running, as if its success was never written.
+	p.Status.Current, p.Status.Steps = 7, p.Status.Steps[:7]
+	p.Status.Steps[6].Phase, p.Status.Steps[6].FinishedAt = resource.StepRunning, time.Time{}
 	if _, err := f.ns.Plans.Update(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	if p = f.drivePassOnly(p.Metadata.ID); p.Status.Phase != resource.PlanRunning || p.Status.Current != 7 ||
-		p.Status.Steps[5].Phase != resource.StepSucceeded {
-		t.Fatalf("after the lost write: %s at %d, step 6 %+v", p.Status.Phase, p.Status.Current, p.Status.Steps[5])
+	if p = f.drivePassOnly(p.Metadata.ID); p.Status.Phase != resource.PlanRunning || p.Status.Current != 8 ||
+		p.Status.Steps[6].Phase != resource.StepSucceeded {
+		t.Fatalf("after the lost write: %s at %d, step 7 %+v", p.Status.Phase, p.Status.Current, p.Status.Steps[6])
 	}
 }
 
