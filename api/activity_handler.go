@@ -262,8 +262,10 @@ var activityReads = map[resource.Kind]string{
 	audit.KindNetworkVisibility:   policy.ActionPlatformRead,
 	audit.KindClusterCredential:   policy.ActionPlatformRead,
 	audit.KindSignInPage:          policy.ActionPlatformRead,
-	audit.KindIdentityCredential:  policy.ActionPlatformRead,
-	audit.KindIdentitySetup:       policy.ActionPlatformRead,
+	// Reading what was done isn't using kubectl, which only a person may.
+	audit.KindClusterObject:      policy.ActionPlatformRead,
+	audit.KindIdentityCredential: policy.ActionPlatformRead,
+	audit.KindIdentitySetup:      policy.ActionPlatformRead,
 	// A platform-wide route that was refused names no kind.
 	"": policy.ActionPlatformRead,
 }

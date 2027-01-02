@@ -52,6 +52,16 @@ func (a *approvalNodes) preview(ctx context.Context, act resource.ApprovalAction
 	if act.Verb == resource.ApprovalVerbRestore {
 		return a.restorePreview(ctx, act)
 	}
+	if act.Verb == resource.ApprovalVerbFastRecovery {
+		c, err := a.components.Get(ctx, act.Target.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err := reconcile.CheckFastRecovery(c); err != nil {
+			return nil, refuseVerb("%s", err.Error())
+		}
+		return &resource.ApprovalPreview{Consequence: reconcile.FastRecoveryRisk}, nil
+	}
 	if act.Verb == resource.ApprovalVerbApply {
 		p, err := a.plans.Get(ctx, act.Target.ID)
 		if err != nil {

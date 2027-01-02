@@ -147,6 +147,13 @@ RP-198 is closed. New: RP-399 (two members for some minutes), RP-400 (the backup
 - **Verify:** criteria 12 to 16 and 30, on kind; a test for each refusal, with scaling to zero tried by scale, patch, apply and edit, and writes to each kind without a namespace (a `NoExecute` taint too) and to the platform's namespaces; no write when the record can't be made; reading only while protection is on `report`; a blocked person's open watch ends in the time written down.
   And criteria 31 to 35: each way of the findings, through Serendip **and** straight at the API server as the person; apps, builds, backups and workload identities go on.
 
+**Done** (2027-01-02), on kind with the real `kubectl` and on a whole install on Google Cloud. Results, and which were tried where: `verification.md`. What a person sees: `docs/guides/kubectl.md`.
+- **One table** makes Serendip's check and Kubernetes' roles; admission rules see the object whichever way it's written. Each holds without the others, but for reading (RP-407).
+- **Settings, Protection** says whether the cluster limits `kubectl` and which namespaces are without the pod rules.
+- **An assistant's `recovery: fast`** is the `fastRecovery` Approval. A person who may change the app sets it directly, as before.
+- **Trying it found** that Serendip's volume backups wouldn't have passed *baseline*. Fixed.
+- New: RP-406 to RP-410. RP-387 and S14 stay open for spec 039.
+
 ### T011: `serendip kubeconfig`
 - **Do:** the command and the credential helper, on Windows, macOS and Linux.
 - **Files:** `cmd/serendip/`.
@@ -185,6 +192,7 @@ RP-198 is closed. New: RP-399 (two members for some minutes), RP-400 (the backup
 - **Do:** all criteria in `verification.md`; the user's walk; one PR.
 - **Also from T004,** on staging: placement, borrowing, a build pulled on another machine and the policies' repair, with Cilium and real K3s machines that join with their agents, and a machine lost for real (`verification.md`, "Not seen yet").
 - **Also from T008** (the user, 2027-01-01): how long the Kubernetes API is away during the first conversion of the datastore, with a probe that's seen to work first: it has to show a stop that's made on purpose.
+- **Also from T010** (`verification.md`, "Not seen yet"): `kubectl` through the real gateway; every namespace of staging and the L480 (`room` too) checked before the pod rules; an assistant's `recovery: fast` with a real sign-in.
 - **Also from T009:** the last changes for Longhorn in named pools (an older install's setting, and its machines not counted until it's in use) are in unit tests only.
 - **Before it closes:** every item of `verification.md`, "Not seen yet", is seen, or the user has accepted that it isn't.
 - **Verify:** 35 of 35 pass, and the user accepts the pages.

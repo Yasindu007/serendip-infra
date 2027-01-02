@@ -89,7 +89,7 @@ var placementNotes = func() map[string]string {
 	const (
 		component = `. spec.pool is the NodePool it runs in, by ID (its Environment's, or the apps pool, when left out). ` +
 			`spec.recovery "fast" starts a new copy 60 seconds after its machine is gone instead of 5 minutes. A machine that's only cut off goes on running the old copy, so the app then runs twice, for as long as that lasts, and can do timed jobs, queued work and writes to other systems twice. ` +
-			`It's never on by itself: set it only when the app's owner has said that this is safe. Refused with a volume`
+			`It's never on by itself. An assistant can't set it: it asks with approvals_request (verb fastRecovery, kind Component), and a person who is the app's Owner decides. Turning it off needs no one. Refused with a volume`
 		deployment  = `. spec.overrides.config.replicas is how many copies run. Left out of a new one, it's 1, or 2 in a production Environment with two machines on, for an app without a volume that is open to the outside or names a health path (environments copies says which, and why). Set 1 for an app that can't run beside itself`
 		environment = `. spec.pool is the NodePool its apps run in, by ID, unless a Component names another; the apps pool when left out`
 		pool        = `. A new pool is for apps: {"metadata": {"name": "gpu"}, "spec": {"borrows": false}}. spec.borrows true lets its apps run on the platform pool's machines while none of its own is on; otherwise they wait. Machines go in with node move-pool. Only an Owner at /, and a person`

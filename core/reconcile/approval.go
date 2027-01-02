@@ -231,12 +231,22 @@ func decidedLegitimately(a resource.Approval) error {
 	switch {
 	case d == nil:
 		return errors.New("the approval records no decision")
+	case d.ByPolicy && a.Spec.Action.Verb == resource.ApprovalVerbFastRecovery && byAssistant(a.Status.RequestedBy.Principal):
+		return errors.New("an assistant's request for fast recovery is the app's Owner's to decide")
 	case d.ByPolicy:
 		return nil
 	case d.By == nil || d.By.Principal == nil:
 		return errors.New("the approval records no approver")
+	case a.Spec.Action.Verb == resource.ApprovalVerbFastRecovery && d.By.Principal.Type != resource.PrincipalPerson:
+		return errors.New("only a person can agree to fast recovery")
 	}
-	return policy.MayDecide(policy.Principal{Type: d.By.Principal.Type, ID: d.By.Principal.ID}, a.Status.RequestedBy.Principal)
+	return policy.MayDecide(policy.Principal{Type: d.By.Principal.Type, ID: d.By.Principal.ID, Via: d.By.Principal.Via}, a.Status.RequestedBy.Principal)
+}
+
+// byAssistant reports whether an agent, or a person's AI assistant, asked.
+// Nobody known counts as one.
+func byAssistant(p *resource.PrincipalRef) bool {
+	return p == nil || p.Type == resource.PrincipalAgent || p.Via != ""
 }
 
 // executionDecision is what the delete's audit rows record as the decision

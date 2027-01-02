@@ -57,6 +57,7 @@ const defaultReensureInterval = 5 * time.Minute
 // to lazy provider handles, and the background plan that sets the real
 // providers up.
 type kubeWiring struct {
+	names openchoreo.Names // what the platform calls Serendip's resources
 	// client and deployments are what backups run on (spec 032).
 	client *kubernetes.Client
 	// gate keeps two things from stopping or setting up the same platform
@@ -108,7 +109,7 @@ type kubeWiring struct {
 	identityCredential func(ctx context.Context) (string, error)
 	// compute is the Compute capability (spec 031): the node reconcilers
 	// and the node routes read and drain machines through it (T018-T021).
-	compute reconcile.NodeCluster
+	compute *computekube.Provider
 	// copies is the replicated storage package's, for drains and removals.
 	copies reconcile.VolumeCopies
 	login  *lazyLogin
@@ -739,7 +740,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client).UseNames(names.Of)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	}, gate)
-	return &kubeWiring{client: client, gate: gate, mover: mover, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, members: members, access: access, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, identityCredential: identityDeployer.WorkingCredential, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
+	return &kubeWiring{client: client, names: names, gate: gate, mover: mover, clusterIdentity: kubernetes.NewClusterIdentity(client, cfg, kubeconfigPath), deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, terminals: terminals, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, confirm: confirm, directory: directory, members: members, access: access, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, identityCredential: identityDeployer.WorkingCredential, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, names, observability, rollupAfter), compute: compute, findApp: appFinder(db, names), copies: replicatedClaims}, nil
 }
@@ -815,8 +816,11 @@ func newCompute(client *kubernetes.Client, registry *provider.Registry) *compute
 		PlatformNamespaces: platformPackages(),
 		AppsNamespaces:     []string{buildplane.RunNamespace},
 		ManagedLabels:      openchoreo.ManagedLabels,
-		ComponentLabel:     openchoreo.ComponentLabel,
-		EnvironmentLabel:   openchoreo.EnvironmentLabel,
+		// Cilium's, the gateway's and the certificate manager's are among the
+		// platform's own. These start what the platform makes as it goes.
+		ReservedNames:    []string{"serendip", "openchoreo", "kube-", "dp-", "workflows-", "cattle-", "cilium", "longhorn"},
+		ComponentLabel:   openchoreo.ComponentLabel,
+		EnvironmentLabel: openchoreo.EnvironmentLabel,
 	})
 	registry.Register(capCompute, c)
 	return c
@@ -1040,8 +1044,9 @@ func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secr
 	// The node verbs (spec 031) write desired state; the Node reconciler
 	// carries it out.
 	r.WithNodeVerbs(reconcile.NodeVerbs{Atomic: sqlite.NewDB(db), Approvals: approvals, Nodes: nodes.Nodes, Plans: nodes.Plans, Pools: nodes.Pools, LocalVolumes: volumes, HeldVolumes: held,
-		Volumes: sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey),
-		Points:  sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint)})
+		Volumes:    sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey),
+		Points:     sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint),
+		Components: sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).SetBus(bus).SetResourceUniqueKey(resource.ComponentKey)})
 	// Resync revisits only unsettled approvals, by their index: approvals
 	// only grow, so listing them all every resync would too.
 	engine.Register(resource.KindApproval, r, func(ctx context.Context) ([]graph.ResourceRef, error) {

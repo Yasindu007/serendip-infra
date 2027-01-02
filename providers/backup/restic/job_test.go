@@ -125,7 +125,7 @@ func TestStartBackup(t *testing.T) {
 		}
 	}
 	for _, want := range []string{`"backoffLimit":0`, `"activeDeadlineSeconds":1800`, `"automountServiceAccountToken":false`,
-		`"add":["DAC_READ_SEARCH"]`, `"drop":["ALL"]`, `"readOnlyRootFilesystem":true`, `{"claimName":"vol-v1-0","readOnly":true}`} {
+		`"add":["DAC_OVERRIDE"]`, `"drop":["ALL"]`, `"readOnlyRootFilesystem":true`, `{"claimName":"vol-v1-0","readOnly":true}`} {
 		if !strings.Contains(job, want) {
 			t.Errorf("the Job lacks %s", want)
 		}

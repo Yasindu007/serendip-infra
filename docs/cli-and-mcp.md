@@ -224,9 +224,10 @@ serendip people add --username ann --email ann@example.com --name "Ann Lee" \
   `deployments_failure`, `failures_node`, `failures_list`, `environments_copies`). It has no tool that changes a
   pool, and the API refuses it. It asks for a machine's move with `approvals_request`
   (`movePool`), which waits for a person, also when it acts for an Owner.
-  Copies, `recovery` and an app's pool are fields of an app, so it can write them where
-  its person may change the app. Its tools tell it to set `recovery` only when the app's owner has
-  said that two at once is safe; the API can't check that.
+  Copies and an app's pool are fields of an app, so it can write them where
+  its person may change the app. **`recovery: fast` it can't set:** the API refuses it, and it asks with
+  `approvals_request` (`fastRecovery` on the Component). A person who is Owner of the app decides, never the
+  assistant, also when it acts for that Owner. Turning it off needs nobody.
 
 ## Secret values
 

@@ -67,6 +67,10 @@ export function actionText(a: Approval): string {
       return `Apply topology plan ${name}`;
     case "restore":
       return `Restore a backup over volume ${name}`;
+    case "movePool":
+      return `Move node ${name} to another pool`;
+    case "fastRecovery":
+      return `Let app ${name} recover fast`;
     default:
       return `Delete ${countOf(t.kind ?? "", 1).slice(2)} ${name}`;
   }
@@ -84,6 +88,10 @@ export function decideAction(a: Approval): string {
       return nodeActions.planApply;
     case "restore":
       return "serendip/volumes/restore/action";
+    case "movePool":
+      return "serendip/nodes/movePool/action";
+    case "fastRecovery":
+      return "serendip/components/approveFastRecovery/action";
     default:
       return action(act.target.kind ?? "", "delete");
   }
@@ -102,6 +110,10 @@ function approveWords(a: Approval): string {
       return "Its steps run one at a time, each checked before the next.";
     case "restore":
       return "The backup replaces the volume's data. Anything written since is lost.";
+    case "movePool":
+      return "What runs on it moves to machines of its own pool.";
+    case "fastRecovery":
+      return "If its machine is only cut off, the app runs twice until that's over.";
     default:
       return "It's deleted at once, and can't be undone.";
   }
@@ -438,6 +450,7 @@ function PreviewView({ a }: { a: Approval }) {
   const act = a.spec.action;
   const target = act.target;
   if (act.verb === "restore") return <RestorePreview a={a} />;
+  if (act.verb === "fastRecovery") return <KeyValueList items={[["App", st(a)], ["What it risks", p?.consequence ?? "Not known"]]} />;
   const link = target.kind === "TopologyPlan" ? `/nodes/plans/${encodeURIComponent(target.id ?? "")}` : `/nodes/${encodeURIComponent(target.id ?? "")}`;
   const items: Array<[string, ReactNode]> = [[target.kind === "TopologyPlan" ? "Plan" : "Node", <Link to={link}>{st(a)}</Link>]];
   if (act.role) items.push(["Role", roleText(act.role)]);

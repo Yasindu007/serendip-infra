@@ -66,6 +66,13 @@ const (
 	// ProtectionPlatformAPI is True while other pods can't reach the
 	// application platform's own API, which would go around Serendip.
 	ProtectionPlatformAPI = "PlatformAPIClosed"
+	// ProtectionDirectAccess is True while the cluster refuses, by itself,
+	// what a person's own tool mustn't do (spec 041, ADR 0040). Without it
+	// such a tool only reads.
+	ProtectionDirectAccess = "DirectAccessGuarded"
+	// ProtectionPodRules is True while every namespace outside the
+	// platform's own refuses pods that could reach the machine.
+	ProtectionPodRules = "PodRules"
 )
 
 // ProtectionStatus is what the protection reconciler last saw.

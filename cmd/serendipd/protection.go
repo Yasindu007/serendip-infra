@@ -28,6 +28,9 @@ func registerProtection(engine *reconcile.Engine, db *sql.DB, kube *kubeWiring) 
 		opts = append(opts, api.WithDirectChanges(p.DirectChanges))
 	}
 	r := reconcile.NewProtectionReconciler(sqlite.NewProtection(db), protector, whoAmI, kubernetes.ClusterUser)
+	if kube != nil {
+		r.WithAccessRules(kube.compute)
+	}
 	engine.Register(resource.KindProtection, r, func(context.Context) ([]graph.ResourceRef, error) {
 		return []graph.ResourceRef{reconcile.ProtectionRef}, nil
 	})

@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2027-01-01 (spec 041 T009 done, T010 investigated)
+Last updated: 2027-01-02 (spec 041 T010 done)
 
 ## Current phase
 
@@ -39,7 +39,9 @@ and `verification.md`. ADR 0035, ADR 0036; RP-340 to RP-367; migrations 0021 to 
 - **T008 is accepted by the user** (2027-01-01): RP-398 (*Recreate*) waits for a real app that needs it; RP-399's window with two members is accepted, named in the Approval, and studied; T016 measures the API's time away in the first conversion; the Windows CLI bug stays #743.
 - **T009, moving the platform services, is done** (#733), on real machines: one Approval moves them, each away 12 to 43 s, with everything the same afterwards, also with `serendipd` killed in the middle. A second Approval deletes the old files. Still one copy of each (RP-402). Replicated storage works in named pools on new installs (RP-390).
 - **T009 is accepted by the user** (2027-01-01). Its checks that are in unit tests only went to T016.
-- **NOW: T010,** `kubectl` through Serendip from a list (ADR 0040), *baseline* pod rules, and the Approval for an assistant's `recovery: fast`. The user's five decisions are in `spec.md` (13 to 17). Order: 041, 042, 039; 043 beside them.
+- **T010, `kubectl` through Serendip, is done** (#734): a list (ADR 0040), checked by Serendip, by Kubernetes' roles and by admission; *baseline* pod rules everywhere but the platform; the `fastRecovery` Approval for an assistant. Tried on kind with `kubectl` and on a whole install. New: RP-406 to RP-410. RP-387 and S14 stay open and block GA (spec 039).
+  Not seen: the real gateway, staging and the L480 (T016). **An update to this version puts the pod rules on every namespace that passes,** `room` on the L480 included; one that doesn't pass is left and named.
+- **NOW: T011,** `serendip kubeconfig`: the command and the credential helper, which sends the password proof to `POST /v1/clusteraccess/confirm`. Order: 041, 042, 039; 043 beside them.
 - **T004's test is cleaned up:** the test `serendipd`, the kind cluster `t041-place` and `D:\t041\t004` with its admin key are gone.
 - **Default alerts for placement, backups and certificates:** approved by the user 2026-12-31 as a separate small change, spec 043 (`specs/043-default-alerts/spec.md`, a draft with their ten requirements). Next there: its defaults and open questions, for the user's yes. It must not delay T005.
 - **RP-041** (anyone in the cluster can push to the image registry) **blocks GA** (the user, 2026-12-31): a small spec of its own, not written yet, for deploy by digest, then sign-in and TLS for pushes. Not part of T005; its second part goes well with T009.

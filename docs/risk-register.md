@@ -442,6 +442,11 @@ about ThunderID and OpenRiti that we reported or asked for is in `docs/upstream/
 | RP-403 | A platform service's old files stay readable on the old machine until a person deletes them | Security (low), capacity | Accepted | Spec 041 T009, 2027-01-01 |
 | RP-404 | Some parts of Kubernetes' network and storage have no memory request, or a small one | Capacity (low) | Accepted | Spec 041 T009, 2027-01-01 |
 | RP-405 | Serendip stopped twice at two exact moments can send a service back that served for a moment from its new files | Correctness (low) | Accepted | Spec 041 T009, 2027-01-01 |
+| RP-406 | With `kubectl`, an Owner's new image in an app can read the Secrets the app has | Security (low) | Accepted: a deploy can too | Spec 041 T010, 2027-01-02 |
+| RP-407 | Some of `kubectl`'s limits are Serendip's check alone, not the cluster's as well | Security (low) | Accepted | Spec 041 T010, 2027-01-02 |
+| RP-408 | A namespace whose pods are made on demand can look fine when its pod rules are checked | Availability | Accepted, with a way out | Spec 041 T010, 2027-01-02 |
+| RP-409 | On a cluster older than Kubernetes 1.36 `kubectl` only reads, and nothing makes new namespaces *baseline* | Compatibility | Accepted | Spec 041 T010, 2027-01-02 |
+| RP-410 | A change sent as YAML or in `kubectl`'s binary form has no field names in Activity | Audit (low) | Accepted | Spec 041 T010, 2027-01-02 |
 
 ---
 
@@ -8991,7 +8996,8 @@ The text below is the T013 record.
 - **Until it's closed:** no page, command, alert or document may say that blocking somebody ends their access to the cluster. After blocking an Owner, look in Activity for the tokens, certificates and role bindings they made, and delete those.
 - **Investigated 2027-01-01** (`specs/041-node-pools-and-cluster-access/testdata/t010-findings.md`): the ways are more and shorter than this entry says. One `HelmChart` object, or one pod with the host's files, gives the whole cluster. Rules that close them are proposed; the user decides before T010.
 - **Decided by the user, 2027-01-01** (ADR 0040): T010 closes it for what goes through Serendip's `kubectl`. It stays open, and blocks GA, for root on a machine, credentials made before, the platform's own wide accounts and the life of tokens (spec 039).
-- **Revisit when:** before spec 041's T010, and when spec 039 starts.
+- **Done 2027-01-02** (T010, `verification.md`): each way of the findings is refused through Serendip, and by the cluster itself for the same person.
+- **Revisit when:** spec 039 starts.
 
 ## RP-388 — Borrowing, Serendip and the gateway need machine 1
 
@@ -9086,6 +9092,7 @@ The text below is the T013 record.
 - **Not solved by leaving it off:** the usual wait only makes it start later. An app that must never run twice needs a lock of its own, or a volume.
 - **Where it's said** (T007): the flag's help, the tool an assistant writes apps with, and `cli-and-mcp.md`. An assistant may set it where its person may change the app; its tool says to do so only when the owner has said it's safe, and the API can't check that.
 - **Decided by the user, 2027-01-01:** an assistant that asks for it needs an Approval by the app's human Owner, enforced by the server (spec 041 T010).
+- **Done 2027-01-02** (T010): the API refuses it from an assistant, on every way an app is written. The `fastRecovery` Approval is checked again as it's carried out: a person, not through an assistant, and never the policy by itself.
 - **Revisit when:** T013 puts the choice in the console: its text has to say this.
 
 ## RP-397 — When a machine dies, a two-copy app still loses the requests that were on their way to it
@@ -9175,3 +9182,42 @@ The text below is the T013 record.
 - **What:** a service didn't start on its new files and is being sent back. Serendip stops there. At its next start the service is found on the new files and given another chance; it serves, and Serendip stops again before it writes that down; then the service fails for 5 minutes. It's sent back to its old files, without what was written in that moment.
 - **What's kept:** the new files, marked as a copy that failed, until a person's Approval deletes them.
 - **Revisit when:** it's ever seen.
+
+## RP-406 — With `kubectl`, an Owner's new image in an app can read the Secrets the app has
+
+- **Kind:** security (low). **Status:** Accepted, 2027-01-02 (spec 041 T010, ADR 0040).
+- **What:** an Owner may change an app's image or command with `kubectl`. The app keeps its Secrets and its identity, so the new image can read them. So can a shell in it.
+- **Why:** refusing it would refuse restarts and hotfixes. A deploy in Serendip, or its terminal, can do the same.
+- **What limits it:** only an Owner at `/`; a pod can't be *given* a Secret, an account or a token it didn't have; the change is in Activity; Serendip's next deploy puts its own image back.
+- **Revisit when:** somebody other than an Owner gets to change things this way.
+
+## RP-407 — Some of `kubectl`'s limits are Serendip's check alone
+
+- **Kind:** security (low). **Status:** Accepted, 2027-01-02 (spec 041 T010).
+- **What:** Kubernetes' roles can't say "everywhere but these namespaces" for reading, and its admission rules aren't asked about it. So these are refused by Serendip only: ConfigMaps and logs of the platform's namespaces, the password before a shell or a port-forward, and whether an environment allows terminals.
+- **What limits it:** nobody reaches the API server with these groups but through Serendip. Every *change* is refused in both.
+- **When the cluster's administrator removes a rule,** `kubectl` can still write for up to 10 seconds, until Serendip looks again. Then it only reads, until 10 seconds after the rules are back. In that gap Serendip's check and Kubernetes' roles still hold, but not what only admission sees (a scale to zero in a patch, a pod nobody makes again). Only root on a machine can remove one.
+- **Port-forward isn't tied to the terminals setting:** it reaches a port the app serves, and no process. It takes an Owner and the password.
+- **Revisit when:** Kubernetes can exclude a namespace in a role.
+
+## RP-408 — A namespace whose pods are made on demand can look fine when its pod rules are checked
+
+- **Kind:** availability. **Status:** Accepted, 2027-01-02 (spec 041 T010).
+- **What:** before a namespace gets the *baseline* rules, Serendip checks its running pods and the templates of its Deployments, StatefulSets, DaemonSets and CronJobs. An operator that makes a privileged pod only when asked shows nothing of that. Its pod is then refused.
+- **Found this way in Serendip's own code:** the backup of a volume ran with a right that *baseline* refuses (`DAC_READ_SEARCH`). It has one that *baseline* allows now, on a volume mounted read-only. Builds are privileged, in a namespace of the platform's own, which has no such rules.
+- **What you see:** the pod's controller says "violates PodSecurity baseline" in its events.
+- **The way out:** as root on the machine, change the level of that namespace. Serendip's rule lets the cluster's administrator do that, but the next check finds it without the level and puts it back if nothing there fails. So the operator's pod has to be running then, or its template there. A lasting exception isn't there yet.
+- **Revisit when:** somebody runs such an operator: a list of exceptions, decided by an Owner with an Approval.
+
+## RP-409 — On a cluster older than Kubernetes 1.36 `kubectl` only reads
+
+- **Kind:** compatibility. **Status:** Accepted, 2027-01-02 (spec 041 T010).
+- **What:** the rules that make new namespaces *baseline* are `MutatingAdmissionPolicy`, which is stable since 1.36. Without it, writing with `kubectl` stays off. Namespaces that are there are still checked and get the level.
+- **What limits it:** Serendip installs 1.36.4. Only an older cluster somebody brought is affected, and Settings, Protection says so.
+
+## RP-410 — A change sent as YAML or in `kubectl`'s binary form has no field names in Activity
+
+- **Kind:** audit (low). **Status:** Accepted, 2027-01-02 (spec 041 T010).
+- **What:** `kubectl create namespace`, `create deployment` and `apply --server-side` send forms that Serendip doesn't take apart. The entry has who, when, the object and that the fields aren't listed. A scale has its number in both forms `kubectl scale` uses, but not as YAML.
+- **What limits it:** what a change may do is checked by the cluster on the stored object, whatever form it came in.
+- **Revisit when:** somebody needs the fields: a YAML reader is a new dependency, and needs an ADR.

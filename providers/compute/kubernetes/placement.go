@@ -344,6 +344,17 @@ func (p *Provider) EnsureRules(ctx context.Context, strict bool) error {
 	if strict {
 		want = append(want, p.strictRules()...)
 	}
+	if err := p.ensureRules(ctx, want); err != nil {
+		return err
+	}
+	if strict {
+		return nil
+	}
+	return p.removeRules(ctx, p.strictRules())
+}
+
+// ensureRules writes what's missing or differs, in order.
+func (p *Provider) ensureRules(ctx context.Context, want []rule) error {
 	for _, r := range want {
 		got, err := p.client.Get(ctx, r.path())
 		if errors.Is(err, kube.ErrNotFound) {
@@ -366,10 +377,7 @@ func (p *Provider) EnsureRules(ctx context.Context, strict bool) error {
 			return ruleError("change", r, err)
 		}
 	}
-	if strict {
-		return nil
-	}
-	return p.removeRules(ctx, p.strictRules())
+	return nil
 }
 
 // RemoveRules takes the policies away. The priority classes stay: a pod

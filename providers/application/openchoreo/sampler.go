@@ -305,6 +305,17 @@ func DeploymentOf(names Names, deps []resource.Deployment, component, environmen
 	return objectNames{given: names}.holderIndex(deps)[holderKey{component, environment}]
 }
 
+// EnvironmentOf finds the Environment whose platform name is label, among
+// envs; "" when none has it.
+func EnvironmentOf(names Names, envs []resource.Environment, label string) string {
+	for _, e := range envs {
+		if (objectNames{given: names}).environmentObjectName(e.Metadata.ID) == label {
+			return e.Metadata.ID
+		}
+	}
+	return ""
+}
+
 // holder attributes an object: to the Deployment its platform labels name,
 // else to the platform in a platform namespace, else unattributed. Labels
 // that name no Deployment are never guessed from.

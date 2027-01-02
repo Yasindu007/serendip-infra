@@ -18,13 +18,14 @@ import (
 // nodeVerbFixture is a Node store, a plan store and an approval store
 // on one database, and a reconciler that executes the node verbs.
 type nodeVerbFixture struct {
-	t         *testing.T
-	ns        sqlite.NodeStores
-	approvals *sqlite.Store[resource.ApprovalSpec, resource.ApprovalStatus]
-	now       time.Time
-	volumes   []string // the bound local volumes LocalVolumes reports
-	volErr    error
-	r         *reconcile.ApprovalReconciler
+	t          *testing.T
+	ns         sqlite.NodeStores
+	approvals  *sqlite.Store[resource.ApprovalSpec, resource.ApprovalStatus]
+	components *sqlite.Store[resource.ComponentSpec, resource.ComponentStatus]
+	now        time.Time
+	volumes    []string // the bound local volumes LocalVolumes reports
+	volErr     error
+	r          *reconcile.ApprovalReconciler
 }
 
 func newNodeVerbFixture(t *testing.T, withVerbs bool) *nodeVerbFixture {
@@ -40,6 +41,7 @@ func newNodeVerbFixture(t *testing.T, withVerbs bool) *nodeVerbFixture {
 	}
 	f := &nodeVerbFixture{t: t, ns: sqlite.NewNodeStores(db, nil), now: time.Now().UTC()}
 	f.approvals = sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval)
+	f.components = sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent)
 	exists := func(ctx context.Context, kind resource.Kind, id string) (bool, error) {
 		return sqlite.ResourceExists(ctx, db, kind, id)
 	}
@@ -51,6 +53,7 @@ func newNodeVerbFixture(t *testing.T, withVerbs bool) *nodeVerbFixture {
 	if withVerbs {
 		f.r.WithNodeVerbs(reconcile.NodeVerbs{
 			Atomic: sqlite.NewDB(db), Approvals: f.approvals, Nodes: f.ns.Nodes, Plans: f.ns.Plans, Pools: f.ns.Pools,
+			Components: f.components,
 			LocalVolumes: func(context.Context, string) ([]reconcile.VolumeRef, error) {
 				return volumeRefs(f.volumes...), f.volErr
 			},

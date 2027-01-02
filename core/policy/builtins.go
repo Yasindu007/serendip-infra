@@ -329,6 +329,29 @@ const (
 	ActionProtectionWrite = "serendip/platform/protection/write"
 )
 
+// Direct access to the cluster, with a person's own kubectl (specs/041, ADR
+// 0039 and 0040), decided at "/": a cluster has no Projects. Reader reads
+// through "*/read"; the others are an Owner's. All are a person's alone
+// (agents.go). (Azure: AKS' RBAC Reader, Writer and Cluster Admin.)
+const (
+	clusterAccessPrefix     = "serendip/clusteraccess/"
+	ActionClusterAccessRead = clusterAccessPrefix + "read"
+	// ActionClusterAccessPlatformLogs reads the logs of the platform's own
+	// services.
+	ActionClusterAccessPlatformLogs = clusterAccessPrefix + "platformLogs/action"
+	ActionClusterAccessWrite        = clusterAccessPrefix + "write"
+	// ActionClusterAccessShell opens a shell or a port-forward.
+	ActionClusterAccessShell = clusterAccessPrefix + "shell/action"
+)
+
+// Fast recovery (specs/041 plan decision 19): an app that may run twice.
+// Asking is part of writing a Component, and waits for a person when an agent
+// or an assistant asks (agents.go). Agreeing is an Owner's, themselves.
+const (
+	ActionComponentFastRecovery        = "serendip/components/fastRecovery/action"
+	ActionComponentApproveFastRecovery = "serendip/components/approveFastRecovery/action"
+)
+
 // Terminal actions (specs/035 plan decision 15). Both are in Contributor's
 // NotActions: whoever is in a container can read every Secret given to it,
 // which Contributor may not. (Azure: Microsoft.App/containerApps/exec/action,
@@ -395,7 +418,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, node pools, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, open a terminal in an app or allow terminals in an environment, see or manage people and groups, change the sign-in settings, or finish the first setup.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, node pools, topology plans, backup vaults or the platform's own backups, change the domain and certificates, change the cluster's protection, change the cluster with kubectl, agree to an assistant's request for fast recovery, open a terminal in an app or allow terminals in an environment, see or manage people and groups, change the sign-in settings, or finish the first setup.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
@@ -404,6 +427,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions,
 				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions, ActionSetupFinish,
 				ActionHTTPSWrite, ActionCertificatesWrite, ActionCertificatesDelete, ActionProtectionWrite,
+				ActionComponentApproveFastRecovery, ActionClusterAccessPlatformLogs, ActionClusterAccessWrite, ActionClusterAccessShell,
 				ActionDeploymentTerminal, ActionEnvironmentAllowTerminals, actionPeople, actionGroups, ActionSignInSettingsWrite},
 		}},
 	},

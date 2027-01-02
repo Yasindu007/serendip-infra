@@ -93,6 +93,9 @@ func (h *ComponentHandler) admit(ctx context.Context, v workloadView, c resource
 	if err := resource.ValidateComponentRecovery(c.Spec); err != nil {
 		return ctx, err
 	}
+	if err := fastRecovery(ctx, c, current); err != nil {
+		return ctx, err
+	}
 	ctx, err := h.checkDependencies(ctx, v, c, current)
 	if err != nil {
 		return ctx, err

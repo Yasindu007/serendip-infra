@@ -28,7 +28,8 @@ interface.
   an exclusive lock, so a shared repository would block other volumes,
   and damage stays within one volume.
 - **Least privilege.** A backup mounts the volume read-only and adds only
-  `DAC_READ_SEARCH`. A restore adds `CHOWN`, `DAC_OVERRIDE` and `FOWNER`.
+  `DAC_OVERRIDE` (until spec 041 `DAC_READ_SEARCH`, which the baseline pod
+  rules refuse; the read-only mount is what stops writing). A restore adds `CHOWN`, `DAC_OVERRIDE` and `FOWNER`.
   Neither gets an API-server token.
 - **Exit codes decide the result,** never the message text. 0 is the only
   success. 3 means some files couldn't be read, and the backup is

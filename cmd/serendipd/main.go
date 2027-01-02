@@ -449,6 +449,12 @@ func run() error {
 	}
 	serverOpts = append(serverOpts, api.WithHTTPS(https.options))
 	serverOpts = append(serverOpts, registerProtection(engine, db, kube)...)
+	if kube != nil {
+		if err := sqlite.NewClusterAccess(db).EndLeftOpen(ctx, "serendipStopped"); err != nil {
+			log.Printf("serendipd: kubectl sessions left open by the last stop: %v", err)
+		}
+		serverOpts = append(serverOpts, api.WithClusterAccess(newClusterGate(db, kube)))
+	}
 	// Terminals in running apps (spec 035). They end before the server is
 	// asked to stop, which waits for their streams, and before db closes.
 	endTerminals := func() {}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { apiFetch, apiList } from "../api/client";
 import type { DirectChange, ProtectionMode, ProtectionView } from "../api/protection";
 import type { Application, Component, Condition, Deployment, Environment } from "../api/types";
@@ -108,9 +108,13 @@ function Now({ v, now }: { v: ProtectionView; now: Date }) {
   const identity = findCondition(conds, "Identity");
   const api = findCondition(conds, "PlatformAPIClosed");
   const known = stateOf(identity, "Its own", "Not its own");
+  const direct = findCondition(conds, "DirectAccessGuarded");
+  const pods = findCondition(conds, "PodRules");
+  const guarded = stateOf(direct, "Limited by the cluster itself", "Only reads");
+  const podRules = stateOf(pods, "In every namespace of apps", "Not in every namespace");
   const closed = stateOf(api, "Closed by a network rule", "Open to other pods");
   // What's wrong is said where it's seen; what's as it should be isn't.
-  const wrong = [words.kind === "error" || words.word === "Can't tell" ? findCondition(conds, "Protected") : undefined, known.kind === "error" ? identity : undefined, closed.kind === "error" ? api : undefined].filter((c) => c?.message);
+  const wrong = [words.kind === "error" || words.word === "Can't tell" ? findCondition(conds, "Protected") : undefined, known.kind === "error" ? identity : undefined, closed.kind === "error" ? api : undefined, guarded.kind === "error" ? direct : undefined, podRules.kind === "error" ? pods : undefined].filter((c) => c?.message);
   return (
     <section className="section" aria-labelledby="protection-now">
       <h2 id="protection-now" className="section-title">
@@ -122,6 +126,8 @@ function Now({ v, now }: { v: ProtectionView; now: Date }) {
           ["Now", <StatusText kind={words.kind}>{words.word}</StatusText>],
           ["Serendip's name in the cluster", <StatusText kind={known.kind}>{known.word}</StatusText>],
           ["The platform's own API", <StatusText kind={closed.kind}>{closed.word}</StatusText>],
+          ...(direct ? [["kubectl", <StatusText kind={guarded.kind}>{guarded.word}</StatusText>] as [string, ReactNode]] : []),
+          ...(pods ? [["Baseline rules for pods", <StatusText kind={podRules.kind}>{podRules.word}</StatusText>] as [string, ReactNode]] : []),
           ["Setting changed", v.updatedAt && v.updatedBy ? `${formatAge(v.updatedAt, now)} by ${v.updatedBy}` : "Never"],
         ]}
       />

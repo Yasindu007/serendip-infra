@@ -37,6 +37,8 @@ const deleted = entry(4, {
   ],
 });
 const none = knownFrom([]);
+const direct = (verb: ActivityEntry["verb"], over: Record<string, unknown>, e: Partial<ActivityEntry> = {}) =>
+  entry(5, { interface: "kubectl", verb, resource: { kind: "ClusterObject", id: "shop/deployments web" }, changes: Object.entries(over).map(([k, to]) => ({ field: `kubectl.${k}`, to })), ...e });
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 let calls: string[];
@@ -73,6 +75,13 @@ afterEach(() => {
 });
 
 describe("the list", () => {
+  it("says what somebody did in the cluster with kubectl", () => {
+    expect(titleOf(direct("action", { verb: "patch", object: "deployments web", namespace: "shop" }), none)).toBe("kubectl patch on shop/deployments web");
+    expect(titleOf(direct("session", { verb: "exec", object: "pods web-1", namespace: "shop", session: "s" }), none)).toBe("Opened a kubectl session with shop/pods web-1");
+    expect(titleOf(direct("session", { verb: "exec", object: "pods web-1", namespace: "shop", session: "s", endedBecause: "it was closed" }), none)).toBe("Closed a kubectl session with shop/pods web-1");
+    expect(titleOf(direct("action", {}, { result: "refused" }), none)).toBe("Tried to use kubectl on the cluster");
+  });
+
   it("says what was done, by whom, and an agent for whom", async () => {
     serve(one([entry(1), agents, refused, deleted]));
     render(<App />);

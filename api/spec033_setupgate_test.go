@@ -38,7 +38,9 @@ func TestSpec033_NotSetUpRefusesEverything(t *testing.T) {
 			}
 		}
 		got := w.do("tok-owner", method, path, body)
-		notSetUp := got.Code == http.StatusConflict && strings.Contains(got.Body.String(), api.ProblemNotSetUp)
+		notSetUp := got.Code == http.StatusConflict && (strings.Contains(got.Body.String(), api.ProblemNotSetUp) ||
+			// kubectl is told in the form it shows.
+			strings.HasPrefix(path, "/v1/cluster/") && strings.Contains(got.Body.String(), "hasn't been set up yet"))
 		switch {
 		case strings.HasPrefix(path, "/v1/agent/"):
 			if got.Code != http.StatusNotFound {

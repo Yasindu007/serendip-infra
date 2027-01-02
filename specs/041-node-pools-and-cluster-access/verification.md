@@ -166,7 +166,40 @@ On an install from before, the setting waits while any volume is attached: Seren
 
 **T010's investigation:** `testdata/t010-findings.md`, on the same cluster.
 
+## T010: `kubectl` through Serendip (2027-01-02)
+
+Kubernetes 1.36.4 each time. Three ways of trying, and what each one shows:
+
+| Where | What's real | What isn't |
+|---|---|---|
+| **A.** Straight at the API server, as the person, on kind (`TestLiveAccess`) | Kubernetes' roles and admission rules, alone | Serendip's own check isn't in the way |
+| **B.** The `kubectl` program through Serendip's handlers, on kind (`TestLiveKubectl`) | `kubectl` 1.32, Serendip's check, the cluster | Signing in, and the gateway |
+| **C.** A whole install with `install.sh` on Google Cloud (`testdata/trials/kubectl/`) | Everything, the sign-in included; plain HTTP requests instead of `kubectl` | The gateway and a domain |
+
+**Tested, and seen to hold:**
+
+| Check | Result | Where |
+|---|---|---|
+| 12. Who may do what: no role, Reader, Contributor, Owner, an Owner of a Project | PASS | tests, B |
+| 13. A blocked person's open watch ends | PASS, 6 ms after the block. Losing the role: at the next look, 30 s at most | B, tests |
+| 14, 31. Each way of T010's findings is refused: Secrets, tokens, roles, certificates, charts, host access, the kubelet, routes, a borrowed identity | PASS, by Serendip and again by the cluster alone | A, B, C |
+| Zero by scale, patch, apply and a whole new object | PASS: "needs an Approval" | A, B, C |
+| 15. An assistant, an agent and an API key get nothing | PASS | tests, C (the key) |
+| 16. Activity has who, what and which fields, no value | PASS. Without an entry the change isn't made | tests, B, C |
+| Everyday work: create, apply (also server-side), scale up, restart, logs, `describe`, `exec`, `port-forward` | PASS | B |
+| 32. A new namespace is *baseline* from its first moment; one with something that doesn't pass is left and named; a weakened one is put back | PASS | A, C |
+| 33. Apps with a Secret, a secret file, an identity and a volume; a build from source; a backup and a restore go on | PASS, with nothing refused by the pod rules | C |
+| 34. An assistant's `recovery: fast` waits for the app's Owner, and is checked again when it's carried out | PASS | tests only |
+| Reading only on *report*, while paused, or with a rule missing | PASS | tests |
+
+**Found by trying it, and fixed:** Serendip's own volume backup asked for a right that *baseline* refuses, so backups would have stopped; `kubectl create namespace` and `scale` send a binary form that was refused; reading who did what was closed to API keys and assistants. The last one was fixed after C, and is in tests only.
+**Found by the contract review, and fixed:** a change that called itself a watch, or a delete that called itself a dry run, was made without an entry; a CronJob's pods could borrow an app's labels; watches and followed logs had no end.
+
+**Limits that stay:** RP-387 (root on a machine, credentials from before, the platform's own accounts, tokens' life: spec 039, and it blocks GA), RP-406 to RP-410.
+
 ## Not seen yet
+
+- **T010, for T016:** through the real gateway with its domain and certificate (websockets for `exec` and `port-forward` too), on staging; `room` on the L480 and every namespace there checked before the rules are put on; an assistant's request for `recovery: fast`, signed in for real.
 
 - **T009, for T016:** on staging, with its real data and domain; a move while apps are busy; an older Longhorn getting the setting after its volumes are detached. Apps reading Secrets, and sign-ins, during a move fail for the seconds above.
 

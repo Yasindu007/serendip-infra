@@ -112,5 +112,9 @@
   {
     "reason": "Node pools (spec 041): the Nodes page shows and changes them once its task (T012) is built.",
     "operations": ["DELETE /v1/nodepools/{id}", "GET /v1/nodepools", "GET /v1/nodepools/{id}", "POST /v1/nodepools", "PUT /v1/nodepools/{id}"]
+  },
+  {
+    "reason": "kubectl's own requests (spec 041): it sends them with a person's sign-in from their computer, never a browser.",
+    "operations": ["DELETE /v1/cluster/{path...}", "GET /v1/cluster/{path...}", "PATCH /v1/cluster/{path...}", "POST /v1/cluster/{path...}", "POST /v1/clusteraccess/confirm", "PUT /v1/cluster/{path...}"]
   }
 ]

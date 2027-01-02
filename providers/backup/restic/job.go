@@ -255,10 +255,13 @@ func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, about, node stri
 			"name": "backup", "image": image,
 			"command": []string{"sh", "-c", script},
 			"env":     append(access.env, object{"name": "SERENDIP_ABOUT", "value": about}), "volumeMounts": mounts,
-			// Root without its powers, but for reading every file.
+			// Root without its powers, but for reading every file. DAC_OVERRIDE
+			// would write too, but the volume is mounted read-only.
+			// DAC_READ_SEARCH only reads, and the pod rules of the apps'
+			// namespaces refuse it (ADR 0040).
 			"securityContext": object{
 				"runAsUser": 0, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
-				"capabilities": object{"drop": []string{"ALL"}, "add": []string{"DAC_READ_SEARCH"}},
+				"capabilities": object{"drop": []string{"ALL"}, "add": []string{"DAC_OVERRIDE"}},
 			},
 			"resources": containerResources,
 		}},

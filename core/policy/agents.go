@@ -62,6 +62,7 @@ var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential
 	ActionPlatformBackupPolicyWrite, ActionPlatformBackupPolicyDelete, ActionPlatformBackupCreateKit, ActionPlatformBackupConfirmKit,
 	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume,
 	ActionCertificatesDelete, ActionProtectionWrite, ActionEnvironmentAllowTerminals,
+	ActionClusterAccessRead, ActionClusterAccessPlatformLogs, ActionClusterAccessWrite, ActionClusterAccessShell, ActionComponentApproveFastRecovery,
 	ActionPeopleWrite, ActionPeopleDelete, ActionPeoplePasswordLink, ActionPeopleBlock, ActionPeopleUnblock, ActionPeopleSignOut,
 	ActionGroupsWrite, ActionGroupsDelete, ActionGroupMembersWrite, ActionGroupMembersDelete, ActionSignInSettingsWrite}
 
@@ -81,9 +82,12 @@ func isPersonOnly(a Action) bool {
 // terminalRefused reports whether a opens a terminal and p isn't a person
 // acting directly (specs/035 plan decision 15). It's narrower than
 // personOnly: an API key is refused too, since a shell in a container is
-// for a person at a keyboard (constitution 5: no raw shell for AI).
+// for a person at a keyboard (constitution 5: no raw shell for AI). So is
+// everything done in the cluster with a person's own kubectl (ADR 0039), and
+// agreeing that an app may run twice, which is its owner's word.
 func terminalRefused(p Principal, a Action) bool {
-	return !a.Data && strings.EqualFold(a.Name, ActionDeploymentTerminal) && (p.Type != resource.PrincipalPerson || p.guarded() || p.Run != nil)
+	direct := len(a.Name) >= len(clusterAccessPrefix) && strings.EqualFold(a.Name[:len(clusterAccessPrefix)], clusterAccessPrefix)
+	return !a.Data && (direct || strings.EqualFold(a.Name, ActionDeploymentTerminal) || strings.EqualFold(a.Name, ActionComponentApproveFastRecovery)) && (p.Type != resource.PrincipalPerson || p.guarded() || p.Run != nil)
 }
 
 // ErrAgentGuardrail is wrapped by every refusal of an assignment that
@@ -128,7 +132,8 @@ func isDelete(a Action) bool {
 // decision 5): a drain or remove asked by an agent, or through an AI
 // assistant, waits for a person. So does a restore over a Volume's data
 // (spec 032).
-var approvalVerbActions = []string{ActionNodeJoin, ActionNodeDrain, ActionNodeRemove, ActionNodeMovePool, ActionTopologyPlanApply, ActionVolumesRestore}
+var approvalVerbActions = []string{ActionNodeJoin, ActionNodeDrain, ActionNodeRemove, ActionNodeMovePool, ActionTopologyPlanApply, ActionVolumesRestore,
+	ActionComponentFastRecovery}
 
 // needsPersonForAgent reports whether an agent allowed a still needs a
 // person's approval for it.

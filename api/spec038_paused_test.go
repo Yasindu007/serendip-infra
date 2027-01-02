@@ -52,7 +52,7 @@ func TestSpec038_PausedRefusesEveryWrite(t *testing.T) {
 			body = map[string]any{}
 		}
 		got := w.do("tok-owner", method, path, body)
-		paused := got.Code == http.StatusConflict && strings.Contains(got.Body.String(), api.ProblemPaused)
+		paused := got.Code == http.StatusConflict && (strings.Contains(got.Body.String(), api.ProblemPaused) || strings.HasPrefix(path, "/v1/cluster/") && strings.Contains(got.Body.String(), "is paused"))
 		switch {
 		case strings.HasPrefix(path, "/v1/agent/"):
 			// Served on the agent channel's listener only, which waits for

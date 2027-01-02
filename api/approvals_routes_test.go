@@ -12,7 +12,7 @@ import (
 // isn't for that delete), so this test says which route needs teaching.
 func TestEveryDeleteRouteCanNameItsApprovalTarget(t *testing.T) {
 	for pattern, ru := range routeTable() {
-		if !strings.HasPrefix(pattern, "DELETE ") {
+		if !strings.HasPrefix(pattern, "DELETE ") || pattern == kubectlDelete {
 			continue
 		}
 		switch ru.target {

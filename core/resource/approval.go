@@ -49,17 +49,21 @@ const (
 	// ApprovalVerbRestore replaces a Volume's data with a backup's
 	// (spec 032).
 	ApprovalVerbRestore ApprovalVerb = "restore"
+	// ApprovalVerbFastRecovery turns a Component's fast recovery on (spec
+	// 041): an assistant asks, and the app's Owner decides.
+	ApprovalVerbFastRecovery ApprovalVerb = "fastRecovery"
 )
 
 // approvalVerbTargets are the kinds each verb other than delete may
 // target. Delete targets any deletable kind.
 var approvalVerbTargets = map[ApprovalVerb]Kind{
-	ApprovalVerbJoin:     KindNode,
-	ApprovalVerbDrain:    KindNode,
-	ApprovalVerbRemove:   KindNode,
-	ApprovalVerbMovePool: KindNode,
-	ApprovalVerbApply:    KindTopologyPlan,
-	ApprovalVerbRestore:  KindVolume,
+	ApprovalVerbJoin:         KindNode,
+	ApprovalVerbDrain:        KindNode,
+	ApprovalVerbRemove:       KindNode,
+	ApprovalVerbMovePool:     KindNode,
+	ApprovalVerbApply:        KindTopologyPlan,
+	ApprovalVerbRestore:      KindVolume,
+	ApprovalVerbFastRecovery: KindComponent,
 }
 
 // MaxAcknowledgedVolumes bounds a remove's acknowledged volumes.
@@ -337,7 +341,7 @@ func ValidateApprovalSpec(s ApprovalSpec) error {
 	a := s.Action
 	if a.Verb != ApprovalVerbDelete {
 		if _, ok := approvalVerbTargets[a.Verb]; !ok {
-			return fmt.Errorf("%w: action.verb: %q is not supported (delete, join, drain, remove, movePool, apply or restore)", ErrValidation, a.Verb)
+			return fmt.Errorf("%w: action.verb: %q is not supported (delete, join, drain, remove, movePool, apply, restore or fastRecovery)", ErrValidation, a.Verb)
 		}
 	}
 	t := a.Target

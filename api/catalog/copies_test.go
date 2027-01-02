@@ -73,7 +73,7 @@ func TestPlacementOnMCP(t *testing.T) {
 		}
 	}
 	for name, says := range map[string]string{
-		"components_create": "runs twice", "components_update": "only when the app's owner has said",
+		"components_create": "runs twice", "components_update": "An assistant can't set it: it asks with approvals_request",
 		"deployments_create": "Set 1 for an app that can't run beside itself", "deployments_promote": "replicas says how many",
 	} {
 		if op, ok := Lookup(name); !ok || !op.MCP || !strings.Contains(op.Summary, says) {
@@ -83,6 +83,9 @@ func TestPlacementOnMCP(t *testing.T) {
 	ask, _ := Lookup("approvals_request")
 	if _, err := ask.Request(map[string]any{"verb": "movePool", "kind": "Node", "id": "n1", "pool": "p1"}); err != nil {
 		t.Errorf("asking for a move: %v", err)
+	}
+	if _, err := ask.Request(map[string]any{"verb": "fastRecovery", "kind": "Component", "id": "c1", "reason": "r"}); err != nil {
+		t.Errorf("asking for fast recovery: %v", err)
 	}
 	read, _ := Lookup("resources_list")
 	if req, err := read.Request(map[string]any{"kind": "nodepools"}); err != nil || req.Path != "/v1/nodepools" {

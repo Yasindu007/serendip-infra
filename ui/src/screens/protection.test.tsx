@@ -100,6 +100,15 @@ describe("the Protection page", () => {
     expect(alerts).not.toContain("fine");
   });
 
+  it("says whether the cluster limits kubectl, and where the pod rules are missing", async () => {
+    const v = view("enforce", { conditions: [cond("Protected", "True", "Enforced"), cond("DirectAccessGuarded", "True", "Enforced"), cond("PodRules", "False", "NotEverywhere", "1 namespace is without them: room")] });
+    mockFetch({ [setting]: v, [`${setting}/changes`]: { changes: [] } });
+    render(<App />);
+    expect(await screen.findByText("Limited by the cluster itself")).toBeTruthy();
+    expect(screen.getByText("Not in every namespace")).toBeTruthy();
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain("1 namespace is without them: room");
+  });
+
   it("lists the changes, and leads only to what still exists", async () => {
     const change = (kind: string, name: string, over: Partial<DirectChange> = {}): DirectChange => ({ object: { kind, namespace: "ns", name }, tool: "kubectl-patch", at, fields: ["spec.state"], ...over });
     const meta = (id: string, name: string, owner?: [string, string]) => ({ metadata: { id, name, ownerRefs: owner ? [{ kind: owner[0], id: owner[1] }] : [] }, spec: {}, status: {} });

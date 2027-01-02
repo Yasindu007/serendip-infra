@@ -33,6 +33,7 @@ export function knownFrom(entries: ActivityEntry[], inside?: ProjectOverview, ot
 
 const kindWords: Record<string, string> = {
   Component: "app",
+  ClusterObject: "the cluster",
   Application: "group",
   RoleAssignment: "access",
   RoleDefinition: "role",
@@ -75,6 +76,15 @@ function asked(e: ActivityEntry, k: Known): string {
   return m ? `${m[1]} ${thing(m[2]!, k.names.get(m[3]!) ?? m[3])}` : "do something";
 }
 
+/** What a person did in the cluster with kubectl, in kubectl's own words. */
+function clusterTitle(e: ActivityEntry): string {
+  const said = (f: string) => change(e, `kubectl.${f}`)?.to as string | undefined;
+  const object = [said("namespace"), said("object")].filter(Boolean).join("/") || e.resource?.name || "the cluster";
+  if (e.result === "refused") return `Tried to use kubectl on ${object}`;
+  if (e.verb === "session") return `${said("endedBecause") ? "Closed" : "Opened"} a kubectl session with ${object}`;
+  return `kubectl ${said("verb") ?? "change"} on ${object}`;
+}
+
 function approvalTitle(e: ActivityEntry, k: Known): string {
   if (e.verb === "create") return e.result === "needsApproval" ? `Asked to ${asked(e, k)}` : e.result === "refused" ? "Tried to ask for an approval" : `Recorded the approval to ${asked(e, k)}`;
   const to = change(e, "status.phase")?.to;
@@ -87,6 +97,7 @@ export function titleOf(e: ActivityEntry, k: Known): string {
   if (kind === "Approval") return approvalTitle(e, k);
   const what = kind ? thing(kind, nameOf(e, k)) : "the platform's settings";
   if (kind === "RoleAssignment" && e.result === "refused") return e.verb === "delete" ? "Tried to take access away" : "Tried to give access";
+  if (e.resource?.kind === "ClusterObject") return clusterTitle(e);
   if (e.result === "refused") return e.verb === "action" ? `Tried something with ${what}` : `Tried to ${{ create: "create", update: "change", delete: "delete", read: "read", session: "open a terminal in" }[e.verb]} ${what}`;
   if (e.result === "needsApproval") return `Asked to change ${what}`;
   const name = nameOf(e, k);
@@ -189,6 +200,13 @@ const fieldWords: Record<string, string> = {
   "spec.component": "App",
   "spec.production": "Production",
   "spec.terminals": "Terminals allowed",
+  "kubectl.verb": "What kubectl did",
+  "kubectl.object": "Object",
+  "kubectl.namespace": "Namespace",
+  "kubectl.changes": "Fields written",
+  "kubectl.session": "Session",
+  "kubectl.endedBecause": "Ended because",
+  "kubectl.seconds": "Open for, in seconds",
   "terminal.session": "Terminal",
   "terminal.instance": "Instance",
   "terminal.container": "Container",

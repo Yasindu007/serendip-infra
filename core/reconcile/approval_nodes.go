@@ -48,6 +48,8 @@ type NodeVerbs struct {
 	// Volumes and Points are a restore's (spec 032).
 	Volumes TxStore[resource.VolumeSpec, resource.VolumeStatus]
 	Points  store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
+	// Components are a fastRecovery's (spec 041).
+	Components TxStore[resource.ComponentSpec, resource.ComponentStatus]
 }
 
 // WithNodeVerbs lets r execute the node verbs. Without it only deletes
@@ -249,6 +251,8 @@ func (r *ApprovalReconciler) executeNodeVerb(ctx context.Context, a resource.App
 		write, message, err = r.planWrite(ctx, a)
 	case resource.ApprovalVerbRestore:
 		write, message, err = r.restoreWrite(ctx, a)
+	case resource.ApprovalVerbFastRecovery:
+		write, message, err = r.fastRecoveryWrite(ctx, a)
 	default:
 		err = notNow(ReasonNotExecuted, "%q can't be executed", act.Verb)
 	}
@@ -491,6 +495,9 @@ func (r *ApprovalReconciler) nodeVerbOutcome(ctx context.Context, a resource.App
 
 	if act.Verb == resource.ApprovalVerbRestore {
 		return r.restoreOutcome(ctx, a)
+	}
+	if act.Verb == resource.ApprovalVerbFastRecovery {
+		return r.fastRecoveryOutcome(ctx, a)
 	}
 	if act.Verb == resource.ApprovalVerbApply {
 		p, err := r.nodes.Plans.Get(ctx, act.Target.ID)

@@ -356,7 +356,7 @@ var operations = func() []Operation {
 			Summary: "Ask for a delete, a Node's drain, remove or move to another pool, a topology plan's apply, or a restore over a volume, that needs a person's approval. A person decides it; the requester never can",
 			Method:  "POST", Path: "/v1/approvals",
 			Params: []Param{
-				{Name: "verb", In: InField, Enum: requestVerbs, Description: "What to do; delete when omitted. drain, remove and movePool name a Node, apply a TopologyPlan, restore a Volume"},
+				{Name: "verb", In: InField, Enum: requestVerbs, Description: "What to do; delete when omitted. drain, remove and movePool name a Node, apply a TopologyPlan, restore a Volume, fastRecovery a Component (its Owner decides)"},
 				{Name: "kind", In: InField, Required: true, Enum: approvableKinds(), Description: "Kind of the resource"},
 				{Name: "id", In: InField, Required: true, Description: "ID of the resource"},
 				{Name: "cascade", In: InField, Type: Boolean, Description: "A delete's: also delete everything it owns"},
@@ -892,7 +892,7 @@ func approvalRequestBody(args map[string]any) (any, error) {
 // requestVerbs are the verbs approvals_request asks for. A join isn't
 // one: an assistant doesn't choose a machine's role (node approve-join
 // on the CLI, a person's).
-var requestVerbs = []string{"delete", "drain", "remove", "movePool", "apply", "restore"}
+var requestVerbs = []string{"delete", "drain", "remove", "movePool", "apply", "restore", "fastRecovery"}
 
 var acknowledgeVolumes = Param{Name: "acknowledgeVolumes", In: InField, Repeat: true,
 	Description: "A remove's: each volume whose only usable copy is on the Node and is lost with it, by the volume's name, unique in the cluster (the remove is refused until all are named)"}
@@ -1049,6 +1049,15 @@ var excluded = func() map[string]Exclusion {
 	for _, r := range []string{"GET " + terminals + "/{sid}/output", "POST " + terminals + "/{sid}/input", "POST " + terminals + "/{sid}/size", "POST " + terminals + "/{sid}/close"} {
 		e[r] = Exclusion{CLI: terminalParts, MCP: terminalPerson}
 	}
+	// A person's kubectl (spec 041, ADR 0039).
+	const (
+		kubectlItself = "kubectl sends it itself, once `serendip kubeconfig` has set it up"
+		kubectlPerson = "only a person uses kubectl through Serendip, never an agent or an assistant (ADR 0039; the API would refuse every call)"
+	)
+	for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+		e[m+" /v1/cluster/{path...}"] = Exclusion{CLI: kubectlItself, MCP: kubectlPerson}
+	}
+	e["POST /v1/clusteraccess/confirm"] = Exclusion{CLI: kubectlItself, MCP: kubectlPerson}
 	// A node's agent's own routes (spec 031 plan decisions 3 and 6): only
 	// the machine's agent calls them, with its node credential.
 	const nodeAgentOnly = "a node's agent calls it with its node credential; a person or an assistant never does (the API refuses them)"

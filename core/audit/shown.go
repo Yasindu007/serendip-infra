@@ -152,11 +152,13 @@ var shownFields = map[resource.Kind][]string{
 		"firstAdministrator.username", "firstAdministrator.passwordSource"},
 
 	// What Serendip notes that isn't a resource.
-	KindNodeCredential:     {"issuedAt", "revokedAt"},
-	KindAgentChannel:       {},
-	KindNetworkVisibility:  {},
-	KindClusterCredential:  {"certificate", "validFrom", "validUntil"},
-	KindSignInPage:         {"design", "passwordAgain"},
+	KindNodeCredential:    {"issuedAt", "revokedAt"},
+	KindAgentChannel:      {},
+	KindNetworkVisibility: {},
+	KindClusterCredential: {"certificate", "validFrom", "validUntil"},
+	KindSignInPage:        {"design", "passwordAgain"},
+	KindClusterObject: {"kubectl.verb", "kubectl.object", "kubectl.namespace", "kubectl.changes", "kubectl.session", "kubectl.endedBecause",
+		"kubectl.seconds"},
 	KindIdentityCredential: {"secret", "state"},
 	KindIdentitySetup:      {"what", "state"},
 }
@@ -171,6 +173,9 @@ const (
 	KindNetworkVisibility resource.Kind = "NetworkVisibility"
 	// KindClusterCredential is Serendip's own certificate in the cluster.
 	KindClusterCredential resource.Kind = "ClusterCredential"
+	// KindClusterObject is an object in the cluster that a person changed,
+	// or opened a session in, with their own tool.
+	KindClusterObject resource.Kind = "ClusterObject"
 	// KindSignInPage is the look Serendip gives the identity provider's page.
 	KindSignInPage resource.Kind = "SignInPage"
 	// KindIdentityCredential is Serendip's own sign-in at the identity

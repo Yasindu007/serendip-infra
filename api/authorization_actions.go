@@ -22,6 +22,8 @@ var handlerActions = []string{
 	policy.ActionEnvironmentAllowTerminals,
 	policy.ActionNodeJoin, policy.ActionNodeDrain, policy.ActionNodeRemove, policy.ActionNodeMovePool, policy.ActionTopologyPlanApply,
 	policy.ActionVolumesRestore,
+	policy.ActionComponentFastRecovery, policy.ActionComponentApproveFastRecovery,
+	policy.ActionClusterAccessWrite, policy.ActionClusterAccessShell, policy.ActionClusterAccessPlatformLogs,
 	policy.ActionSetupRead,
 }
 

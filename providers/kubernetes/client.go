@@ -486,6 +486,47 @@ func (c *Client) PostRaw(ctx context.Context, path string, body any) (json.RawMe
 	return out, nil
 }
 
+// PutRaw replaces the object at path with body.
+func (c *Client) PutRaw(ctx context.Context, path string, body any) error {
+	resp, err := c.do(ctx, http.MethodPut, managedBy(path), body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		return unexpectedStatus(resp)
+	}
+	return nil
+}
+
+// PatchDryRun asks what patch would do, and changes nothing: the warnings
+// the API server answers.
+func (c *Client) PatchDryRun(ctx context.Context, path string, patch any) ([]string, error) {
+	resp, err := c.doWithContentType(ctx, http.MethodPatch, path+"?dryRun=All", patch, "application/merge-patch+json")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, unexpectedStatus(resp)
+	}
+	var out []string
+	for _, w := range resp.Header.Values("Warning") { // 299 - "the text"
+		if _, text, ok := strings.Cut(w, `"`); ok {
+			w = strings.ReplaceAll(strings.TrimSuffix(text, `"`), `\"`, `"`)
+		}
+		out = append(out, w)
+	}
+	return out, nil
+}
+
+// Proxied is where the API server is and how to reach it with this client's
+// credential, for a request that's passed on whole.
+func (c *Client) Proxied() (base *url.URL, transport http.RoundTripper, token string, err error) {
+	base, err = url.Parse(c.baseURL)
+	return base, c.http.Transport, c.token, err
+}
+
 // ServiceProxyPath is ProxyURL's path without the API server's address,
 // for PostRaw and the other path-taking calls.
 func ServiceProxyPath(namespace, service string, port int) string {

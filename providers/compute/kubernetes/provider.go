@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -44,6 +45,9 @@ type Config struct {
 	// AppsNamespaces are those of them whose pods are apps' work all the
 	// same: builds. Node pools send them where apps go (spec 041).
 	AppsNamespaces []string
+	// ReservedNames start the names of namespaces the platform makes, which
+	// a person can't take (spec 041, ADR 0040).
+	ReservedNames []string
 	// ManagedLabels are label keys that mark an object Serendip manages
 	// outside the platform namespaces (a Component's workloads). A
 	// namespace carrying one makes everything inside it Serendip's.
@@ -60,6 +64,11 @@ type Config struct {
 type Provider struct {
 	client *kube.Client
 	cfg    Config
+	// guardedAt is when the rules for kubectl were last seen whole.
+	guard     sync.Mutex
+	guardedAt time.Time
+	// settledAt is when rules that were just written hold for sure.
+	settledAt time.Time
 	// The DNS check (RefreshWatchers): asked dnsTries times, dnsWait
 	// apart, as the cluster's DNS takes a moment to see a new Service;
 	// few, as the pass runs on the engine's goroutine and the runner

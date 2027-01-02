@@ -476,7 +476,7 @@ export interface GroupsView {
 
 export type ApprovalPhase = "Pending" | "Approved" | "Rejected" | "Expired" | "Executed" | "Failed";
 
-export type ApprovalVerb = "delete" | "join" | "drain" | "remove" | "apply" | "restore";
+export type ApprovalVerb = "delete" | "join" | "drain" | "remove" | "movePool" | "apply" | "restore" | "fastRecovery";
 
 export interface ApprovalAction {
   verb: ApprovalVerb;

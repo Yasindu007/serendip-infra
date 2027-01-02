@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/clusteraccess"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/id"
@@ -104,6 +105,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 		}
 	})
 	apiMux.pause = o.pause
+	o.stopping = make(chan struct{})
 	apiMux.setup = o.setupGate
 	o.inner = apiMux.mux
 	o.agent = newAgentChannel(db, bus, o.agentChannel)
@@ -176,7 +178,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	}
 
 	srv := &http.Server{
-		Handler:           hstsOverTLS(RequestIDMiddleware(topMux)),
+		Handler:           hstsOverTLS(RequestIDMiddleware(kubectlErrors(topMux))),
 		ReadHeaderTimeout: ReadHeaderTimeout,
 		ReadTimeout:       ReadTimeout,
 		WriteTimeout:      WriteTimeout,
@@ -185,6 +187,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	}
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.RegisterOnShutdown(stopAccess)
+	srv.RegisterOnShutdown(sync.OnceFunc(func() { close(o.stopping) }))
 	return srv
 }
 
@@ -402,6 +405,11 @@ type serverOptions struct {
 	// protectionChanged wakes the protection reconciler (spec 035).
 	protectionChanged func()
 	directChanges     func(context.Context) ([]resource.DirectChange, error)
+	// clusterGate passes a person's kubectl on (spec 041, WithClusterAccess).
+	clusterGate clusteraccess.Gate
+	// stopping is closed when the server is asked to stop, which waits for
+	// the answers that are open.
+	stopping chan struct{}
 	// terminals opens terminals in running apps (spec 035, WithTerminals).
 	terminals *terminal.Manager
 }
@@ -583,6 +591,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// The HTTPS setting and certificates (spec 034).
 	opts.httpsH.Register(apiMux)
 	newProtectionHandler(db, opts).Register(apiMux)
+	newClusterAccessHandler(opts.clusterGate, opts.stopping, opts.pause, sqlite.NewClusterAccess(db), opts.members, recordDeniedIn(db), console, engine, envStore).Register(apiMux)
 	// An Application's createdFrom is the server's (spec 027).
 	NewResourceHandler[resource.ApplicationSpec, resource.ApplicationStatus](appStore, "applications").
 		WithServerFields(applicationCreatedFrom).Register(apiMux)

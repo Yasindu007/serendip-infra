@@ -72,7 +72,12 @@ type ProtectionReconciler struct {
 	whoAmI    func(context.Context) (string, error)
 	self      string
 	now       func() time.Time
+	// access keeps the rules for a person's direct access (WithAccessRules).
+	access AccessRules
 }
+
+// protectionRest are the conditions beside Protected.
+type protectionRest struct{ identity, closed, direct, pods stepResult }
 
 // NewProtectionReconciler returns the setting's reconciler. self is
 // Serendip's own name in the cluster, and whoAmI asks the cluster for the one
@@ -91,29 +96,34 @@ func (r *ProtectionReconciler) Reconcile(ctx context.Context, _ graph.ResourceRe
 	if r.protector == nil {
 		const none = "Serendip runs without a cluster"
 		return r.write(ctx, s, resource.InClusterNotAvailable,
-			stepFalse(ReasonProtectionNotAvailable, none), stepFalse(ReasonProtectionNotAvailable, none), stepFalse(ReasonProtectionNotAvailable, none))
+			stepFalse(ReasonProtectionNotAvailable, none), protectionRest{stepFalse(ReasonProtectionNotAvailable, none), stepFalse(ReasonProtectionNotAvailable, none),
+				stepFalse(ReasonProtectionNotAvailable, none), stepFalse(ReasonProtectionNotAvailable, none)})
 	}
 
 	who, whoErr := r.whoAmI(ctx)
 	identity := r.identity(who, whoErr)
-	closed := r.platformAPI(ctx)
+	rest := protectionRest{identity: identity, closed: r.platformAPI(ctx)}
+	if r.access != nil {
+		rest.direct = r.directAccess(ctx, s, identity.ready())
+		rest.pods = r.podRules(ctx, identity.ready())
+	}
 	found, err := r.protector.Protection(ctx, r.self)
 	if err != nil {
-		return r.retry(r.write(ctx, s, s.Status.InCluster, protectionUnknown(err), identity, closed))
+		return r.retry(r.write(ctx, s, s.Status.InCluster, protectionUnknown(err), rest))
 	}
 	want := resource.ProtectionInCluster(s.Mode)
 	// Under another name only refusing is lifted: Serendip may be what the
 	// cluster refuses then, and an Owner's change to report is the way out.
 	lifts := whoErr == nil && s.Mode == resource.ProtectionReport && (found == resource.InClusterEnforce || found == resource.InClusterChanged)
 	if found == want || found == resource.InClusterNotAvailable || !identity.ready() && !lifts {
-		return r.write(ctx, s, found, r.seen(found, want, identity.ready()), identity, closed)
+		return r.write(ctx, s, found, r.seen(found, want, identity.ready()), rest)
 	}
 
 	// It was as set, and isn't any more: that's written before it's put
 	// back, so the gap has an entry even when putting it back fails.
 	if s.Status.ObservedGeneration == s.Generation && s.Status.InCluster == want {
 		log.Printf("serendipd: protection: the cluster's rules are %s, and were %s; putting them back", found, want)
-		if err := r.write(ctx, s, found, protectionSeen(found, identity.ready()), identity, closed); err != nil {
+		if err := r.write(ctx, s, found, protectionSeen(found, identity.ready()), rest); err != nil {
 			return err
 		}
 		if s, err = r.store.GetProtection(ctx); err != nil {
@@ -134,7 +144,7 @@ func (r *ProtectionReconciler) Reconcile(ctx context.Context, _ graph.ResourceRe
 			log.Printf("serendipd: protection: %v", applyErr)
 		}
 	}
-	err = r.write(ctx, s, found, protected, identity, closed)
+	err = r.write(ctx, s, found, protected, rest)
 	if applyErr != nil || found != want {
 		return r.retry(err)
 	}
@@ -236,15 +246,22 @@ func sameFailure(was []resource.Condition, typ string, c stepResult) stepResult 
 	return c
 }
 
-func (r *ProtectionReconciler) write(ctx context.Context, s resource.ProtectionSetting, in resource.ProtectionInCluster, protected, identity, closed stepResult) error {
+func (r *ProtectionReconciler) write(ctx context.Context, s resource.ProtectionSetting, in resource.ProtectionInCluster, protected stepResult, rest protectionRest) error {
 	st := resource.ProtectionStatus{ObservedGeneration: s.Generation, InCluster: in, Conditions: slices.Clone(s.Status.Conditions)}
 	protected = sameFailure(s.Status.Conditions, resource.ProtectionProtected, protected)
-	identity = sameFailure(s.Status.Conditions, resource.ProtectionIdentity, identity)
-	closed = sameFailure(s.Status.Conditions, resource.ProtectionPlatformAPI, closed)
 	now := r.now()
 	st.Conditions = setCondition(st.Conditions, resource.ProtectionProtected, protected.status, protected.reason, protected.message, now)
-	st.Conditions = setCondition(st.Conditions, resource.ProtectionIdentity, identity.status, identity.reason, identity.message, now)
-	st.Conditions = setCondition(st.Conditions, resource.ProtectionPlatformAPI, closed.status, closed.reason, closed.message, now)
+	for _, c := range []struct {
+		typ string
+		stepResult
+	}{{resource.ProtectionIdentity, rest.identity}, {resource.ProtectionPlatformAPI, rest.closed},
+		{resource.ProtectionDirectAccess, rest.direct}, {resource.ProtectionPodRules, rest.pods}} {
+		if c.status == "" {
+			continue // not looked at
+		}
+		c.stepResult = sameFailure(s.Status.Conditions, c.typ, c.stepResult)
+		st.Conditions = setCondition(st.Conditions, c.typ, c.status, c.reason, c.message, now)
+	}
 	if err := r.store.SetProtectionStatus(ctx, st); err != nil {
 		return fmt.Errorf("protection: write status: %w", err)
 	}

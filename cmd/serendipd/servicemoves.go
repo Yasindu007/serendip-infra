@@ -93,14 +93,13 @@ func serviceMoves(db *sql.DB, bus event.Bus, engine *reconcile.Engine, nodes sql
 	if kube == nil {
 		return nil
 	}
-	placer, _ := kube.compute.(reconcile.Placer)
 	return &reconcile.ServiceMoves{
 		Services: platformServices(kube),
 		Ready: func(context.Context) error {
 			_, err := stateKeepers(kube)()
 			return err
 		},
-		Volumes: kube.mover, Gate: kube.gate, Placer: placer, Pools: nodes.Pools,
+		Volumes: kube.mover, Gate: kube.gate, Placer: kube.compute, Pools: nodes.Pools,
 		BackupPolicies: sqlite.NewStore[resource.PlatformBackupPolicySpec, resource.PlatformBackupPolicyStatus](db, resource.KindPlatformBackupPolicy).SetBus(bus),
 		Backups:        sqlite.NewStore[resource.PlatformRecoveryPointSpec, resource.PlatformRecoveryPointStatus](db, resource.KindPlatformRecoveryPoint).SetBus(bus),
 		Install:        sqlite.VaultMarks{DB: db}.Install,

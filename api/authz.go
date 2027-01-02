@@ -461,6 +461,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, setupRestoreRoutes())
 	maps.Copy(t, httpsRoutes())
 	maps.Copy(t, protectionRoutes())
+	maps.Copy(t, clusterAccessRoutes())
 	maps.Copy(t, activityRoutes())
 	maps.Copy(t, peopleRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
@@ -1077,6 +1078,10 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		if err != nil {
 			return nil, "", err
 		}
+		if ap.Spec.Action.Verb == resource.ApprovalVerbFastRecovery {
+			// Whoever may write the app may ask. Its Owner agrees.
+			out = append(out, check{policy.Action{Name: policy.ActionComponentApproveFastRecovery}, ap.Spec.Action.Target})
+		}
 		if ap.Spec.Action.Verb != resource.ApprovalVerbDelete {
 			// A node verb or plan apply removes nothing beyond its own
 			// action: its blast radius is its target.
@@ -1166,12 +1171,13 @@ func (a *authorizer) actionChecks(ctx context.Context, act resource.ApprovalActi
 
 // verbActions are the actions an approval's verbs other than delete need.
 var verbActions = map[resource.ApprovalVerb]string{
-	resource.ApprovalVerbJoin:     policy.ActionNodeJoin,
-	resource.ApprovalVerbDrain:    policy.ActionNodeDrain,
-	resource.ApprovalVerbRemove:   policy.ActionNodeRemove,
-	resource.ApprovalVerbMovePool: policy.ActionNodeMovePool,
-	resource.ApprovalVerbApply:    policy.ActionTopologyPlanApply,
-	resource.ApprovalVerbRestore:  policy.ActionVolumesRestore,
+	resource.ApprovalVerbJoin:         policy.ActionNodeJoin,
+	resource.ApprovalVerbDrain:        policy.ActionNodeDrain,
+	resource.ApprovalVerbRemove:       policy.ActionNodeRemove,
+	resource.ApprovalVerbMovePool:     policy.ActionNodeMovePool,
+	resource.ApprovalVerbApply:        policy.ActionTopologyPlanApply,
+	resource.ApprovalVerbRestore:      policy.ActionVolumesRestore,
+	resource.ApprovalVerbFastRecovery: policy.ActionComponentFastRecovery,
 }
 
 // deleteChecks is what deleting target needs: delete on it, and with
